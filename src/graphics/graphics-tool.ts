@@ -3,6 +3,7 @@ import { uiState } from "../core/ui-state";
 import { Graphic } from "../types";
 import { SHAPES, buildPrims, zOf } from "./shapes";
 import { findAtomNearPosition } from "../geometry";
+import { liveGraphics } from "../draw";
 import { flatten, distToPolylines, handlePoints, insidePolylines } from "./primitives";
 
 export let activeShape: string | null = null;
@@ -23,11 +24,14 @@ function hitDist(g: Graphic, x: number, y: number) {
     return distToPolylines(flatten(prims), x, y);
 }
 
-export function graphicAt(x: number, y: number, tol = 7): Graphic | null {
-    const gs = state.getGraphics();
+export function graphicAt(x: number, y: number, tol = 7, opts: { anchored?: boolean; outlineOnly?: boolean } = {}): Graphic | null {
+    const gs = liveGraphics(state.getGraphics(), state.getAtoms(), uiState.currentFontSize * 0.55);
     for (let i = gs.length - 1; i >= 0; i--) {
+        // An Atome gekoppelte Grafiken (Polyederkanten) folgen den Atomen und sind nicht einzeln greifbar –
+        // sonst fängt jede Kante Klicks ab, die eigentlich ein Lasso starten sollen
+        if (gs[i].atomRefs && !opts.anchored) continue;
         // Fläche zählt nur im Vordergrund; hinter dem Molekül trifft nur die Kontur (sonst kein Lasso darüber möglich)
-        if (SHAPES[gs[i].kind]?.hitFilled && zOf(gs[i]) >= 0 && insidePolylines(flatten(buildPrims(gs[i])), x, y)) return gs[i];
+        if (!opts.outlineOnly && SHAPES[gs[i].kind]?.hitFilled && zOf(gs[i]) >= 0 && insidePolylines(flatten(buildPrims(gs[i])), x, y)) return gs[i];
         if (hitDist(gs[i], x, y) <= tol + (gs[i].lineWidth ?? uiState.globalLineWidth)) return gs[i];
     }
     return null;
@@ -125,4 +129,14 @@ export function deleteSelectedGraphics(render: () => void): boolean {
     state.removeGraphics(sel);
     state.clearGraphicSelection();
     render(); return true;
+}
+
+// Radierer: trifft auch Polyederkanten, bei Flächenformen aber nur die Kontur (kein versehentliches Löschen)
+export function eraseGraphicAt(x: number, y: number): boolean {
+    const g = graphicAt(x, y, 5, { anchored: true, outlineOnly: true });
+    if (!g) return false;
+    state.saveState();
+    state.removeGraphics(new Set([g.id]));
+    state.clearGraphicSelection();
+    return true;
 }

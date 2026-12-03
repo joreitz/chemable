@@ -2,7 +2,7 @@
 import { Atom, Bond } from "./types";
 import { getAtomLabel } from "./chemistry";
 import { calculateBondOffsetDirection } from "./geometry";
-import { parseChemicalRichText, isBondOnRightSide, labelHalo, backgroundBounds, overlapsAny } from "./draw";
+import { parseChemicalRichText, isBondOnRightSide, labelHalo, backgroundBounds, overlapsAny, liveGraphics } from "./draw";
 import { uiState } from "./core/ui-state";
 import { jsPDF } from "jspdf";
 import { drawScene } from "./draw";
@@ -39,7 +39,8 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
     const isSelection = selectedIds.size > 0;
     const exportAtoms = isSelection ? allAtoms.filter(a => selectedIds.has(a.id)) : allAtoms;
     const selG = state.getSelectedGraphicIds();
-    const exportGraphics = state.getGraphics().filter(g => isSelection ? selG.has(g.id) : true);
+    const exportGraphics = liveGraphics(state.getGraphics(), allAtoms, fontSize * 0.55)
+        .filter(g => isSelection ? selG.has(g.id) || (!!g.atomRefs && g.atomRefs.every(id => selectedIds.has(id))) : true);
     
     if (exportAtoms.length === 0 && exportGraphics.length === 0) return ""; 
 
@@ -323,7 +324,7 @@ export function generateHighResPNG(atoms: Atom[], bonds: Bond[], fontSize: numbe
         }
     });
 
-    const exportGraphics = state.getGraphics();
+    const exportGraphics = liveGraphics(state.getGraphics(), atoms, fontSize * 0.55);
     for (const g of exportGraphics) {
         const b = graphicBounds(g); if (!b) continue;
         minX = Math.min(minX, b.minX); maxX = Math.max(maxX, b.maxX);

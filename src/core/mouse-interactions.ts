@@ -4,7 +4,8 @@ import { findAtomNearPosition, getBondAtCoords, centerOfPoints, rotatePoint, ang
 import { setMode } from "../ui/toolbar";
 import { calculateNewAtomPosition } from "../chemistry";
 import { MOLECULE_TEMPLATES, TemplateData } from "../templates";
-import { graphicsMouseDown, graphicsMouseMove, graphicsMouseUp } from "../graphics/graphics-tool";
+import { graphicsMouseDown, graphicsMouseMove, graphicsMouseUp, eraseGraphicAt } from "../graphics/graphics-tool";
+import { geometryMouseDown, geometryMouseMove, geometryMouseUp } from "../chemistry/coordination-tool";
 import { Atom, Bond } from "../types";
 // src/core/mouse-interactions.ts  — Import-Zeile 8 ersetzen
 import { pendingTemplate, templatePhase, cancelTemplate, templateBack,
@@ -45,6 +46,12 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
             isRotating3D = true;
             lastMouseX = e.clientX; lastMouseY = e.clientY;
             canvas.style.cursor = "grabbing";
+            return;
+        }
+
+        if (uiState.editMode === "geometry") {
+            const rect = canvas.getBoundingClientRect();
+            geometryMouseDown((e.clientX - rect.left) - uiState.panX, (e.clientY - rect.top) - uiState.panY, e, render);
             return;
         }
 
@@ -197,7 +204,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
                     if (bondHit) {
                         state.saveState(); 
                         state.setBonds(bonds.filter(b => b !== bondHit));
-                    }
+                    } else eraseGraphicAt(x, y);       // Kanten, Pfeile, Kästen, Orbital-Konturen
                 }
             } else if (uiState.editMode === "select") {
                 const clickedAtom = findAtomNearPosition(x, y, atoms, 20);
@@ -249,6 +256,8 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
             render();
             return;
         }
+
+        if (geometryMouseMove(uiState.currentMouseX, uiState.currentMouseY, e, render)) return;
     
         if (pendingTemplate) {
             updateTemplatePreview(uiState.currentMouseX, uiState.currentMouseY, render, e.ctrlKey);            
@@ -385,6 +394,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
         let x = e.clientX - rect.left - uiState.panX;
         let y = e.clientY - rect.top - uiState.panY;
         if (graphicsMouseUp(x, y, e, render)) return;
+        if (geometryMouseUp(render)) return;
 
         if (isRotating3D) {
             isRotating3D = false;

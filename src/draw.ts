@@ -20,6 +20,23 @@ export function labelHalo(cx: number, cy: number, textWidth: number, fontSize: n
 export function backgroundBounds(graphics: Graphic[] | undefined): Bounds[] {
     return (graphics ?? []).filter(g => zOf(g) < 0).map(g => graphicBounds(g, 0)).filter((b): b is Bounds => !!b);
 }
+// Grafiken mit atomRefs an die aktuellen Atompositionen koppeln (mit Lücke an sichtbaren Labels);
+// solche, deren Atome gelöscht wurden, fallen weg
+export function liveGraphics(graphics: Graphic[], atoms: Atom[], gap: number): Graphic[] {
+    if (!graphics.some(g => g.atomRefs)) return graphics;
+    const byId = new Map(atoms.map(a => [a.id, a] as [number, Atom]));
+    const labelled = (a: Atom) => a.element !== "DUMMY" && (a.element !== "C" || !!a.customLabel);
+    return graphics.filter(g => {
+        if (!g.atomRefs) return true;
+        const a = byId.get(g.atomRefs[0]), b = byId.get(g.atomRefs[1]);
+        if (!a || !b) return false;
+        const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
+        const ga = labelled(a) ? Math.min(gap, l * 0.3) : 0, gb = labelled(b) ? Math.min(gap, l * 0.3) : 0;
+        g.x1 = a.x + dx / l * ga; g.y1 = a.y + dy / l * ga;
+        g.x2 = b.x - dx / l * gb; g.y2 = b.y - dy / l * gb;
+        return true;
+    });
+}
 
 export const overlapsAny = (bs: Bounds[], x: number, y: number, rx: number, ry: number) =>
     bs.some(b => x + rx > b.minX && x - rx < b.maxX && y + ry > b.minY && y - ry < b.maxY);
@@ -93,6 +110,7 @@ export function drawScene(
     
     ctx.save(); 
     ctx.translate(options.panX, options.panY);
+    if (options.graphics) options = { ...options, graphics: liveGraphics(options.graphics, atoms, (options.fontSize || 16) * 0.55) };
     
     if (options.graphics) for (const g of options.graphics.filter(q => zOf(q) < 0)) {
         paintPrims(ctx, buildPrims(g), g.color || options.globalColor, g.lineWidth ?? (options.globalLineWidth ?? 2));

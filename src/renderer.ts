@@ -30,6 +30,8 @@ import { initMoleculeData } from "./moldata/ui";
 
 import { initShapeMenu } from "./ui/shape-menu";
 import { initOrbitalMenu } from "./ui/orbital-menu";
+import { initGeometryMenu } from "./ui/geometry-menu";
+import { drawGeometryPreview } from "./chemistry/coordination-tool";
 import { previewGraphic } from "./graphics/graphics-tool";
 
 const canvas = document.getElementById('chemBoard') as HTMLCanvasElement;
@@ -93,6 +95,7 @@ function render() {
         });
         ctx.restore();
     }
+    drawGeometryPreview(ctx);
     triggerPluginStateChange();
 }
 
@@ -158,6 +161,7 @@ initStyleMenu(render);
 initCubeViewer(render);
 initShapeMenu(render);
 initOrbitalMenu(render);
+initGeometryMenu(render);
 const menubarEl = document.getElementById("menubar");
 if (menubarEl) makeDockable(menubarEl, { key: "menubar", zones: ["top", "bottom", "left", "right"], scroll: false });
 const toolbarEl = document.getElementById("toolbar");

@@ -59,4 +59,6 @@ export interface Graphic {
     phaseFill?: string;     // "both" | "pos" | "none"
     dashed?: boolean;
     opacity?: number;
+
+    atomRefs?: [number, number];   // Endpunkte folgen diesen Atomen (z.B. Polyederkanten)
 }
