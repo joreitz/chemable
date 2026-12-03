@@ -295,6 +295,7 @@
             <button id="btn-erase"  class="tool-btn" title="Radierer (E)">Eraser</button>
             <button id="btn-select" class="tool-btn" title="Lasso Auswahl (L)">Lasso</button>
             <button id="btn-shapes" class="tool-btn" title="Arrows, boxes, brackets">Shapes</button>
+            <button id="btn-orbitals" class="tool-btn" title="Orbital drawings (s, p, d, f, hybrids)">Orbitals</button>
         </div>
     </details>
 
@@ -586,6 +587,14 @@
         Shapes <button id="shape-close" style="border:none;background:none;cursor:pointer;">×</button>
         </div>
         <div id="shape-panel"></div>
+    </div>
+
+    <div id="orbital-dialog" class="modal glass-panel"
+        style="display:none;position:absolute;top:90px;right:270px;width:290px;max-height:calc(100vh - 120px);overflow-y:auto;padding:14px;z-index:900;">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-weight:600;">
+        Orbitals <button id="orbital-close" style="border:none;background:none;cursor:pointer;">×</button>
+        </div>
+        <div id="orbital-panel"></div>
     </div>
 
     <script>

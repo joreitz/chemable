@@ -46,5 +46,17 @@ export interface Graphic {
     color?: string;
     lineWidth?: number;
     radius?: number;
-    z?: number;     
+    z?: number;
+
+    // --- Orbitale (kind === "orbital") ---
+    orbital?: string;       // Preset-Key, z.B. "dz2", "fxyz", "sp3"
+    orbStyle?: string;      // "glass" | "comic" | "flat"
+    tilt?: number;          // Blickwinkel von oben (Grad)
+    spin?: number;          // Drehung um die lokale z-Achse (Grad)
+    lobeWidth?: number;     // Breitenfaktor der Lappen
+    colorPos?: string;      // Phase +
+    colorNeg?: string;      // Phase −
+    phaseFill?: string;     // "both" | "pos" | "none"
+    dashed?: boolean;
+    opacity?: number;
 }

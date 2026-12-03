@@ -2,8 +2,27 @@ import { Atom, Bond } from "./types";
 import { getAtomLabel, hasValenceError } from "./chemistry";
 import { calculateBondOffsetDirection } from "./geometry";
 import { Graphic } from "./types";
-import { paintPrims, paintHandles } from "./graphics/primitives";
-import { buildPrims, zOf } from "./graphics/shapes";
+import { paintPrims, paintHandles, Prim } from "./graphics/primitives";
+import { buildPrims, zOf, graphicBounds, Bounds } from "./graphics/shapes";
+
+// Weicher, nach außen verblassender Hof hinter einer Atombeschriftung,
+// damit sie über Orbitalen/Hintergrundgrafiken lesbar bleibt
+export function labelHalo(cx: number, cy: number, textWidth: number, fontSize: number, strength: number, bg = "#ffffff"): Prim {
+    const rx = textWidth / 2 + fontSize * 0.45, ry = fontSize * 0.75;
+    return { ellipse: { cx, cy, rx, ry }, stroke: false,
+             paint: { type: "radial", cx: 0, cy: 0, r: 1, m: [rx, 0, 0, ry, cx, cy], stops: [
+                 { o: 0, c: bg, a: strength }, { o: 0.45, c: bg, a: strength * 0.9 },
+                 { o: 0.75, c: bg, a: strength * 0.35 }, { o: 1, c: bg, a: 0 }] } };
+}
+
+// Hintergrundgrafiken, über denen ein Hof nötig ist (auf leerem Hintergrund wäre er sinnlos,
+// bei transparentem PNG sogar sichtbar)
+export function backgroundBounds(graphics: Graphic[] | undefined): Bounds[] {
+    return (graphics ?? []).filter(g => zOf(g) < 0).map(g => graphicBounds(g, 0)).filter((b): b is Bounds => !!b);
+}
+
+export const overlapsAny = (bs: Bounds[], x: number, y: number, rx: number, ry: number) =>
+    bs.some(b => x + rx > b.minX && x - rx < b.maxX && y + ry > b.minY && y - ry < b.maxY);
 
 export function parseChemicalRichText(text: string): string {
     const subMap: any = {'0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉'};
@@ -58,6 +77,7 @@ export interface DrawOptions {
     graphics?: Graphic[];
     selectedGraphicIds?: Set<number>;
     graphicPreview?: Graphic | null;   
+    labelHalo?: number;                 // 0 = aus, sonst Deckkraft des Hofs um Labels
 }
 
 export function drawScene(
@@ -175,6 +195,22 @@ export function drawScene(
         const avgZ = (z1 + z2) / 2;
 
         drawables.push({ type: 'bond', z: avgZ, bond, a1, a2 });
+    }
+
+    // --- HÖFE um Labels, die über Hintergrundgrafiken (z. B. Orbitalen) liegen ---
+    const haloStrength = options.labelHalo ?? 0;
+    if (haloStrength > 0) {
+        const backs = backgroundBounds(options.graphics);
+        if (backs.length) {
+            const halos: Prim[] = [];
+            for (const atom of atoms) {
+                const d = atomData.get(atom.id);
+                if (!d || d.isHidden) continue;
+                const h = labelHalo(d.drawX, atom.y, d.textWidth, d.currentFontSize, haloStrength);
+                if (overlapsAny(backs, d.drawX, atom.y, h.ellipse!.rx, h.ellipse!.ry)) halos.push(h);
+            }
+            if (halos.length) paintPrims(ctx, halos, "#ffffff", 1);
+        }
     }
 
     drawables.sort((a, b) => a.z - b.z);

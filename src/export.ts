@@ -2,13 +2,14 @@
 import { Atom, Bond } from "./types";
 import { getAtomLabel } from "./chemistry";
 import { calculateBondOffsetDirection } from "./geometry";
-import { parseChemicalRichText, isBondOnRightSide } from "./draw";
+import { parseChemicalRichText, isBondOnRightSide, labelHalo, backgroundBounds, overlapsAny } from "./draw";
 import { uiState } from "./core/ui-state";
 import { jsPDF } from "jspdf";
 import { drawScene } from "./draw";
 import { state } from "./state";
-import { primsToSVG, SHADOW_DEF } from "./graphics/primitives";
-import { buildPrims, zOf } from "./graphics/shapes";
+import { primsToSVG, SHADOW_DEF, Prim } from "./graphics/primitives";
+import { Graphic } from "./types";
+import { buildPrims, zOf, graphicBounds } from "./graphics/shapes";
 
 function buildSvgRichText(text: string, baseFontSize: number): string {
     const normalizeMap: Record<string, string> = {
@@ -37,8 +38,10 @@ function buildSvgRichText(text: string, baseFontSize: number): string {
 export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set<number>, fontSize: number = 16): string {
     const isSelection = selectedIds.size > 0;
     const exportAtoms = isSelection ? allAtoms.filter(a => selectedIds.has(a.id)) : allAtoms;
+    const selG = state.getSelectedGraphicIds();
+    const exportGraphics = state.getGraphics().filter(g => isSelection ? selG.has(g.id) : true);
     
-    if (exportAtoms.length === 0) return ""; 
+    if (exportAtoms.length === 0 && exportGraphics.length === 0) return ""; 
 
     const exportAtomIds = new Set(exportAtoms.map(a => a.id));
     const exportBonds = allBonds.filter(b => exportAtomIds.has(b.id1) && exportAtomIds.has(b.id2));
@@ -98,17 +101,48 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
         if (a.y > maxY) maxY = a.y;
     });
 
+    // Grafiken haben schon ihre volle Ausdehnung; Atome bekommen den üblichen Rand
     const padding = 20;
-    const width = (maxX - minX) + padding * 2;
-    const height = (maxY - minY) + padding * 2;
-    const offX = -minX + padding;
-    const offY = -minY + padding;
+    if (exportAtoms.length) { minX -= padding; minY -= padding; maxX += padding; maxY += padding; }
+    for (const g of exportGraphics) {
+        const b = graphicBounds(g); if (!b) continue;
+        minX = Math.min(minX, b.minX); minY = Math.min(minY, b.minY); maxX = Math.max(maxX, b.maxX); maxY = Math.max(maxY, b.maxY);
+    }
+    if (!Number.isFinite(minX)) return "";
+    const width = maxX - minX;
+    const height = maxY - minY;
+    const offX = -minX;
+    const offY = -minY;
+
+    const color = uiState ? uiState.globalColor : "#000";
+    const lwDefault = uiState ? uiState.globalLineWidth : 2;
+    const graphicsSVG = (gs: Graphic[]) => gs.length
+        ? `  <g transform="translate(${offX} ${offY})">\n` +
+          gs.map(g => primsToSVG(buildPrims(g), g.color || color, g.lineWidth ?? lwDefault)).join("") + `  </g>\n`
+        : "";
 
     let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">\n`;
     svg += `  <style>
     .bond { stroke: #000; stroke-linecap: round; }
     .atom-text { font-weight: bold; fill: #000; text-anchor: middle; dominant-baseline: central; }
   </style>\n`;
+    if (exportGraphics.some(g => buildPrims(g).some(p => p.shadow))) svg += SHADOW_DEF;
+    svg += graphicsSVG(exportGraphics.filter(g => zOf(g) < 0));
+
+    const haloStrength = uiState ? uiState.labelHalo : 0;
+    if (haloStrength > 0) {
+        const backs = backgroundBounds(exportGraphics);
+        const halos: Prim[] = [];
+        if (backs.length) exportAtoms.forEach(atom => {
+            const d = atomData.get(atom.id);
+            if (!d || d.isHidden || atom.element === "DUMMY") return;
+            const cx = atom.x + d.shiftX;
+            const h = labelHalo(cx, atom.y, d.textWidth, d.currentFontSize, haloStrength);
+            if (!overlapsAny(backs, cx, atom.y, h.ellipse!.rx, h.ellipse!.ry)) return;
+            halos.push(labelHalo(cx + offX, atom.y + offY, d.textWidth, d.currentFontSize, haloStrength));
+        });
+        svg += primsToSVG(halos, "#ffffff", 1);
+    }
 
     const drawables: any[] = [];
     exportBonds.forEach(bond => {
@@ -241,7 +275,9 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
         }
     });
 
-    const dataToEmbed = JSON.stringify({ atoms: exportAtoms, bonds: exportBonds });
+    svg += graphicsSVG(exportGraphics.filter(g => zOf(g) >= 0));
+
+    const dataToEmbed = JSON.stringify({ atoms: exportAtoms, bonds: exportBonds, graphics: exportGraphics });
     svg += `  <desc id="chemable-data">${dataToEmbed}</desc>\n`;
     svg += `</svg>`;
     
@@ -275,7 +311,7 @@ export function convertSdfToXyz(sdfData: string): string {
 }
 
 export function generateHighResPNG(atoms: Atom[], bonds: Bond[], fontSize: number = 16): string | null {
-    if (atoms.length === 0) return null;
+    if (atoms.length === 0 && state.getGraphics().length === 0) return null;
 
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     atoms.forEach(a => {
@@ -288,13 +324,12 @@ export function generateHighResPNG(atoms: Atom[], bonds: Bond[], fontSize: numbe
     });
 
     const exportGraphics = state.getGraphics();
-    for (const g of exportGraphics.filter(q => zOf(q) >= 0)) {
-        const pad = (g.lineWidth ?? uiState.globalLineWidth) + 8;
-        minX = Math.min(minX, g.x1 - pad, g.x2 - pad);
-        maxX = Math.max(maxX, g.x1 + pad, g.x2 + pad);
-        minY = Math.min(minY, g.y1 - pad, g.y2 - pad);
-        maxY = Math.max(maxY, g.y1 + pad, g.y2 + pad);
+    for (const g of exportGraphics) {
+        const b = graphicBounds(g); if (!b) continue;
+        minX = Math.min(minX, b.minX); maxX = Math.max(maxX, b.maxX);
+        minY = Math.min(minY, b.minY); maxY = Math.max(maxY, b.maxY);
     }
+    if (!Number.isFinite(minX)) return null;
     const padding = 40 + fontSize; 
     const width = (maxX - minX) + padding * 2;
     const height = (maxY - minY) + padding * 2;

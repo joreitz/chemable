@@ -3,7 +3,7 @@ const STYLE_KEY = "chemable-style";
 const STYLE_DEFAULTS = {
     currentFontSize: 27, currentBondLength: 60, globalLineWidth: 2,
     globalBondSpacing: 5, globalFontFamily: "Arial", globalColor: "#000000",
-    atomPadding: 4, exportTransparent: false,
+    atomPadding: 4, exportTransparent: false, labelHalo: 0.9,
 };
 
 class UIState {
@@ -39,6 +39,7 @@ class UIState {
     public globalLineWidth = 2;
     public atomPadding = 4;            // Freiraum-Ring um Labels (px)
     public exportTransparent = false;  // PNG ohne weißen Hintergrund
+    public labelHalo = 0.9;            // Hof um Labels über Orbitalen (0 = aus)
 
     constructor() { this.loadStyle(); }
 

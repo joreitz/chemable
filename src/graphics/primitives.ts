@@ -16,6 +16,41 @@ export interface Prim {
     dash?: number[];
     shadow?: boolean;
     lw?: number;             // Multiplikator auf die Linienbreite
+    paint?: Paint;           // Verlaufsfüllung (hat Vorrang vor fill/fillColor)
+    fillOpacity?: number;
+    strokeColor?: string;    // sonst Linienfarbe der Grafik
+    strokeOpacity?: number;
+    clip?: Seg[][];          // geschlossene Pfade, Schnittmenge = sichtbarer Bereich
+}
+
+export interface GradStop { o: number; c: string; a?: number }
+export type Paint =
+    | { type: "radial"; cx: number; cy: number; r: number; fx?: number; fy?: number; stops: GradStop[];
+        m?: [number, number, number, number, number, number] }   // Matrix wie SVG matrix(a b c d e f)
+    | { type: "linear"; x1: number; y1: number; x2: number; y2: number; stops: GradStop[] };
+
+function rgba(c: string, a = 1): string {
+    const m = /^#?([0-9a-f]{6})$/i.exec(c.trim());
+    if (!m) return c;
+    const n = parseInt(m[1], 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+function tracePath(ctx: CanvasRenderingContext2D, d: Seg[]) {
+    for (const s of d) {
+        if (s[0] === "M") ctx.moveTo(s[1], s[2]);
+        else if (s[0] === "L") ctx.lineTo(s[1], s[2]);
+        else if (s[0] === "Q") ctx.quadraticCurveTo(s[1], s[2], s[3], s[4]);
+        else ctx.closePath();
+    }
+}
+
+function canvasPaint(ctx: CanvasRenderingContext2D, p: Paint): CanvasGradient {
+    const g = p.type === "radial"
+        ? ctx.createRadialGradient(p.fx ?? p.cx, p.fy ?? p.cy, 0, p.cx, p.cy, p.r)
+        : ctx.createLinearGradient(p.x1, p.y1, p.x2, p.y2);
+    for (const s of p.stops) g.addColorStop(Math.max(0, Math.min(1, s.o)), rgba(s.c, s.a ?? 1));
+    return g;
 }
 
 export const M = (x: number, y: number): Seg => ["M", x, y];
@@ -26,7 +61,10 @@ export const Z = (): Seg => ["Z"];
 export function paintPrims(ctx: CanvasRenderingContext2D, prims: Prim[], color: string, lw: number) {
     ctx.save();
     ctx.lineJoin = "round"; ctx.lineCap = "round";
+    const baseAlpha = ctx.globalAlpha;
     for (const p of prims) {
+        ctx.save();
+        if (p.clip) for (const c of p.clip) { ctx.beginPath(); tracePath(ctx, c); ctx.clip(); }
         ctx.beginPath();
         if (p.rect) {
             const { x, y, w, h, r } = p.rect;
@@ -36,45 +74,83 @@ export function paintPrims(ctx: CanvasRenderingContext2D, prims: Prim[], color: 
             const e = p.ellipse;
             ctx.ellipse(e.cx, e.cy, Math.abs(e.rx), Math.abs(e.ry), 0, 0, Math.PI * 2);
         } else if (p.d) {
-            for (const s of p.d) {
-                if (s[0] === "M") ctx.moveTo(s[1], s[2]);
-                else if (s[0] === "L") ctx.lineTo(s[1], s[2]);
-                else if (s[0] === "Q") ctx.quadraticCurveTo(s[1], s[2], s[3], s[4]);
-                else ctx.closePath();
-            }
+            tracePath(ctx, p.d);
         }
         ctx.setLineDash(p.dash ?? []);
         ctx.lineWidth = lw * (p.lw ?? 1);
-        ctx.strokeStyle = color;
+        ctx.strokeStyle = p.strokeColor ?? color;
         ctx.fillStyle = p.fillColor ?? color;
         if (p.shadow) { ctx.shadowColor = "rgba(0,0,0,0.30)"; ctx.shadowBlur = 8; ctx.shadowOffsetX = 3; ctx.shadowOffsetY = 3; }
         else { ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0; }
-        if (p.fill || p.fillColor) ctx.fill();
+        ctx.globalAlpha = baseAlpha * (p.fillOpacity ?? 1);
+        if (p.paint) {
+            // Pfad liegt bereits fest; die Transformation wirkt nur noch auf den Verlauf
+            ctx.save();
+            if (p.paint.type === "radial" && p.paint.m) ctx.transform(...p.paint.m);
+            ctx.fillStyle = canvasPaint(ctx, p.paint);
+            ctx.fill();
+            ctx.restore();
+        } else if (p.fill || p.fillColor) ctx.fill();
         ctx.shadowColor = "transparent";                 // Stroke ohne Doppelschatten
+        ctx.globalAlpha = baseAlpha * (p.strokeOpacity ?? 1);
         if (p.stroke !== false) ctx.stroke();
+        ctx.restore();
     }
     ctx.restore();
 }
 
+const fmt = (n: number) => String(Math.round(n * 100) / 100);
+
 function segsToD(d: Seg[]): string {
     return d.map(s =>
-        s[0] === "M" ? `M ${s[1]} ${s[2]}` :
-        s[0] === "L" ? `L ${s[1]} ${s[2]}` :
-        s[0] === "Q" ? `Q ${s[1]} ${s[2]} ${s[3]} ${s[4]}` : "Z").join(" ");
+        s[0] === "M" ? `M ${fmt(s[1])} ${fmt(s[2])}` :
+        s[0] === "L" ? `L ${fmt(s[1])} ${fmt(s[2])}` :
+        s[0] === "Q" ? `Q ${fmt(s[1])} ${fmt(s[2])} ${fmt(s[3])} ${fmt(s[4])}` : "Z").join(" ");
+}
+
+// Fortlaufend, damit IDs auch über mehrere Inline-SVGs (Icons) im selben Dokument eindeutig bleiben
+let svgUid = 0;
+
+function paintToSVG(id: string, p: Paint): string {
+    const stops = p.stops.map(s =>
+        `<stop offset="${fmt(Math.max(0, Math.min(1, s.o)))}" stop-color="${s.c}" stop-opacity="${s.a ?? 1}"/>`).join("");
+    if (p.type === "linear")
+        return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${fmt(p.x1)}" y1="${fmt(p.y1)}" x2="${fmt(p.x2)}" y2="${fmt(p.y2)}">${stops}</linearGradient>`;
+    const tf = p.m ? ` gradientTransform="matrix(${p.m.map(v => Math.round(v * 10000) / 10000).join(" ")})"` : "";
+    return `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${fmt(p.cx)}" cy="${fmt(p.cy)}" r="${fmt(p.r)}" ` +
+           `fx="${fmt(p.fx ?? p.cx)}" fy="${fmt(p.fy ?? p.cy)}"${tf}>${stops}</radialGradient>`;
 }
 
 export function primsToSVG(prims: Prim[], color: string, lw: number): string {
     let out = "";
     for (const p of prims) {
         const w = lw * (p.lw ?? 1);
+        let defs = "", open = "", close = "";
+        let fill = p.fill ? color : (p.fillColor ?? "none");
+        if (p.paint) {
+            const id = `chg${++svgUid}`;
+            defs += paintToSVG(id, p.paint);
+            fill = `url(#${id})`;
+        }
+        if (p.clip) for (const c of p.clip) {
+            const id = `chc${++svgUid}`;
+            defs += `<clipPath id="${id}"><path d="${segsToD(c)}"/></clipPath>`;
+            open += `<g clip-path="url(#${id})">`;
+            close = "</g>" + close;
+        }
         const common =
-            `fill="${p.fill ? color : (p.fillColor ?? "none")}" stroke="${p.stroke === false ? "none" : color}" ` +
-            `stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"` +
-            (p.dash ? ` stroke-dasharray="${p.dash.join(",")}"` : "") +
+            `fill="${fill}" stroke="${p.stroke === false ? "none" : (p.strokeColor ?? color)}" ` +
+            `stroke-width="${fmt(w)}" stroke-linecap="round" stroke-linejoin="round"` +
+            (p.fillOpacity !== undefined ? ` fill-opacity="${fmt(p.fillOpacity)}"` : "") +
+            (p.strokeOpacity !== undefined ? ` stroke-opacity="${fmt(p.strokeOpacity)}"` : "") +
+            (p.dash ? ` stroke-dasharray="${p.dash.map(fmt).join(",")}"` : "") +
             (p.shadow ? ` filter="url(#chemable-shadow)"` : "");
-        if (p.rect) out += `  <rect x="${p.rect.x}" y="${p.rect.y}" width="${p.rect.w}" height="${p.rect.h}" rx="${p.rect.r ?? 0}" ${common} />\n`;
-        else if (p.ellipse) out += `  <ellipse cx="${p.ellipse.cx}" cy="${p.ellipse.cy}" rx="${Math.abs(p.ellipse.rx)}" ry="${Math.abs(p.ellipse.ry)}" ${common} />\n`;
-        else if (p.d) out += `  <path d="${segsToD(p.d)}" ${common} />\n`;
+        let el = "";
+        if (p.rect) el = `<rect x="${fmt(p.rect.x)}" y="${fmt(p.rect.y)}" width="${fmt(p.rect.w)}" height="${fmt(p.rect.h)}" rx="${p.rect.r ?? 0}" ${common} />`;
+        else if (p.ellipse) el = `<ellipse cx="${fmt(p.ellipse.cx)}" cy="${fmt(p.ellipse.cy)}" rx="${fmt(Math.abs(p.ellipse.rx))}" ry="${fmt(Math.abs(p.ellipse.ry))}" ${common} />`;
+        else if (p.d) el = `<path d="${segsToD(p.d)}" ${common} />`;
+        if (!el) continue;
+        out += "  " + (defs ? `<defs>${defs}</defs>` : "") + open + el + close + "\n";
     }
     return out;
 }
@@ -115,6 +191,19 @@ export function flatten(prims: Prim[]): number[][][] {
         }
     }
     return out;
+}
+
+// Liegt der Punkt in irgendeiner der (geschlossenen) Polylinien?
+export function insidePolylines(polys: number[][][], px: number, py: number): boolean {
+    for (const poly of polys) {
+        let inside = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+            const [xi, yi] = poly[i], [xj, yj] = poly[j];
+            if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
+        }
+        if (inside) return true;
+    }
+    return false;
 }
 
 export function distToPolylines(polys: number[][][], px: number, py: number): number {

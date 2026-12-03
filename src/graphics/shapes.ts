@@ -1,11 +1,16 @@
 import { Graphic } from "../types";
-import { Prim, Seg, M, L, Q, Z } from "./primitives";
+import { Prim, Seg, M, L, Q, Z, flatten } from "./primitives";
+import { buildOrbital, orbitalSettings } from "./orbitals";
 
 export interface ShapeDef {
     label: string;
-    group: "Arrows" | "Curved" | "Boxes" | "Marks";
+    group: "Arrows" | "Curved" | "Boxes" | "Marks" | "Orbitals";
     fixed?: boolean;                 // per Klick statt Ziehen platziert
     defaults?: Partial<Graphic>;
+    init?: () => Partial<Graphic>;   // dynamische Startwerte (aktuelle Panel-Einstellungen)
+    centered?: boolean;              // p1 ist Mittelpunkt: Ziehen am p1-Handle verschiebt das Ganze
+    hitFilled?: boolean;             // Klick ins Innere trifft (nicht nur die Kontur)
+    defaultLen?: number;             // Klick ohne Ziehen: Standardgröße statt Verwerfen
     build(g: Graphic): Prim[];
     z?: number; 
 }
@@ -115,6 +120,12 @@ export const SHAPES: Record<string, ShapeDef> = {
     }},
     line: { label: "Line", group: "Marks", build: g => [{ d: [M(g.x1, g.y1), L(g.x2, g.y2)] }] },
     line_dashed: { label: "Dashed line", group: "Marks", build: g => [{ d: [M(g.x1, g.y1), L(g.x2, g.y2)], dash: [7, 5] }] },
+    orbital: { label: "Orbital", group: "Orbitals", centered: true, hitFilled: true, defaultLen: 50, z: -1,
+        init: () => {
+            const { orbital, orbStyle, tilt, spin, lobeWidth, colorPos, colorNeg, phaseFill, dashed, opacity } = orbitalSettings;
+            return { orbital, orbStyle, tilt, spin, lobeWidth, colorPos, colorNeg, phaseFill, dashed, opacity };
+        },
+        build: g => buildOrbital(g) },
     plus: { label: "Plus sign", group: "Marks", fixed: true, build: g => {
         const s = 9;
         return [{ d: [M(g.x1 - s, g.y1), L(g.x1 + s, g.y1)], lw: 1.4 },
@@ -127,3 +138,21 @@ export function buildPrims(g: Graphic): Prim[] {
 }
 
 export const zOf = (g: Graphic): number => g.z ?? SHAPES[g.kind]?.z ?? 0;
+
+export type Bounds = { minX: number; minY: number; maxX: number; maxY: number };
+const boundsCache = new WeakMap<Prim[], Bounds | null>();
+
+// Bounding Box aus den tatsächlichen Primitiven (Orbitale ragen weit über x1..x2 hinaus)
+export function graphicBounds(g: Graphic, pad = (g.lineWidth ?? 2) + 4): Bounds | null {
+    const prims = buildPrims(g);
+    let b = boundsCache.get(prims);
+    if (b === undefined) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const poly of flatten(prims)) for (const [x, y] of poly) {
+            minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+        }
+        b = Number.isFinite(minX) ? { minX, minY, maxX, maxY } : null;
+        boundsCache.set(prims, b);
+    }
+    return b && { minX: b.minX - pad, minY: b.minY - pad, maxX: b.maxX + pad, maxY: b.maxY + pad };
+}

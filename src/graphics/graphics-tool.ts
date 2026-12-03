@@ -1,22 +1,35 @@
 import { state } from "../state";
 import { uiState } from "../core/ui-state";
 import { Graphic } from "../types";
-import { SHAPES, buildPrims } from "./shapes";
-import { flatten, distToPolylines, handlePoints } from "./primitives";
+import { SHAPES, buildPrims, zOf } from "./shapes";
+import { findAtomNearPosition } from "../geometry";
+import { flatten, distToPolylines, handlePoints, insidePolylines } from "./primitives";
 
 export let activeShape: string | null = null;
 export let previewGraphic: Graphic | null = null;
 export function setActiveShape(kind: string | null) { activeShape = kind; }
 
+// Benachrichtigt Panels (z.B. Orbital-Menü), wenn sich die Grafik-Auswahl ändert
+let selectListener: ((g: Graphic | null) => void) | null = null;
+export function setGraphicSelectListener(fn: (g: Graphic | null) => void) { selectListener = fn; }
+
 type Drag = { mode: "create" | "move" | "p1" | "p2" | "bow"; g: Graphic; ox: number; oy: number; base: Graphic };
 let drag: Drag | null = null;
 
-function hitDist(g: Graphic, x: number, y: number) { return distToPolylines(flatten(buildPrims(g)), x, y); }
+function hitDist(g: Graphic, x: number, y: number) {
+    let prims = buildPrims(g);
+    // Bei Flächenformen nur die sichtbare Kontur, nicht innere Glanzlichter/Schattierungen
+    if (SHAPES[g.kind]?.hitFilled) prims = prims.filter(p => p.stroke !== false);
+    return distToPolylines(flatten(prims), x, y);
+}
 
 export function graphicAt(x: number, y: number, tol = 7): Graphic | null {
     const gs = state.getGraphics();
-    for (let i = gs.length - 1; i >= 0; i--)
+    for (let i = gs.length - 1; i >= 0; i--) {
+        // Fläche zählt nur im Vordergrund; hinter dem Molekül trifft nur die Kontur (sonst kein Lasso darüber möglich)
+        if (SHAPES[gs[i].kind]?.hitFilled && zOf(gs[i]) >= 0 && insidePolylines(flatten(buildPrims(gs[i])), x, y)) return gs[i];
         if (hitDist(gs[i], x, y) <= tol + (gs[i].lineWidth ?? uiState.globalLineWidth)) return gs[i];
+    }
     return null;
 }
 function handleAt(g: Graphic, x: number, y: number) {
@@ -26,7 +39,7 @@ function handleAt(g: Graphic, x: number, y: number) {
 function makeGraphic(kind: string, x: number, y: number): Graphic {
     const def = SHAPES[kind];
     return { id: state.getNextId(), kind, x1: x, y1: y, x2: x, y2: y,
-             color: uiState.globalColor, lineWidth: uiState.globalLineWidth, ...(def.defaults ?? {}) };
+             color: uiState.globalColor, lineWidth: uiState.globalLineWidth, ...(def.defaults ?? {}), ...(def.init?.() ?? {}) };
 }
 
 export function graphicsMouseDown(x: number, y: number, e: MouseEvent, render: () => void): boolean {
@@ -53,9 +66,15 @@ export function graphicsMouseDown(x: number, y: number, e: MouseEvent, render: (
         const h = handleAt(g, x, y);
         if (h) { state.saveState(); drag = { mode: h.role, g, ox: x, oy: y, base: { ...g } }; return true; }
     }
-    const hit = graphicAt(x, y);
-    if (!hit) return false;
+    let hit = graphicAt(x, y);
+    // Atome haben Vorrang vor Grafiken, die hinter dem Molekül liegen
+    if (hit && zOf(hit) < 0 && findAtomNearPosition(x, y, state.getAtoms(), 20)) hit = null;
+    if (!hit) {
+        if (state.getSelectedGraphicIds().size) { state.clearGraphicSelection(); selectListener?.(null); }
+        return false;
+    }
     state.selectGraphics([hit.id]);
+    selectListener?.(hit);
     state.clearSelection();
     state.saveState();
     drag = { mode: "move", g: hit, ox: x, oy: y, base: { ...hit } };
@@ -74,7 +93,10 @@ export function graphicsMouseMove(x: number, y: number, e: MouseEvent, render: (
             const l = Math.hypot(x - g.x1, y - g.y1);
             g.x2 = g.x1 + Math.cos(a) * l; g.y2 = g.y1 + Math.sin(a) * l;
         }
-    } else if (drag.mode === "p1") { g.x1 = x; g.y1 = y; }
+    } else if (drag.mode === "p1") {
+        if (SHAPES[g.kind]?.centered) { g.x1 = b.x1 + dx; g.y1 = b.y1 + dy; g.x2 = b.x2 + dx; g.y2 = b.y2 + dy; }
+        else { g.x1 = x; g.y1 = y; }
+    }
     else if (drag.mode === "move") { g.x1 = b.x1 + dx; g.y1 = b.y1 + dy; g.x2 = b.x2 + dx; g.y2 = b.y2 + dy; }
     else if (drag.mode === "bow") {
         const vx = g.x2 - g.x1, vy = g.y2 - g.y1, l = Math.hypot(vx, vy) || 1;
@@ -88,6 +110,8 @@ export function graphicsMouseUp(_x: number, _y: number, _e: MouseEvent, render: 
     if (!drag) return false;
     if (drag.mode === "create") {
         const g = drag.g;
+        const def = SHAPES[g.kind];
+        if (Math.hypot(g.x2 - g.x1, g.y2 - g.y1) <= 8 && def?.defaultLen) { g.x2 = g.x1; g.y2 = g.y1 - def.defaultLen; }
         if (Math.hypot(g.x2 - g.x1, g.y2 - g.y1) > 8) { state.saveState(); state.addGraphic(g); }
         previewGraphic = null;
     }

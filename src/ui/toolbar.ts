@@ -70,7 +70,7 @@ export function initToolbar(render: () => void, performUndo: () => void) {
     const atoms = state.getAtoms();
     const bonds = state.getBonds();
     
-    if (atoms.length === 0) {
+    if (atoms.length === 0 && state.getGraphics().length === 0) {
         alert("No structure to export.");
         return;
     }
