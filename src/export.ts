@@ -81,9 +81,12 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
             shiftX = bondOnRight ? -offset : offset;
         }
 
+        // Breite des Element-Symbols: bestimmt die Lücke zwischen Bindung und Label (wie im Canvas)
+        const elemWidth = ctx.measureText(atom.customLabel ? unicodeLabel.charAt(0) : atom.element).width;
+
         atomData.set(atom.id, {
             rawLabel, unicodeLabel, isHidden, textWidth, bgRadiusX, bgRadiusY, 
-            shiftX, currentFontSize, scale, fontToUse, bondOnRight
+            shiftX, currentFontSize, scale, fontToUse, bondOnRight, elemWidth
         });
     });
 
@@ -313,8 +316,6 @@ export function generateHighResPNG(atoms: Atom[], bonds: Bond[], fontSize: numbe
     };
 
     ctx.resetTransform();
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, width, height);
 
     const exportOptions: any = {
         ...(uiState || {}), 
@@ -332,6 +333,16 @@ export function generateHighResPNG(atoms: Atom[], bonds: Bond[], fontSize: numbe
     };
 
     drawScene(ctx, width, height, atoms, bonds, exportOptions);
+
+    // drawScene leert die Fläche selbst – Hintergrund daher nachträglich darunterlegen
+    if (!uiState.exportTransparent) {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalCompositeOperation = "destination-over";
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, offscreenCanvas.width, offscreenCanvas.height);
+        ctx.restore();
+    }
 
     return offscreenCanvas.toDataURL("image/png", 1.0);
 }
