@@ -22,12 +22,59 @@ export function findAtomNearPosition(x: number, y: number, atoms: Atom[], tolera
 }
 
 // Prüft, ob ein Klick auf einer Bindung war
+// --- Gekrümmte Einfachbindungen (quadratische Bézierkurve) ---
+export const isCurvedBond = (b: Bond) => b.type === 1 && !!b.bow;
+
+// Kontrollpunkt + an den Labels (r1/r2) gekürzte Endpunkte entlang der Kurventangente
+export function curvedBondPath(x1: number, y1: number, x2: number, y2: number, bow: number, r1 = 0, r2 = 0) {
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+    const cx = (x1 + x2) / 2 - dy / len * bow * len, cy = (y1 + y2) / 2 + dx / len * bow * len;
+    const d1 = Math.hypot(cx - x1, cy - y1) || 1, d2 = Math.hypot(cx - x2, cy - y2) || 1;
+    return { sx: x1 + (cx - x1) / d1 * r1, sy: y1 + (cy - y1) / d1 * r1, cx, cy,
+             ex: x2 + (cx - x2) / d2 * r2, ey: y2 + (cy - y2) / d2 * r2 };
+}
+
+// Krümmung so wählen, dass die Kurvenmitte auf dem Punkt (px, py) liegt; nahe gerade -> 0
+export function bowFromPoint(a1: Atom, a2: Atom, px: number, py: number): number {
+    const dx = a2.x - a1.x, dy = a2.y - a1.y, len = Math.hypot(dx, dy) || 1;
+    const bow = 2 * ((px - (a1.x + a2.x) / 2) * (-dy / len) + (py - (a1.y + a2.y) / 2) * (dx / len)) / len;
+    return Math.abs(bow) < 0.04 ? 0 : Math.max(-1.5, Math.min(1.5, bow));
+}
+
+// Punkte auf gekrümmten Bindungen (für Bounding Boxes beim Export)
+export function curvedBondPoints(bonds: Bond[], atoms: Atom[]): { x: number; y: number }[] {
+    const out: { x: number; y: number }[] = [];
+    for (const b of bonds) {
+        if (!isCurvedBond(b)) continue;
+        const a1 = atoms.find(a => a.id === b.id1), a2 = atoms.find(a => a.id === b.id2);
+        if (!a1 || !a2) continue;
+        const c = curvedBondPath(a1.x, a1.y, a2.x, a2.y, b.bow!);
+        for (let i = 1; i < 12; i++) {
+            const t = i / 12, u = 1 - t;
+            out.push({ x: u * u * a1.x + 2 * u * t * c.cx + t * t * a2.x, y: u * u * a1.y + 2 * u * t * c.cy + t * t * a2.y });
+        }
+    }
+    return out;
+}
+
 export function getBondAtCoords(x: number, y: number, bonds: Bond[], atoms: Atom[], tolerance: number = 10): Bond | undefined {
     return bonds.find(bond => {
         const atom1 = atoms.find(a => a.id === bond.id1);
         const atom2 = atoms.find(a => a.id === bond.id2);
 
         if (!atom1 || !atom2) return false;
+
+        if (isCurvedBond(bond)) {
+            const c = curvedBondPath(atom1.x, atom1.y, atom2.x, atom2.y, bond.bow!);
+            let best = Infinity;
+            for (let i = 0; i <= 24; i++) {
+                const t = i / 24, u = 1 - t;
+                const px = u * u * atom1.x + 2 * u * t * c.cx + t * t * atom2.x;
+                const py = u * u * atom1.y + 2 * u * t * c.cy + t * t * atom2.y;
+                best = Math.min(best, Math.hypot(x - px, y - py));
+            }
+            return best < tolerance;
+        }
 
         const distX = x - atom1.x;
         const distY = y - atom1.y;

@@ -1,6 +1,6 @@
 import { Atom, Bond } from "./types";
 import { getAtomLabel, hasValenceError } from "./chemistry";
-import { calculateBondOffsetDirection } from "./geometry";
+import { calculateBondOffsetDirection, curvedBondPath } from "./geometry";
 import { Graphic } from "./types";
 import { paintPrims, paintHandles, Prim } from "./graphics/primitives";
 import { buildPrims, zOf, graphicBounds, Bounds } from "./graphics/shapes";
@@ -283,7 +283,12 @@ export function drawScene(
             }
 
             ctx.beginPath();
-            if (bond.type === 1) {
+            if (bond.type === 1 && bond.bow) {
+                const c = curvedBondPath(a1.x, a1.y, a2.x, a2.y, bond.bow, r1, r2);
+                ctx.moveTo(c.sx, c.sy);
+                ctx.quadraticCurveTo(c.cx, c.cy, c.ex, c.ey);
+                ctx.stroke();
+            } else if (bond.type === 1) {
                 ctx.moveTo(sx, sy);
                 ctx.lineTo(ex, ey);
                 ctx.stroke(); 

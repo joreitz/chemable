@@ -8,6 +8,7 @@ import { state } from "../state";
 function icon(kind: string): string {
     const def = SHAPES[kind];
     const demo: any = { id: 0, kind, x1: 7, y1: 20, x2: 41, y2: 8, bow: 0.35, radius: 5, lineWidth: 1.6 };
+    if (def.curvable) demo.bow = 0;               // Icon zeigt die gerade Grundform
     if (def.fixed) { demo.x1 = 24; demo.y1 = 14; demo.x2 = 24; demo.y2 = 14; }
     if (def.group === "Boxes") { demo.x1 = 5; demo.y1 = 5; demo.x2 = 43; demo.y2 = 23; }
     return `<svg viewBox="0 0 48 28" width="48" height="28">${SHADOW_DEF}${primsToSVG(def.build(demo), "#222", 1.6)}</svg>`;

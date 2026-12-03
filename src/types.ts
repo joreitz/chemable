@@ -25,6 +25,7 @@ export interface Bond {
     type: number;
     color?: string;      // Individuelle Farbe
     spacing?: number;    // Individueller Abstand für Doppel-/Dreifachbindungen
+    bow?: number;        // Krümmung (nur Einfachbindung): Kontrollpunkt-Versatz relativ zur Länge
 }
 
 export interface EditorState {

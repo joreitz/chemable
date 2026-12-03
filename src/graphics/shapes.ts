@@ -11,6 +11,7 @@ export interface ShapeDef {
     centered?: boolean;              // p1 ist Mittelpunkt: Ziehen am p1-Handle verschiebt das Ganze
     hitFilled?: boolean;             // Klick ins Innere trifft (nicht nur die Kontur)
     defaultLen?: number;             // Klick ohne Ziehen: Standardgröße statt Verwerfen
+    curvable?: boolean;              // Krümmungs-Griff in der Mitte (bow, 0 = gerade)
     build(g: Graphic): Prim[];
     z?: number; 
 }
@@ -50,14 +51,26 @@ function ctrl(g: Graphic) {
     return { cx: (g.x1 + g.x2) / 2 - dy * bow * l, cy: (g.y1 + g.y2) / 2 + dx * bow * l };
 }
 
+// Gerade oder (bei bow ≠ 0) gekrümmte Verbindung von p1 nach p2, mit Rand-Kürzungen und Endwinkeln
+function stroke(g: Graphic, cutStart = 0, cutEnd = 0): { seg: Seg[]; a1: number; a2: number } {
+    if (!g.bow) {
+        const a = ang(g), [ax, ay, bx, by] = shortened(g, cutEnd, cutStart);
+        return { seg: [M(ax, ay), L(bx, by)], a1: a + Math.PI, a2: a };
+    }
+    const c = ctrl(g);
+    const a2 = Math.atan2(g.y2 - c.cy, g.x2 - c.cx), a1 = Math.atan2(g.y1 - c.cy, g.x1 - c.cx);
+    return { seg: [M(g.x1 - Math.cos(a1) * cutStart, g.y1 - Math.sin(a1) * cutStart),
+                   Q(c.cx, c.cy, g.x2 - Math.cos(a2) * cutEnd, g.y2 - Math.sin(a2) * cutEnd)], a1, a2 };
+}
+
 export const SHAPES: Record<string, ShapeDef> = {
-    arrow: { label: "Reaction", group: "Arrows", build: g => {
-        const [ax, ay, bx, by] = shortened(g, HEAD * 0.7);
-        return [{ d: [M(ax, ay), L(bx, by)] }, head(g.x2, g.y2, ang(g))];
+    arrow: { label: "Reaction", group: "Arrows", curvable: true, defaults: { bow: 0 }, build: g => {
+        const s = stroke(g, 0, HEAD * 0.7);
+        return [{ d: s.seg }, head(g.x2, g.y2, s.a2)];
     }},
-    arrow_resonance: { label: "Resonance", group: "Arrows", build: g => {
-        const [ax, ay, bx, by] = shortened(g, HEAD * 0.7, HEAD * 0.7);
-        return [{ d: [M(ax, ay), L(bx, by)] }, head(g.x2, g.y2, ang(g)), head(g.x1, g.y1, ang(g) + Math.PI)];
+    arrow_resonance: { label: "Resonance", group: "Arrows", curvable: true, defaults: { bow: 0 }, build: g => {
+        const s = stroke(g, HEAD * 0.7, HEAD * 0.7);
+        return [{ d: s.seg }, head(g.x2, g.y2, s.a2), head(g.x1, g.y1, s.a1)];
     }},
     arrow_equilibrium: { label: "Equilibrium", group: "Arrows", build: g => {
         const a = ang(g), l = len(g), sh = l * 0.12;
@@ -73,9 +86,9 @@ export const SHAPES: Record<string, ShapeDef> = {
         return [{ d: [M(u[0], u[1]), L(u[2], u[3])] }, { d: [M(d[0], d[1]), L(d[2], d[3])] },
                 barb(g.x2, g.y2, a, 1, HEAD * 1.2), barb(g.x2, g.y2, a, -1, HEAD * 1.2)];
     }},
-    arrow_dashed: { label: "Dashed", group: "Arrows", build: g => {
-        const [ax, ay, bx, by] = shortened(g, HEAD * 0.7);
-        return [{ d: [M(ax, ay), L(bx, by)], dash: [7, 5] }, head(g.x2, g.y2, ang(g))];
+    arrow_dashed: { label: "Dashed", group: "Arrows", curvable: true, defaults: { bow: 0 }, build: g => {
+        const s = stroke(g, 0, HEAD * 0.7);
+        return [{ d: s.seg, dash: [7, 5] }, head(g.x2, g.y2, s.a2)];
     }},
     arrow_curved: { label: "Electron pair", group: "Curved", defaults: { bow: 0.4 }, build: g => {
         const c = ctrl(g), a = Math.atan2(g.y2 - c.cy, g.x2 - c.cx);
@@ -118,8 +131,8 @@ export const SHAPES: Record<string, ShapeDef> = {
         return [{ d: [M(b.x + t, b.y), Q(b.x, b.y + b.h / 2, b.x + t, b.y + b.h)] },
                 { d: [M(b.x + b.w - t, b.y), Q(b.x + b.w, b.y + b.h / 2, b.x + b.w - t, b.y + b.h)] }];
     }},
-    line: { label: "Line", group: "Marks", build: g => [{ d: [M(g.x1, g.y1), L(g.x2, g.y2)] }] },
-    line_dashed: { label: "Dashed line", group: "Marks", build: g => [{ d: [M(g.x1, g.y1), L(g.x2, g.y2)], dash: [7, 5] }] },
+    line: { label: "Line", group: "Marks", curvable: true, defaults: { bow: 0 }, build: g => [{ d: stroke(g).seg }] },
+    line_dashed: { label: "Dashed line", group: "Marks", curvable: true, defaults: { bow: 0 }, build: g => [{ d: stroke(g).seg, dash: [7, 5] }] },
     orbital: { label: "Orbital", group: "Orbitals", centered: true, hitFilled: true, defaultLen: 50, z: -1,
         init: () => {
             const { orbital, orbStyle, tilt, spin, lobeWidth, colorPos, colorNeg, phaseFill, dashed, opacity } = orbitalSettings;

@@ -77,6 +77,8 @@ export function graphicsMouseDown(x: number, y: number, e: MouseEvent, render: (
         if (state.getSelectedGraphicIds().size) { state.clearGraphicSelection(); selectListener?.(null); }
         return false;
     }
+    // Vor dem Krümmungs-Feature gespeicherte Linien/Pfeile bekommen ihren Griff nachträglich
+    if (SHAPES[hit.kind]?.curvable && hit.bow === undefined && !hit.atomRefs) hit.bow = 0;
     state.selectGraphics([hit.id]);
     selectListener?.(hit);
     state.clearSelection();
@@ -106,6 +108,7 @@ export function graphicsMouseMove(x: number, y: number, e: MouseEvent, render: (
         const vx = g.x2 - g.x1, vy = g.y2 - g.y1, l = Math.hypot(vx, vy) || 1;
         const mx = (g.x1 + g.x2) / 2, my = (g.y1 + g.y2) / 2;
         g.bow = (-(x - mx) * (vy / l) + (y - my) * (vx / l)) / (l * 0.5);
+        if (SHAPES[g.kind]?.curvable && Math.abs(g.bow) < 0.04) g.bow = 0;
     }
     render(); return true;
 }

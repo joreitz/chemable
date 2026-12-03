@@ -1,7 +1,7 @@
 // src/export.ts
 import { Atom, Bond } from "./types";
 import { getAtomLabel } from "./chemistry";
-import { calculateBondOffsetDirection } from "./geometry";
+import { calculateBondOffsetDirection, curvedBondPath, curvedBondPoints } from "./geometry";
 import { parseChemicalRichText, isBondOnRightSide, labelHalo, backgroundBounds, overlapsAny, liveGraphics } from "./draw";
 import { uiState } from "./core/ui-state";
 import { jsPDF } from "jspdf";
@@ -95,7 +95,7 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
     });
 
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    exportAtoms.forEach(a => {
+    [...exportAtoms, ...curvedBondPoints(exportBonds, exportAtoms)].forEach(a => {
         if (a.x < minX) minX = a.x;
         if (a.y < minY) minY = a.y;
         if (a.x > maxX) maxX = a.x;
@@ -189,7 +189,10 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
 
             const offset = bond.spacing || (uiState ? uiState.globalBondSpacing : 6);
 
-            if (bond.type === 1) {
+            if (bond.type === 1 && bond.bow) {
+                const c = curvedBondPath(x1, y1, x2, y2, bond.bow, r1, r2);
+                svg += `  <path class="bond" d="M ${c.sx} ${c.sy} Q ${c.cx} ${c.cy} ${c.ex} ${c.ey}" fill="none" style="${styleObj}" />\n`;
+            } else if (bond.type === 1) {
                 svg += `  <line class="bond" x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" style="${styleObj}" />\n`;
             } else if (bond.type === 2) {
                 const a1Conns = allBonds.filter(b => b.id1 === a1.id || b.id2 === a1.id).length;
@@ -322,6 +325,9 @@ export function generateHighResPNG(atoms: Atom[], bonds: Bond[], fontSize: numbe
             if (a.x > maxX) maxX = a.x;
             if (a.y > maxY) maxY = a.y;
         }
+    });
+    curvedBondPoints(bonds, atoms).forEach(p => {
+        minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
     });
 
     const exportGraphics = liveGraphics(state.getGraphics(), atoms, fontSize * 0.55);

@@ -1,6 +1,6 @@
 import { uiState } from "./ui-state";
 import { state } from "../state";
-import { findAtomNearPosition, getBondAtCoords, centerOfPoints, rotatePoint, angleOfMouseMovement, isPointInPolygon } from "../geometry";
+import { findAtomNearPosition, getBondAtCoords, centerOfPoints, rotatePoint, angleOfMouseMovement, isPointInPolygon, bowFromPoint } from "../geometry";
 import { setMode } from "../ui/toolbar";
 import { calculateNewAtomPosition } from "../chemistry";
 import { MOLECULE_TEMPLATES, TemplateData } from "../templates";
@@ -15,6 +15,7 @@ import { rotateAtoms3D } from "./projection-3d";
 import { initContextMenu, openContextMenu, closeContextMenu } from "../ui/context-menu";
 let rotationSaved = false;
 let movingAtom: Atom | null = null;
+let bowingBond: Bond | null = null;      // Move-Modus: Mitte einer Einfachbindung ziehen = krümmen
 let lastPanMouseX = 0;
 let lastPanMouseY = 0;
 let isRotating = false;
@@ -192,6 +193,10 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
             }
             else if (uiState.editMode === "move") {
                 movingAtom = findAtomNearPosition(x, y, atoms, 20);
+                if (!movingAtom) {
+                    const b = getBondAtCoords(x, y, bonds, atoms);
+                    if (b && b.type === 1) { state.saveState(); bowingBond = b; }
+                }
             } 
             else if (uiState.editMode === "erase") {
                 const atomHit = findAtomNearPosition(x, y, atoms, 20);
@@ -308,6 +313,12 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
             });
             render();
         } 
+        else if (uiState.editMode === "move" && bowingBond) {
+            const b = bowingBond, atoms = state.getAtoms();
+            const a1 = atoms.find(a => a.id === b.id1), a2 = atoms.find(a => a.id === b.id2);
+            if (a1 && a2) { b.bow = bowFromPoint(a1, a2, uiState.currentMouseX, uiState.currentMouseY); if (!b.bow) delete b.bow; }
+            render();
+        }
         else if (uiState.editMode === "move" && movingAtom) {
             let targetX = uiState.currentMouseX;
             let targetY = uiState.currentMouseY;
@@ -424,6 +435,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
         if (uiState.editMode === "move") {
             if (movingAtom) state.saveState(); 
             movingAtom = null;
+            bowingBond = null;
             return;
         }
     
