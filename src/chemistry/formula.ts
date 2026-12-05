@@ -113,6 +113,8 @@ export function formulaOf(atoms: Atom[], bonds: Bond[]): FormulaInfo {
         // Ein eigenes Label beschreibt, was gezeichnet ist (auch die Wasserstoffe)
         const fromLabel = a.customLabel ? parseLabel(a.customLabel) : null;
         if (fromLabel) { add(fromLabel); continue; }
+        // Nicht deutbares Label: nicht stillschweigend das Atom darunter zählen – Masse unbekannt
+        if (a.customLabel && cleanLabel(a.customLabel) && cleanLabel(a.customLabel) !== a.element) { unknown.push(cleanLabel(a.customLabel)); continue; }
         if (ATOMIC_MASS[a.element]) {
             add({ [a.element]: 1 });
             const h = getImplicitHydrogens(a, bonds);
