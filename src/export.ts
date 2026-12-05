@@ -1,5 +1,6 @@
 // src/export.ts
 import { Atom, Bond } from "./types";
+import { wavyPoints } from "./geometry";
 import { radicalCount, pairDots, lonePairDots } from "./chemistry/electrons";
 import { getAtomLabel } from "./chemistry";
 import { calculateBondOffsetDirection, curvedBondPath, curvedBondPoints } from "./geometry";
@@ -225,6 +226,10 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
                 svg += `  <path class="bond" d="M ${c.sx} ${c.sy} Q ${c.cx} ${c.cy} ${c.ex} ${c.ey}" fill="none" style="${styleObj}" />\n`;
             } else if (bond.type === 1) {
                 svg += `  <line class="bond" x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" style="${styleObj}" />\n`;
+            } else if (bond.type === 7) {
+                const w = wavyPoints(x2, y2, dx / len, dy / len, len);
+                svg += `  <line class="bond" x1="${sx}" y1="${sy}" x2="${x2}" y2="${y2}" style="${styleObj}" />\n`;
+                svg += `  <polyline points="${w.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(" ")}" fill="none" style="${styleObj}" />\n`;
             } else if (bond.type === 2) {
                 const a1Conns = allBonds.filter(b => b.id1 === a1.id || b.id2 === a1.id).length;
                 const a2Conns = allBonds.filter(b => b.id1 === a2.id || b.id2 === a2.id).length;

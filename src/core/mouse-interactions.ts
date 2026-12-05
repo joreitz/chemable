@@ -562,7 +562,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
                     state.saveState();
                     if (uiState.currentBondType === 1) {
                         clickedBond.type = (clickedBond.type % 3) + 1; 
-                    } else if (uiState.currentBondType === 5 || uiState.currentBondType === 6) {
+                    } else if (uiState.currentBondType === 5 || uiState.currentBondType === 6 || uiState.currentBondType === 7) {
                         if (clickedBond.type === uiState.currentBondType) {
                             const tempId = clickedBond.id1;
                             clickedBond.id1 = clickedBond.id2;

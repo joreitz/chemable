@@ -1,4 +1,5 @@
 import { Atom, Bond } from "./types";
+import { wavyPoints } from "./geometry";
 import { radicalCount, pairDots, lonePairDots } from "./chemistry/electrons";
 import { getAtomLabel, hasValenceError } from "./chemistry";
 import { calculateBondOffsetDirection, curvedBondPath } from "./geometry";
@@ -294,6 +295,13 @@ export function drawScene(
                 ctx.moveTo(sx, sy);
                 ctx.lineTo(ex, ey);
                 ctx.stroke(); 
+            } else if (bond.type === 7) { // Anknüpfungspunkt: Bindung + Wellenlinie am Ende
+                ctx.moveTo(sx, sy);
+                ctx.lineTo(a2.x, a2.y);
+                const w = wavyPoints(a2.x, a2.y, ux, uy, len);
+                ctx.moveTo(w[0].x, w[0].y);
+                for (const p of w) ctx.lineTo(p.x, p.y);
+                ctx.stroke();
             } else if (bond.type === 2) {
                 const a1Connections = bonds.filter(b => b.id1 === a1.id || b.id2 === a1.id).length;
                 const a2Connections = bonds.filter(b => b.id1 === a2.id || b.id2 === a2.id).length;

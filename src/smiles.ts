@@ -4,6 +4,7 @@ import { getImplicitHydrogens } from "./chemistry";
 
 function getSmilesAtomString(atom: Atom, bonds: Bond[]): string {
     if (atom.element.startsWith('[')) return atom.element;
+    if (bonds.some(b => b.type === 7 && b.id2 === atom.id)) return "*";   // Anknüpfungspunkt eines Rests
 
     // Gezeichnete Elektronenpaare zählen nur, wenn sie die H-Zahl ändern (Carben, Nitren), nicht beim normalen O oder N
     const extraPairs = !!atom.lonePairs?.length && getImplicitHydrogens({ ...atom, lonePairs: undefined }, bonds) !== getImplicitHydrogens(atom, bonds);

@@ -33,6 +33,7 @@ export function initToolbar(render: () => void, performUndo: () => void) {
     document.getElementById('btn-draw')?.addEventListener('click', () => { setMode("draw", "btn-draw"); uiState.currentBondType = 1; });
     document.getElementById('btn-wedge')?.addEventListener('click', () => { setMode("draw", "btn-wedge"); uiState.currentBondType = 5; });
     document.getElementById('btn-dash')?.addEventListener('click', () => { setMode("draw", "btn-dash"); uiState.currentBondType = 6; });
+    document.getElementById('btn-attach')?.addEventListener('click', () => { setMode("draw", "btn-attach"); uiState.currentBondType = 7; });
     document.getElementById('btn-move')?.addEventListener('click', () => setMode("move"));
     document.getElementById('btn-erase')?.addEventListener('click', () => setMode("erase"));
     document.getElementById('btn-select')?.addEventListener('click', () => { setMode("select"); });

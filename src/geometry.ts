@@ -254,3 +254,17 @@ export function angleOfMouseMovement(start: {x: number, y: number}, center: {x: 
     const angleStart = Math.atan2(start.y - center.y, start.x - center.x);
     return angleStart;   
 }
+// --- Anknüpfungsbindung (Typ 7): Bindung mit Wellenlinie am Ende (id2 = Platzhalter, zählt nicht) ---
+export const ATTACH_BOND = 7;
+export const isAttachStub = (atomId: number, bonds: Bond[]) => bonds.some(b => b.type === ATTACH_BOND && b.id2 === atomId);
+
+// Punkte der Wellenlinie quer zur Bindung, zentriert am Bindungsende (x, y); u = Bindungsrichtung
+export function wavyPoints(x: number, y: number, ux: number, uy: number, len: number): { x: number; y: number }[] {
+    const nx = -uy, ny = ux, w = Math.max(10, len * 0.32), amp = Math.max(2, len * 0.07), pts = [];
+    for (let i = 0; i <= 32; i++) {
+        const t = i / 32 * 2 - 1;
+        const s = Math.sin(t * Math.PI * 2) * amp;
+        pts.push({ x: x + nx * t * w + ux * s, y: y + ny * t * w + uy * s });
+    }
+    return pts;
+}

@@ -1,7 +1,7 @@
 // src/chemistry.ts
 import { periodicTable } from "./pse";
 import { Atom, Bond } from "./types";
-import { getAngle } from "./geometry";
+import { getAngle, isAttachStub } from "./geometry";
 import { electronAdjustedValence } from "./chemistry/electrons";
 
 // --- HELPER ---
@@ -41,7 +41,7 @@ export function getImplicitHydrogens(atom: Atom, bonds: Bond[]): number {
     let currentBonds = 0;
     for (const bond of bonds) {
         if (bond.id1 === atom.id || bond.id2 === atom.id) {
-            if (bond.type === 5 || bond.type === 6) currentBonds += 1;
+            if (bond.type === 5 || bond.type === 6 || bond.type === 7) currentBonds += 1;
             else if (bond.type !== 4) currentBonds += bond.type;
         }
     }
@@ -49,6 +49,7 @@ export function getImplicitHydrogens(atom: Atom, bonds: Bond[]): number {
 }
 
 export function getAtomLabel(atom: Atom, bonds: Bond[], bondOnRight: boolean = false, showHydrogens: boolean = true): string {
+    if (isAttachStub(atom.id, bonds)) return "";      // Ende einer Anknüpfungsbindung: nur Wellenlinie
     const hCount = getImplicitHydrogens(atom, bonds);
     
     if (atom.element === "C") {
@@ -94,7 +95,7 @@ export function hasValenceError(atom: Atom, bonds: Bond[]): boolean {
     let currentBonds = 0;
     for (const bond of bonds) {
         if (bond.id1 === atom.id || bond.id2 === atom.id) {
-            if (bond.type === 5 || bond.type === 6) currentBonds += 1;
+            if (bond.type === 5 || bond.type === 6 || bond.type === 7) currentBonds += 1;
             else if (bond.type !== 4) currentBonds += bond.type;
         }
     }

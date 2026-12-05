@@ -229,6 +229,7 @@
                 <button id="btn-load"> Open…            <span class="menu-key">Ctrl+O</span></button>
                 <button id="btn-open-folder"> Open Folder… <span class="menu-key">Ctrl+Shift+O</span></button>
                 <button id="btn-project-toggle"> Project explorer</button>
+                <button id="btn-residues-folder" title="Your saved residues (OTf …) – one .chem file each"> Residues folder…</button>
                 <button id="btn-save"> Save             <span class="menu-key">Ctrl+S</span></button>
                 <button id="btn-save-as"> Save As…      <span class="menu-key">Ctrl+Shift+S</span></button>
                 <hr class="divider">
@@ -295,6 +296,7 @@
             <button id="btn-draw"   class="tool-btn active" title="Zeichnen (D)">Draw</button>
             <button id="btn-wedge"  class="tool-btn" title="Keil (W)">Wedge</button>
             <button id="btn-dash"   class="tool-btn" title="Gestrichelt (S)">Dash</button>
+            <button id="btn-attach" class="tool-btn" title="Attachment point (wavy end). Draw a residue with it, then select it → right-click → Save as residue.">Attach ≀</button>
             <button id="btn-move"   class="tool-btn" title="Verschieben (M) – Mitte einer Einfachbindung ziehen: krümmen">Move</button>
             <button id="btn-erase"  class="tool-btn" title="Radierer (E)">Eraser</button>
             <button id="btn-select" class="tool-btn" title="Lasso Auswahl (L)">Lasso</button>
@@ -358,7 +360,7 @@
 
     <canvas id="chemBoard" width="800" height="600"></canvas>
 
-    <div id="custom-text-editor" class="modal" style="display:none; position:absolute; z-index:1000; padding:12px; width: 180px;">
+    <div id="custom-text-editor" class="modal" style="display:none; position:absolute; z-index:1000; padding:12px; width: 220px;">
         <input type="text" id="custom-text-input" placeholder="e.g., OPO_(3)^(2-)" style="margin-bottom: 10px;">
         <label style="font-size: 12px; cursor: pointer; display: block; margin-bottom: 5px;">
             <input type="checkbox" id="custom-text-flip"> Align to bond
@@ -366,6 +368,10 @@
         <label style="font-size: 12px; cursor: pointer; display: block; margin-bottom: 10px;">
             <input type="checkbox" id="custom-text-align"> Align to first letter
         </label>
+        <label style="font-size: 12px; cursor: pointer; display: block; margin-bottom: 4px;" title="Count this label in formula and molar mass (e.g. OTf, CO2Me)">
+            <input type="checkbox" id="custom-text-chem"> Interpret chemically
+        </label>
+        <div id="custom-text-chem-info" style="font-size: 11.5px; color: #666; margin: 0 0 10px 20px; line-height: 1.35;"></div>
         <button id="custom-text-save" class="btn-primary">Save</button>
     </div>
 

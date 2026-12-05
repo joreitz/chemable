@@ -3,6 +3,7 @@
 // (TBS, OTBS, Boc, Bpin, CO2Me …), damit importierte/abgekürzte Strukturen korrekt zählen.
 import { Atom, Bond } from "../types";
 import { getImplicitHydrogens } from "../chemistry";
+import { isAttachStub } from "../geometry";
 
 // Standard-Atomgewichte (IUPAC, konventionell gerundet)
 export const ATOMIC_MASS: Record<string, number> = {
@@ -18,7 +19,7 @@ export const ATOMIC_MASS: Record<string, number> = {
     Th: 232.04, U: 238.03,
 };
 
-type Counts = Record<string, number>;
+export type Counts = Record<string, number>;
 const f = (s: string): Counts => {
     const c: Counts = {};
     for (const [, el, n] of s.matchAll(/([A-Z][a-z]?)(\d*)/g)) c[el] = (c[el] ?? 0) + (n ? +n : 1);
@@ -38,7 +39,21 @@ const ABBR: Record<string, Counts> = {
     PMB: f("C8H9O"), MOM: f("C2H5O"), MEM: f("C4H9O2"), SEM: f("C6H15OSi"), THP: f("C5H9O"),
     Bpin: f("C6H12BO2"), pin: f("C6H12O2"), Cp: f("C5H5"), "Cp*": f("C10H15"), COD: f("C8H12"), acac: f("C5H7O2"),
 };
-const ABBR_KEYS = Object.keys(ABBR).sort((a, b) => b.length - a.length);
+let ABBR_KEYS = Object.keys(ABBR).sort((a, b) => b.length - a.length);
+
+// Eigene Reste aus dem Residues-Ordner (haben Vorrang vor den eingebauten Abkürzungen)
+let USER: Record<string, Counts> = {};
+export function setUserAbbreviations(m: Record<string, Counts>) {
+    USER = m;
+    const keys = new Set([...Object.keys(USER), ...Object.keys(ABBR)]);
+    ABBR_KEYS = [...keys].sort((a, b) => b.length - a.length || (a in USER ? -1 : 1));
+}
+export const isBuiltinAbbreviation = (name: string) => name in ABBR;
+export function massOf(c: Counts): number | null {
+    let m = 0;
+    for (const e in c) { if (!ATOMIC_MASS[e]) return null; m += ATOMIC_MASS[e] * c[e]; }
+    return m;
+}
 
 // Chemable-Labels können Markup (_(2), ^(+)) und Unicode-Hoch/Tiefstellung enthalten
 function cleanLabel(s: string): string {
@@ -65,7 +80,7 @@ export function parseLabel(label: string): Counts | null {
                 add(out, g, count()); continue;
             }
             const ab = ABBR_KEYS.find(k => s.startsWith(k, i));
-            if (ab) { i += ab.length; add(out, ABBR[ab], count()); continue; }
+            if (ab) { i += ab.length; add(out, USER[ab] ?? ABBR[ab], count()); continue; }
             const m = /^[A-Z][a-z]?/.exec(s.slice(i));
             const el = m && ATOMIC_MASS[m[0]] ? m[0] : m && ATOMIC_MASS[m[0][0]] ? m[0][0] : null;
             if (!el) return null;
@@ -93,7 +108,7 @@ export function formulaOf(atoms: Atom[], bonds: Bond[]): FormulaInfo {
     let charge = 0;
     const add = (c: Counts) => { for (const e in c) counts[e] = (counts[e] ?? 0) + c[e]; };
     for (const a of atoms) {
-        if (a.element === "TEXT" || a.element === "DUMMY") continue;
+        if (a.element === "TEXT" || a.element === "DUMMY" || isAttachStub(a.id, bonds)) continue;
         charge += a.charge ?? 0;
         // Ein eigenes Label beschreibt, was gezeichnet ist (auch die Wasserstoffe)
         const fromLabel = a.customLabel ? parseLabel(a.customLabel) : null;

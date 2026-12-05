@@ -54,6 +54,7 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle('open-external', (_e, url: string) => shell.openExternal(url));
+  ipcMain.handle('open-path', (_e, p: string) => shell.openPath(p));
 
   // --- Dateidialoge für Projektordner, Öffnen und Speichern ---
   const win = (e: Electron.IpcMainInvokeEvent) => BrowserWindow.fromWebContents(e.sender)!;
