@@ -13,6 +13,7 @@ import { pendingTemplate, templatePhase, cancelTemplate, templateBack,
 import { initTextEditor, openTextEditor } from "../ui/text-editor"
 import { rotateAtoms3D } from "./projection-3d";
 import { initContextMenu, openContextMenu, closeContextMenu } from "../ui/context-menu";
+import { textAtomAt, openTextPopover } from "../ui/text-popover";
 let rotationSaved = false;
 let movingAtom: Atom | null = null;
 let bowingBond: Bond | null = null;      // Move-Modus: Mitte einer Einfachbindung ziehen = krümmen
@@ -152,6 +153,9 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
 
         if (e.button === 2) {
             const selectedIDs = state.getSelectedAtomIds();
+            // Rechtsklick auf einen Text (der nicht zur Auswahl gehört): kopieren / Link öffnen
+            const txt = textAtomAt(x, y);
+            if (txt && !selectedIDs.has(txt.id)) { openTextPopover(txt, e.clientX, e.clientY, canvas); return; }
             if (selectedIDs.size > 0) {
                 isRotating = true;
                 uiState.dragStartX = x; 

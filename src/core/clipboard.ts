@@ -5,6 +5,7 @@ import { uiState } from "./ui-state";
 import { setMode } from "../ui/toolbar";
 import { generateSVG } from "../export";
 import { Atom, Bond } from "../types";
+import { selectedPlainText } from "../ui/text-popover";
 
 let clipboardData: { atoms: Atom[], bonds: Bond[] } | null = null;
 
@@ -47,7 +48,9 @@ export function copySelection() {
                     </html>
                 `;
                 
+                const text = selectedPlainText();     // markierte Texte auch als reiner Text (z. B. DOI)
                 clipboard.write({
+                    ...(text ? { text } : {}),
                     html: htmlString,
                     image: nativeImage.createFromDataURL(pngDataUrl)
                 });
