@@ -167,7 +167,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
                     initialAtomPosition.set(atom.id, {x: atom.x, y: atom.y});
                 });
                 rotationcenter = centerOfPoints(selectedAtoms.map(a => ({x: a.x, y: a.y})));
-                state.saveState();
+                rotationSaved = false;     // Undo-Schritt erst beim ersten Ziehen
             }
             return;
         }
@@ -297,7 +297,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
             }
             render();
         }
-        else if (isRotating) {
+        else if (isRotating && (rotationSaved || Math.hypot(uiState.currentMouseX - uiState.dragStartX, uiState.currentMouseY - uiState.dragStartY) > 4)) {
             if (!rotationSaved) { state.saveState(); rotationSaved = true; }
             const currentAngle = angleOfMouseMovement({x: uiState.currentMouseX, y: uiState.currentMouseY}, rotationcenter);
             const startAngle = angleOfMouseMovement({x: uiState.dragStartX, y: uiState.dragStartY}, rotationcenter);
@@ -405,6 +405,14 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
             return;
         }
 
+        // Rechtsklick auf die Auswahl: gezogen = gedreht, sonst Kontextmenü
+        if (isRotating) {
+            isRotating = false;
+            initialAtomPosition.clear();
+            if (!rotationSaved) openContextMenu(e.clientX, e.clientY);
+            rotationSaved = false;
+            return;
+        }
 
         const rect = canvas.getBoundingClientRect();
         let x = e.clientX - rect.left - uiState.panX;
