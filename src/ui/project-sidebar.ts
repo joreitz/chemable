@@ -2,7 +2,8 @@
 // Explorer links (wie in VS Code): Dateien des Projektordners, aktuelle Datei hervorgehoben,
 // neue Zeichnung anlegen, Klick öffnet die Datei.
 import * as path from "path";
-import { project, onProjectChanged, getTree, TreeNode, openPath, openFolderDialog, setProjectDir, rescan, newDrawing } from "../io/project";
+import { project, onProjectChanged, getTree, TreeNode, openPath, openFolderDialog, setProjectDir, rescan, newDrawing, newTable, openTable, onFolderOpened } from "../io/project";
+import { showProjectIntro } from "./project-intro";
 
 const KEY = "chemable-explorer";
 const css = (el: HTMLElement, s: string) => { el.style.cssText = s; return el; };
@@ -11,9 +12,10 @@ const BADGE: Record<string, [string, string]> = { ".chem": ["CHEM", "#3d6be0"], 
 export function initProjectSidebar() {
     const el = document.getElementById("project-sidebar");
     if (!el) return;
+    onFolderOpened(() => showProjectIntro());
     let visible = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? "true"); } catch { return true; } })();
     const collapsed = new Set<string>();
-    let creating = false;
+    let creating: false | "drawing" | "table" = false;
     let explicit = false;      // ohne Projektordner nur zeigen, wenn ausdrücklich geöffnet
 
     const setVisible = (v: boolean) => {
@@ -61,7 +63,7 @@ export function initProjectSidebar() {
             row.onmouseenter = () => row.style.background = "rgba(0,0,0,0.05)";
             row.onmouseleave = () => row.style.background = "";
         }
-        if (ext === ".chemtable") { row.style.opacity = "0.55"; row.title += "\n(Tables are coming next)"; }
+        if (ext === ".chemtable") row.onclick = () => openTable(n.path);
         else row.onclick = () => { if (!current) openPath(n.path); };
         return row;
     }
@@ -78,7 +80,9 @@ export function initProjectSidebar() {
         title.title = project.dir ?? "";
         head.appendChild(title);
         if (project.dir) {
-            head.append(iconBtn("＋", "New drawing in this folder", () => { creating = true; draw(); }),
+            head.append(iconBtn("＋", "New drawing in this folder", () => { creating = "drawing"; draw(); }),
+                        iconBtn("▦", "New reaction table in this folder", () => { creating = "table"; draw(); }),
+                        iconBtn("?", "How projects work", () => showProjectIntro(true)),
                         iconBtn("⟳", "Refresh", () => rescan()),
                         iconBtn("✕", "Close folder", () => setProjectDir(null)));
         } else head.append(iconBtn("✕", "Hide explorer", () => setVisible(false)));
@@ -100,11 +104,15 @@ export function initProjectSidebar() {
 
         if (creating) {
             const inp = css(document.createElement("input"), "margin:2px 10px 6px;width:calc(100% - 20px);box-sizing:border-box;padding:4px 6px;font-size:12px;") as HTMLInputElement;
-            inp.placeholder = "Name of the new drawing";
+            const kind = creating;
+            inp.placeholder = kind === "table" ? "Name of the new table, e.g. JR-042" : "Name of the new drawing";
             inp.onkeydown = async e => {
                 e.stopPropagation();
                 if (e.key === "Escape") { creating = false; draw(); }
-                if (e.key === "Enter") { creating = false; const v = inp.value; draw(); await newDrawing(v); }
+                if (e.key === "Enter") {
+                    creating = false; const v = inp.value; draw();
+                    if (kind === "table") newTable(v); else await newDrawing(v);
+                }
             };
             inp.onblur = () => { if (creating) { creating = false; draw(); } };
             body.appendChild(inp);
@@ -118,7 +126,7 @@ export function initProjectSidebar() {
         walk(getTree(), 0);
         if (!getTree().length && !creating) {
             const msg = css(document.createElement("div"), "padding:10px 12px;color:#888;");
-            msg.textContent = "No drawings yet. Use ＋ to create one, or Save the current drawing into this folder.";
+            msg.textContent = "No files yet. ＋ creates a drawing, ▦ a reaction table – or Save the current drawing into this folder.";
             body.appendChild(msg);
         }
 

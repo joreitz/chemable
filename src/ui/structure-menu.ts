@@ -7,7 +7,7 @@ import { uiState } from "../core/ui-state";
 import { generateSVG } from "../export";
 import { getRecords, getLive, isLive, onStructuresChanged, renameStructure, deleteRecord, selectStructure,
          insertRecord, showNames, setShowNames, StructureRecord } from "../chemistry/structures";
-import { project, projectCompounds, compoundKey, onProjectChanged, openPath, Compound, Occurrence } from "../io/project";
+import { project, projectCompounds, compoundKey, onProjectChanged, openPath, Compound, Occurrence, tablesUsing, openTable } from "../io/project";
 import { Atom, Bond } from "../types";
 import * as path from "path";
 
@@ -29,6 +29,12 @@ export function focusStructure(id: string) {
 async function goTo(o: Occurrence) {
     if (!o.file || o.file === project.file) { focusStructure(o.id); return; }
     if (await openPath(o.file)) focusStructure(o.id);
+}
+// Aus einer Tabelle: Verbindung zeigen – bevorzugt in der offenen Zeichnung
+export function goToCompound(name: string) {
+    const c = projectCompounds().find(q => q.key === compoundKey(name));
+    if (!c) return;
+    goTo(c.occurrences.find(o => !o.file || o.file === project.file) ?? c.occurrences[0]);
 }
 function svgThumb(atoms: Atom[], bonds: Bond[]): string {
     const svg = generateSVG(atoms, bonds, new Set(atoms.map(a => a.id)), uiState.currentFontSize, { labels: false, graphics: false });
@@ -172,6 +178,16 @@ export function initStructureMenu(render: () => void) {
         for (const r of ordered) {
             const row = rows.get(r.id)!;
             row.links.innerHTML = "";
+            const tabs = r.name.trim() ? tablesUsing(r.name) : [];
+            if (tabs.length) {
+                const line = document.createElement("div");
+                line.append(document.createTextNode("Used in: "));
+                tabs.forEach((tb, k) => {
+                    if (k) line.append(document.createTextNode(" · "));
+                    line.append(link("▦ " + tb.title, `Open table ${path.basename(tb.file)}`, () => openTable(tb.file)));
+                });
+                row.links.append(line);
+            }
             const c = r.name.trim() ? byKey.get(compoundKey(r.name)) : undefined;
             if (!c) continue;
             const others = c.occurrences.filter(o => o.file && o.file !== project.file);
@@ -222,6 +238,12 @@ export function initStructureMenu(render: () => void) {
                 where.append(link(fileLabel(o.file === project.file ? "" : o.file), o.file || "Current drawing", () => goTo(o)));
             });
             txt.append(nm, fo, where);
+            const tabs = tablesUsing(c.name);
+            if (tabs.length) {
+                const tl = css(document.createElement("div"), "color:#666;");
+                tabs.forEach((tb, k) => { if (k) tl.append(document.createTextNode(" · ")); tl.append(link("▦ " + tb.title, path.basename(tb.file), () => openTable(tb.file))); });
+                txt.appendChild(tl);
+            }
             row.append(box, txt);
             projList.appendChild(row);
         }

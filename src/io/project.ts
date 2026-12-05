@@ -10,6 +10,8 @@ import { uiState } from "../core/ui-state";
 import { Atom, Bond } from "../types";
 import { serializeStructures, loadStructures, getRecords, getLive, onStructuresEdited, StructureRecord } from "../chemistry/structures";
 import { parseCdxml, placeAt } from "./cdxml";
+import { ReactionTable, MolarInfo, emptyTable, writeTable } from "./tables";
+import { findReagent } from "../chemistry/reagents";
 
 const SHOWN_EXT = [".chem", ".cdxml", ".chemtable"];
 const KEY = "chemable-project";
@@ -73,12 +75,64 @@ function indexFile(p: string) {
     index.set(p, { mtime, occ });
 }
 
+// Ansatztabellen: welche Namen kommen in welcher Tabelle vor (für Querverweise)
+const tableIndex = new Map<string, { mtime: number; title: string; keys: string[] }>();
+function indexTable(p: string) {
+    let mtime: number;
+    try { mtime = fs.statSync(p).mtimeMs; } catch { tableIndex.delete(p); return; }
+    if (tableIndex.get(p)?.mtime === mtime) return;
+    try {
+        const t = JSON.parse(fs.readFileSync(p, "utf8")) as ReactionTable;
+        tableIndex.set(p, { mtime, title: t.title || path.basename(p, ".chemtable"),
+                            keys: (t.rows ?? []).map(r => compoundKey(r.name ?? "")).filter(Boolean) });
+    } catch { tableIndex.set(p, { mtime, title: path.basename(p), keys: [] }); }
+}
+export function tablesUsing(name: string): { file: string; title: string }[] {
+    const k = compoundKey(name);
+    return [...tableIndex.entries()].filter(([, t]) => t.keys.includes(k)).map(([file, t]) => ({ file, title: t.title }));
+}
+
 export function rescan() {
     tree = project.dir ? scanDir(project.dir, 0) : [];
-    const files = flatFiles(tree).filter(f => f.toLowerCase().endsWith(".chem"));
+    const all = flatFiles(tree);
+    const files = all.filter(f => f.toLowerCase().endsWith(".chem"));
     for (const k of [...index.keys()]) if (!files.includes(k)) index.delete(k);
     files.forEach(indexFile);
+    const tables = all.filter(f => f.toLowerCase().endsWith(".chemtable"));
+    for (const k of [...tableIndex.keys()]) if (!tables.includes(k)) tableIndex.delete(k);
+    tables.forEach(indexTable);
     notify();
+}
+
+// Molare Masse für einen Tabellennamen: gezeichnete Struktur (Projekt) > Reagenzienliste
+export function resolveMolar(name: string, compounds = projectCompounds()): MolarInfo {
+    if (!name.trim()) return { M: null, source: null };
+    const reagent = findReagent(name);
+    const c = compounds.find(q => q.key === compoundKey(name));
+    if (c) {
+        const o = c.occurrences.find(q => q.mw != null) ?? c.occurrences[0];
+        return { M: o.mw, source: o.mw != null ? "drawing" : null, formula: o.formula, rho: reagent?.rho,
+                 warning: c.formulas.length > 1 ? `Same name, different formulas in the drawings: ${c.formulas.join(" / ")}` : undefined };
+    }
+    if (reagent) return { M: reagent.M, source: "database", rho: reagent.rho };
+    return { M: null, source: null };
+}
+
+// Tabelle öffnen: das Tabellen-Panel meldet sich hier an (vermeidet zyklische Importe)
+let tableOpener: (p: string) => void = () => {};
+export function setTableOpener(fn: (p: string) => void) { tableOpener = fn; }
+export const openTable = (p: string) => tableOpener(p);
+
+export function newTable(name: string): string | null {
+    if (!project.dir) return null;
+    const clean = name.trim().replace(/[\\/:*?"<>|]/g, "-");
+    if (!clean) return null;
+    const p = path.join(project.dir, /\.chemtable$/i.test(clean) ? clean : clean + ".chemtable");
+    if (fs.existsSync(p)) { alert(`"${path.basename(p)}" already exists.`); return null; }
+    writeTable(p, emptyTable(clean.replace(/\.chemtable$/i, "")));
+    rescan();
+    openTable(p);
+    return p;
 }
 
 // Gleicher Name (ohne Groß/Klein, Leerzeichen normalisiert) = gleiche Verbindung
@@ -127,9 +181,13 @@ export function setProjectDir(dir: string | null) {
     rescan();
 }
 
+// Wird aufgerufen, wenn der Nutzer selbst einen Ordner öffnet (nicht beim Wiederherstellen) – z. B. Einführung
+let folderOpened: () => void = () => {};
+export function onFolderOpened(fn: () => void) { folderOpened = fn; }
+
 export async function openFolderDialog() {
     const d: string | null = await ipcRenderer.invoke("dialog-open-folder", project.dir ?? undefined);
-    if (d) setProjectDir(d);
+    if (d) { setProjectDir(d); folderOpened(); }
 }
 
 // ---------------------------------------------------------------- Laden

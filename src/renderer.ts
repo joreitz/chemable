@@ -34,6 +34,7 @@ import { initGeometryMenu } from "./ui/geometry-menu";
 import { initStructureMenu } from "./ui/structure-menu";
 import { initProjectSidebar } from "./ui/project-sidebar";
 import { initProject } from "./io/project";
+import { initTablePanel } from "./ui/table-panel";
 import { syncStructures, structureLabels } from "./chemistry/structures";
 import { drawGeometryPreview } from "./chemistry/coordination-tool";
 import { previewGraphic } from "./graphics/graphics-tool";
@@ -184,4 +185,5 @@ resizeCanvas();
 
 // Projektordner zuletzt: stellt ggf. Ordner und zuletzt geöffnete Datei wieder her
 initProjectSidebar();
+initTablePanel();
 initProject(render);
