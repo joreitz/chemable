@@ -401,6 +401,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
             return;
         }
 
+
         const rect = canvas.getBoundingClientRect();
         let x = e.clientX - rect.left - uiState.panX;
         let y = e.clientY - rect.top - uiState.panY;

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, shell, dialog } from 'electron';
 import * as path from 'path';
 import * as https from 'https';
 
@@ -54,6 +54,31 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle('open-external', (_e, url: string) => shell.openExternal(url));
+
+  // --- Dateidialoge für Projektordner, Öffnen und Speichern ---
+  const win = (e: Electron.IpcMainInvokeEvent) => BrowserWindow.fromWebContents(e.sender)!;
+  ipcMain.handle('dialog-open-folder', async (e, defaultPath?: string) => {
+    const r = await dialog.showOpenDialog(win(e), { title: 'Open project folder', defaultPath,
+                                                    properties: ['openDirectory', 'createDirectory'] });
+    return r.canceled ? null : r.filePaths[0];
+  });
+  ipcMain.handle('dialog-open-file', async (e, defaultPath?: string) => {
+    const r = await dialog.showOpenDialog(win(e), { title: 'Open', defaultPath, properties: ['openFile'],
+      filters: [{ name: 'Chemable & ChemDraw', extensions: ['chem', 'cdxml', 'svg'] }, { name: 'All files', extensions: ['*'] }] });
+    return r.canceled ? null : r.filePaths[0];
+  });
+  ipcMain.handle('dialog-save-file', async (e, defaultPath?: string) => {
+    const r = await dialog.showSaveDialog(win(e), { title: 'Save drawing', defaultPath,
+      filters: [{ name: 'Chemable drawing', extensions: ['chem'] }] });
+    return r.canceled || !r.filePath ? null : r.filePath;
+  });
+  // Ungespeicherte Änderungen: 0 = speichern, 1 = verwerfen, 2 = abbrechen
+  ipcMain.handle('ask-unsaved', async (e, name: string) => {
+    const r = await dialog.showMessageBox(win(e), { type: 'question', buttons: ['Save', "Don't save", 'Cancel'],
+      defaultId: 0, cancelId: 2, message: `Save changes to "${name}"?`, detail: 'Your changes will be lost if you don\'t save them.' });
+    return r.response;
+  });
+  ipcMain.handle('force-close', e => { win(e).destroy(); });
 
   // In-App-Update; fällt auf Download-Link zurück, wenn nicht verfügbar
   ipcMain.handle('run-autoupdate', async () => {

@@ -31,6 +31,10 @@ import { initMoleculeData } from "./moldata/ui";
 import { initShapeMenu } from "./ui/shape-menu";
 import { initOrbitalMenu } from "./ui/orbital-menu";
 import { initGeometryMenu } from "./ui/geometry-menu";
+import { initStructureMenu } from "./ui/structure-menu";
+import { initProjectSidebar } from "./ui/project-sidebar";
+import { initProject } from "./io/project";
+import { syncStructures, structureLabels } from "./chemistry/structures";
 import { drawGeometryPreview } from "./chemistry/coordination-tool";
 import { previewGraphic } from "./graphics/graphics-tool";
 
@@ -40,6 +44,7 @@ const ctx = canvas.getContext("2d")!;
 
 // --- RENDER-FUNKTION ---
 function render() {
+    syncStructures();
     drawScene(ctx, canvas.width, canvas.height, state.getAtoms(), state.getBonds(), {
         showValenceWarnings: uiState.showValenceWarnings,
         showGrid: uiState.showGrid,
@@ -61,6 +66,7 @@ function render() {
         selectedGraphicIds: state.getSelectedGraphicIds(),
         graphicPreview: previewGraphic,
         labelHalo: uiState.labelHalo,
+        structureLabels: structureLabels(uiState.currentFontSize),
     });
 
     if (pendingTemplatePreview) {
@@ -162,6 +168,7 @@ initCubeViewer(render);
 initShapeMenu(render);
 initOrbitalMenu(render);
 initGeometryMenu(render);
+initStructureMenu(render);
 const menubarEl = document.getElementById("menubar");
 if (menubarEl) makeDockable(menubarEl, { key: "menubar", zones: ["top", "bottom", "left", "right"], scroll: false });
 const toolbarEl = document.getElementById("toolbar");
@@ -174,3 +181,7 @@ document.getElementById("shape-close")?.addEventListener("click", () => {
 });
 
 resizeCanvas();
+
+// Projektordner zuletzt: stellt ggf. Ordner und zuletzt geöffnete Datei wieder her
+initProjectSidebar();
+initProject(render);

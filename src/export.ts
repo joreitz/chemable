@@ -10,6 +10,11 @@ import { state } from "./state";
 import { primsToSVG, SHADOW_DEF, Prim } from "./graphics/primitives";
 import { Graphic } from "./types";
 import { buildPrims, zOf, graphicBounds } from "./graphics/shapes";
+import { structureLabels, serializeStructures, StructureLabel } from "./chemistry/structures";
+
+const xmlEsc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+// Grobe Ausdehnung eines Strukturnamens (für Bildgrenzen)
+const labelBox = (l: StructureLabel, fs: number) => ({ hw: l.text.length * fs * 0.8 * 0.3 + 4, hh: fs * 0.55 });
 
 function buildSvgRichText(text: string, baseFontSize: number): string {
     const normalizeMap: Record<string, string> = {
@@ -35,11 +40,13 @@ function buildSvgRichText(text: string, baseFontSize: number): string {
     return parsed;
 }
 
-export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set<number>, fontSize: number = 16): string {
+export interface SvgOptions { labels?: boolean; graphics?: boolean }   // false: für Vorschaubilder weglassen
+
+export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set<number>, fontSize: number = 16, opts: SvgOptions = {}): string {
     const isSelection = selectedIds.size > 0;
     const exportAtoms = isSelection ? allAtoms.filter(a => selectedIds.has(a.id)) : allAtoms;
     const selG = state.getSelectedGraphicIds();
-    const exportGraphics = liveGraphics(state.getGraphics(), allAtoms, fontSize * 0.55)
+    const exportGraphics = opts.graphics === false ? [] : liveGraphics(state.getGraphics(), allAtoms, fontSize * 0.55)
         .filter(g => isSelection ? selG.has(g.id) || (!!g.atomRefs && g.atomRefs.every(id => selectedIds.has(id))) : true);
     
     if (exportAtoms.length === 0 && exportGraphics.length === 0) return ""; 
@@ -105,9 +112,29 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
     // Grafiken haben schon ihre volle Ausdehnung; Atome bekommen den üblichen Rand
     const padding = 20;
     if (exportAtoms.length) { minX -= padding; minY -= padding; maxX += padding; maxY += padding; }
+    // Ladungs-/Radikal-Badges stehen weiter vom Atom ab als der Rand – sonst werden sie abgeschnitten
+    for (const atom of exportAtoms) {
+        const d = atomData.get(atom.id); if (!d) continue;
+        // Lange Labels (OTBS, CO2Me …) ragen über den Rand hinaus
+        if (!d.isHidden) {
+            const cx = atom.x + d.shiftX;
+            minX = Math.min(minX, cx - d.textWidth / 2 - 4); maxX = Math.max(maxX, cx + d.textWidth / 2 + 4);
+        }
+        if (!atom.charge && !atom.radical) continue;
+        const angle = atom.chargeAngle !== undefined ? atom.chargeAngle : (d.bondOnRight ? -Math.PI * 0.8 : -Math.PI * 0.2);
+        const reach = d.currentFontSize * 0.25 + (atom.charge && atom.radical ? d.currentFontSize * 0.85 : 0);
+        const cx = atom.x + d.shiftX + Math.cos(angle) * (d.bgRadiusX + reach), cy = atom.y + Math.sin(angle) * (d.bgRadiusY + reach);
+        const r = Math.max(7 * d.scale, d.currentFontSize * 0.42) + 3;
+        minX = Math.min(minX, cx - r); maxX = Math.max(maxX, cx + r); minY = Math.min(minY, cy - r); maxY = Math.max(maxY, cy + r);
+    }
     for (const g of exportGraphics) {
         const b = graphicBounds(g); if (!b) continue;
         minX = Math.min(minX, b.minX); minY = Math.min(minY, b.minY); maxX = Math.max(maxX, b.maxX); maxY = Math.max(maxY, b.maxY);
+    }
+    const nameLabels = opts.labels === false ? [] : structureLabels(fontSize, isSelection ? selectedIds : undefined);
+    for (const l of nameLabels) {
+        const { hw, hh } = labelBox(l, fontSize);
+        minX = Math.min(minX, l.x - hw); maxX = Math.max(maxX, l.x + hw); maxY = Math.max(maxY, l.y + hh);
     }
     if (!Number.isFinite(minX)) return "";
     const width = maxX - minX;
@@ -281,7 +308,14 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
 
     svg += graphicsSVG(exportGraphics.filter(g => zOf(g) >= 0));
 
-    const dataToEmbed = JSON.stringify({ atoms: exportAtoms, bonds: exportBonds, graphics: exportGraphics });
+    const fam = uiState ? uiState.globalFontFamily : "Arial";
+    for (const l of nameLabels)
+        svg += `  <text x="${l.x + offX}" y="${l.y + offY}" font-family="${xmlEsc(fam)}" font-size="${fontSize * 0.8}px" text-anchor="middle" dominant-baseline="central" fill="${color}">${xmlEsc(l.text)}</text>\n`;
+
+    // JSON-Escapes für < und &, damit die eingebetteten Daten gültiges XML bleiben
+    const dataToEmbed = JSON.stringify({ atoms: exportAtoms, bonds: exportBonds, graphics: exportGraphics,
+                                         ...(opts.labels === false ? {} : { structures: serializeStructures() }) })
+        .replace(/</g, "\\u003c").replace(/&/g, "\\u0026");
     svg += `  <desc id="chemable-data">${dataToEmbed}</desc>\n`;
     svg += `</svg>`;
     
@@ -336,6 +370,11 @@ export function generateHighResPNG(atoms: Atom[], bonds: Bond[], fontSize: numbe
         minX = Math.min(minX, b.minX); maxX = Math.max(maxX, b.maxX);
         minY = Math.min(minY, b.minY); maxY = Math.max(maxY, b.maxY);
     }
+    const nameLabels = structureLabels(fontSize);
+    for (const l of nameLabels) {
+        const { hw, hh } = labelBox(l, fontSize);
+        minX = Math.min(minX, l.x - hw); maxX = Math.max(maxX, l.x + hw); maxY = Math.max(maxY, l.y + hh);
+    }
     if (!Number.isFinite(minX)) return null;
     const padding = 40 + fontSize; 
     const width = (maxX - minX) + padding * 2;
@@ -371,7 +410,8 @@ export function generateHighResPNG(atoms: Atom[], bonds: Bond[], fontSize: numbe
         lassoPath: [],
         graphics: exportGraphics,
         selectedGraphicIds: new Set<number>(),      
-        graphicPreview: null
+        graphicPreview: null,
+        structureLabels: nameLabels,
     };
 
     drawScene(ctx, width, height, atoms, bonds, exportOptions);

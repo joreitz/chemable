@@ -1,0 +1,135 @@
+// src/ui/project-sidebar.ts
+// Explorer links (wie in VS Code): Dateien des Projektordners, aktuelle Datei hervorgehoben,
+// neue Zeichnung anlegen, Klick öffnet die Datei.
+import * as path from "path";
+import { project, onProjectChanged, getTree, TreeNode, openPath, openFolderDialog, setProjectDir, rescan, newDrawing } from "../io/project";
+
+const KEY = "chemable-explorer";
+const css = (el: HTMLElement, s: string) => { el.style.cssText = s; return el; };
+const BADGE: Record<string, [string, string]> = { ".chem": ["CHEM", "#3d6be0"], ".cdxml": ["CDX", "#8a5cd6"], ".chemtable": ["TAB", "#2a9d6a"] };
+
+export function initProjectSidebar() {
+    const el = document.getElementById("project-sidebar");
+    if (!el) return;
+    let visible = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? "true"); } catch { return true; } })();
+    const collapsed = new Set<string>();
+    let creating = false;
+    let explicit = false;      // ohne Projektordner nur zeigen, wenn ausdrücklich geöffnet
+
+    const setVisible = (v: boolean) => {
+        visible = v;
+        try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* ignore */ }
+        draw();
+    };
+    document.getElementById("btn-project-toggle")?.addEventListener("click", () => { explicit = true; setVisible(el.style.display !== "flex"); });
+    document.getElementById("btn-open-folder")?.addEventListener("click", () => { if (!visible) setVisible(true); });
+
+    function iconBtn(text: string, title: string, fn: () => void) {
+        const b = css(document.createElement("button"),
+            "border:none;background:none;cursor:pointer;font-size:13px;padding:2px 5px;border-radius:4px;color:#555;");
+        b.textContent = text; b.title = title; b.onclick = fn;
+        b.onmouseenter = () => b.style.background = "rgba(0,0,0,0.06)";
+        b.onmouseleave = () => b.style.background = "none";
+        return b;
+    }
+
+    function fileRow(n: TreeNode, depth: number): HTMLElement {
+        const row = css(document.createElement("div"),
+            `display:flex;align-items:center;gap:6px;padding:3px 8px 3px ${10 + depth * 14}px;cursor:pointer;border-radius:5px;margin:0 4px;` +
+            "white-space:nowrap;overflow:hidden;");
+        row.title = n.path;
+        if (n.dir) {
+            const open = !collapsed.has(n.path);
+            row.textContent = `${open ? "▾" : "▸"} ${n.name}`;
+            row.style.fontWeight = "600"; row.style.color = "#444";
+            row.onclick = () => { open ? collapsed.add(n.path) : collapsed.delete(n.path); draw(); };
+            return row;
+        }
+        const ext = path.extname(n.name).toLowerCase();
+        const [tag, color] = BADGE[ext] ?? ["FILE", "#888"];
+        const badge = css(document.createElement("span"),
+            `font-size:8.5px;font-weight:700;color:#fff;background:${color};border-radius:3px;padding:1px 3px;flex:none;`);
+        badge.textContent = tag;
+        const name = css(document.createElement("span"), "overflow:hidden;text-overflow:ellipsis;");
+        name.textContent = n.name.replace(/\.(chem|cdxml|chemtable)$/i, "");
+        row.append(badge, name);
+        const current = n.path === project.file;
+        if (current) {
+            row.style.background = "#dbeafe";
+            if (project.dirty) { const dot = css(document.createElement("span"), "margin-left:auto;color:#3d6be0;"); dot.textContent = "●"; dot.title = "Unsaved changes"; row.appendChild(dot); }
+        } else {
+            row.onmouseenter = () => row.style.background = "rgba(0,0,0,0.05)";
+            row.onmouseleave = () => row.style.background = "";
+        }
+        if (ext === ".chemtable") { row.style.opacity = "0.55"; row.title += "\n(Tables are coming next)"; }
+        else row.onclick = () => { if (!current) openPath(n.path); };
+        return row;
+    }
+
+    function draw() {
+        const show = visible && (!!project.dir || explicit);
+        el!.style.display = show ? "flex" : "none";
+        if (!show) return;
+        el!.innerHTML = "";
+        const head = css(document.createElement("div"),
+            "display:flex;align-items:center;gap:2px;padding:9px 8px 7px 12px;border-bottom:1px solid rgba(0,0,0,0.07);");
+        const title = css(document.createElement("div"), "flex:1;font-weight:700;font-size:11px;letter-spacing:0.05em;text-transform:uppercase;color:#555;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;");
+        title.textContent = project.dir ? path.basename(project.dir) : "Explorer";
+        title.title = project.dir ?? "";
+        head.appendChild(title);
+        if (project.dir) {
+            head.append(iconBtn("＋", "New drawing in this folder", () => { creating = true; draw(); }),
+                        iconBtn("⟳", "Refresh", () => rescan()),
+                        iconBtn("✕", "Close folder", () => setProjectDir(null)));
+        } else head.append(iconBtn("✕", "Hide explorer", () => setVisible(false)));
+        el!.appendChild(head);
+
+        const body = css(document.createElement("div"), "flex:1;overflow-y:auto;padding:6px 0;");
+        el!.appendChild(body);
+
+        if (!project.dir) {
+            const msg = css(document.createElement("div"), "padding:12px;color:#666;line-height:1.45;");
+            msg.textContent = "Open a project folder to keep drawings, ChemDraw files and later reaction tables together. " +
+                              "Structures with the same name are linked across all files.";
+            const b = css(document.createElement("button"),
+                "margin:4px 12px;padding:6px 10px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;");
+            b.textContent = "Open Folder…"; b.onclick = () => openFolderDialog();
+            body.append(msg, b);
+            return;
+        }
+
+        if (creating) {
+            const inp = css(document.createElement("input"), "margin:2px 10px 6px;width:calc(100% - 20px);box-sizing:border-box;padding:4px 6px;font-size:12px;") as HTMLInputElement;
+            inp.placeholder = "Name of the new drawing";
+            inp.onkeydown = async e => {
+                e.stopPropagation();
+                if (e.key === "Escape") { creating = false; draw(); }
+                if (e.key === "Enter") { creating = false; const v = inp.value; draw(); await newDrawing(v); }
+            };
+            inp.onblur = () => { if (creating) { creating = false; draw(); } };
+            body.appendChild(inp);
+            setTimeout(() => inp.focus(), 0);
+        }
+
+        const walk = (nodes: TreeNode[], depth: number) => nodes.forEach(n => {
+            body.appendChild(fileRow(n, depth));
+            if (n.dir && !collapsed.has(n.path)) walk(n.children ?? [], depth + 1);
+        });
+        walk(getTree(), 0);
+        if (!getTree().length && !creating) {
+            const msg = css(document.createElement("div"), "padding:10px 12px;color:#888;");
+            msg.textContent = "No drawings yet. Use ＋ to create one, or Save the current drawing into this folder.";
+            body.appendChild(msg);
+        }
+
+        // Ungespeicherte/fremde Zeichnung unten anzeigen
+        if (!project.file || !project.file.startsWith(project.dir)) {
+            const foot = css(document.createElement("div"), "padding:7px 12px;border-top:1px solid rgba(0,0,0,0.07);color:#666;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;");
+            foot.textContent = `${project.dirty ? "● " : ""}Open: ${project.file ? path.basename(project.file) + " (outside folder)" : (project.suggested ? path.basename(project.suggested) : "Untitled") + " – not saved yet"}`;
+            el!.appendChild(foot);
+        }
+    }
+
+    onProjectChanged(draw);
+    draw();
+}

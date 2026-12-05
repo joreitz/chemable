@@ -10,9 +10,12 @@ let historyState: EditorState[] = [];
 let is3DMode = false;
 let graphics: Graphic[] = [];
 let selectedGraphicIDs = new Set<number>();
+const changeListeners: (() => void)[] = [];   // z.B. "ungespeicherte Änderungen"
+const emitChange = () => changeListeners.forEach(fn => fn());
 
 // --- PUBLIC INTERFACE ---
 export const state = {
+    onChange: (fn: () => void) => { changeListeners.push(fn); },
     getAtoms: () => atoms,
     getBonds: () => bonds,
     getCurrentElement: () => currentElement,
@@ -59,6 +62,7 @@ export const state = {
             currentElement: currentElement
         };
         historyState.push(snapshot);
+        emitChange();
         console.log("State saved. History size:", historyState.length);
     },
 
@@ -92,10 +96,14 @@ export const state = {
         graphics = lastState.graphics ?? [];
         nextId = lastState.nextId;
         currentElement = lastState.currentElement;
+        emitChange();
 
         console.log("Undo successful. Atoms:", atoms.length);
         return true; 
     },
+
+    // Nach dem Öffnen einer Datei: kein Undo zurück in die vorherige Datei
+    resetHistory: () => { historyState = []; },
 
     get is3DMode() { return is3DMode; },
     set3DMode: (val: boolean) => { is3DMode = val; },

@@ -95,6 +95,7 @@ export interface DrawOptions {
     selectedGraphicIds?: Set<number>;
     graphicPreview?: Graphic | null;   
     labelHalo?: number;                 // 0 = aus, sonst Deckkraft des Hofs um Labels
+    structureLabels?: { x: number; y: number; text: string }[];   // Namen unter den Strukturen
 }
 
 export function drawScene(
@@ -451,6 +452,14 @@ export function drawScene(
     if (options.graphics) for (const g of options.graphics.filter(q => zOf(q) >= 0)) {
         paintPrims(ctx, buildPrims(g), g.color || options.globalColor, g.lineWidth ?? (options.globalLineWidth ?? 2));
         if (options.selectedGraphicIds?.has(g.id)) paintHandles(ctx, g);
+    }
+    if (options.structureLabels?.length) {
+        ctx.save();
+        ctx.font = `${(options.fontSize || 16) * 0.8}px ${options.globalFontFamily || "Arial"}`;
+        ctx.fillStyle = options.globalColor || "#000";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        for (const l of options.structureLabels) ctx.fillText(l.text, l.x, l.y);
+        ctx.restore();
     }
     if (options.graphicPreview) {
         ctx.save(); ctx.globalAlpha = 0.55;

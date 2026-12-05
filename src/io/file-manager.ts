@@ -9,6 +9,7 @@ import { clipboard } from "electron";
 import { insertTemplate } from "../chemistry/template-manager"
 import "svg2pdf.js";
 import { applySdfToCanvas } from "../chemistry/optimize-3d";
+import { project, save, openFileDialog, openFolderDialog, confirmDiscard, applyDrawing } from "./project";
 
 const RCOV: { [s: string]: number } = { H:0.31,B:0.84,C:0.76,N:0.71,O:0.66,F:0.57,Na:1.66,Mg:1.41,Al:1.21,Si:1.11,P:1.07,S:1.05,Cl:1.02,K:2.03,Ca:1.76,Ti:1.60,V:1.53,Cr:1.39,Mn:1.39,Fe:1.32,Co:1.26,Ni:1.24,Cu:1.32,Zn:1.22,Br:1.20,I:1.39,Se:1.20,Mo:1.54,Ru:1.46,Rh:1.42,Pd:1.39,Ag:1.45,Pt:1.36,Au:1.36 };
 
@@ -144,64 +145,26 @@ export function initFileManager(render: () => void) {
         }
     });
 
-    // --- SPEICHERN (.chem) ---
-    document.getElementById('btn-save')?.addEventListener('click', () => {
-        const data = JSON.stringify({
-            version: 2,
-            atoms: state.getAtoms(),
-            bonds: state.getBonds(),
-            graphics: state.getGraphics()
-        });
-        const blob = new Blob([data], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = "molekuel.chem";
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-    });
+    // --- SPEICHERN / ÖFFNEN (echte Dateien, siehe io/project.ts) ---
+    document.getElementById('btn-save')?.addEventListener('click', () => save());
+    document.getElementById('btn-save-as')?.addEventListener('click', () => save(true));
+    document.getElementById('btn-load')?.addEventListener('click', () => openFileDialog());
+    document.getElementById('btn-open-folder')?.addEventListener('click', () => openFolderDialog());
 
-    // --- LADEN ---
+    // Verstecktes Datei-Feld bleibt als Fallback (z. B. für Drag & Drop/Tests): ohne Dateipfad
     const fileInput = document.getElementById('file-load') as HTMLInputElement;
-    document.getElementById('btn-load')?.addEventListener('click', () => {
-        fileInput?.click(); 
-    });
-
-    fileInput?.addEventListener('change', (e) => {
+    fileInput?.addEventListener('change', async (e) => {
         const file = (e.target as HTMLInputElement).files?.[0];
-        if (!file) return;
-
-        const reader = new FileReader();
-        reader.onload = (event) => {
-            const content = event.target?.result as string;
-            try {
-                let jsonStr = content;
-                if (file.name.endsWith('.svg')) {
-                    const match = content.match(/<desc id="chemable-data">(.*?)<\/desc>/);
-                    if (match && match[1]) {
-                        jsonStr = match[1];
-                    } else {
-                        alert("This SVG does not contain chemable-specific data.");
-                        return;
-                    }
-                }
-                const parsed = JSON.parse(jsonStr);
-                if (parsed.atoms && parsed.bonds) {
-                    state.saveState();
-                    state.setAtoms(parsed.atoms);
-                    state.setBonds(parsed.bonds);
-                    state.setGraphics(parsed.graphics ?? []);
-                    state.clearGraphicSelection();
-                    render();
-                }
-            } catch (err) {
-                alert("Error while loading file!");
-            }
-        };
-        reader.readAsText(file);
-        fileInput.value = ""; 
+        fileInput.value = "";
+        if (!file || !(await confirmDiscard())) return;
+        if (applyDrawing(await file.text(), file.name)) {
+            project.file = null;
+            project.suggested = file.name.replace(/\.(cdxml|svg|chem)$/i, "") + ".chem";
+            project.dirty = false;
+            render();
+        }
     });
+
     const smilesDialog = document.getElementById('smiles-dialog');
     const smilesInput = document.getElementById('smiles-input') as HTMLInputElement;
 

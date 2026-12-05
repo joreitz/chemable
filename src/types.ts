@@ -17,6 +17,7 @@ export interface Atom {
     autoFlip?: boolean;
     alignFirstLetter?: boolean;
     chargeAngle?: number;
+    mol?: string;        // ID der Struktur (Strukturliste), zu der das Atom gehört
 }
 
 export interface Bond {

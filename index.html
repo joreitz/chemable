@@ -138,6 +138,7 @@
         }
         .dropdown:hover .dropdown-content { display: block; }
         .dropdown-content button { width: 100%; border-radius: 0; padding: 10px 16px; }
+        .dropdown-content .menu-key { float: right; margin-left: 18px; color: #999; font-size: 11px; }
         .menu-btn { font-weight: 600; }
 
         hr.divider { margin: 4px 0; border: 0; border-top: 1px solid rgba(0,0,0,0.1); }
@@ -225,8 +226,11 @@
         <div class="dropdown">
             <button class="menu-btn">File</button>
             <div class="dropdown-content">
-                <button id="btn-save"> Save (.chem)</button>
-                <button id="btn-load"> Open...</button>
+                <button id="btn-load"> Open…            <span class="menu-key">Ctrl+O</span></button>
+                <button id="btn-open-folder"> Open Folder… <span class="menu-key">Ctrl+Shift+O</span></button>
+                <button id="btn-project-toggle"> Project explorer</button>
+                <button id="btn-save"> Save             <span class="menu-key">Ctrl+S</span></button>
+                <button id="btn-save-as"> Save As…      <span class="menu-key">Ctrl+Shift+S</span></button>
                 <hr class="divider">
                 <button id="btn-export-svg"> Export as SVG</button>
                 <button id="btn-export-png"> Export as PNG</button>
@@ -326,6 +330,7 @@
         <div class="group-body">
             <button id="btn-export-smiles" class="tool-btn" title="SMILES exportieren">Export SMILES</button>
             <button id="btn-knowitall"     class="tool-btn" title="Datenbank-Suche">KnowItAll</button>
+            <button id="btn-structures" class="tool-btn" title="Name and organize the structures of this drawing">Structures</button>
             <button id="btn-moldata" class="tool-btn" title="Molecule Data Hub">Molecule Data</button>
         </div>
     </details>
@@ -426,7 +431,7 @@
         <button id="btn-close-style-panel" class="btn-secondary">Close</button>
     </div>
 
-    <input type="file" id="file-load" style="display: none;" accept=".chem,.svg">
+    <input type="file" id="file-load" style="display: none;" accept=".chem,.svg,.cdxml">
     <input type="file" id="xyz-file-input" accept=".xyz" style="display:none">
     <div id="viewer3d-dialog" class="modal" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); padding:20px; width: 600px; height: 500px; z-index:2000; flex-direction:column; box-shadow: 0 25px 50px rgba(0,0,0,0.5);">
         <h3 style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px;">
@@ -596,6 +601,18 @@
         Coordination geometry <button id="geometry-close" style="border:none;background:none;cursor:pointer;">×</button>
         </div>
         <div id="geometry-panel"></div>
+    </div>
+
+    <div id="project-sidebar" class="glass-panel"
+        style="display:none;position:absolute;left:12px;top:62px;bottom:12px;width:240px;overflow:hidden;z-index:80;
+               flex-direction:column;font-size:12px;padding:0;"></div>
+
+    <div id="structure-dialog" class="modal glass-panel"
+        style="display:none;position:absolute;top:90px;right:270px;width:330px;max-height:calc(100vh - 120px);overflow-y:auto;padding:14px;z-index:900;">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-weight:600;">
+        Structures <button id="structure-close" style="border:none;background:none;cursor:pointer;">×</button>
+        </div>
+        <div id="structure-panel"></div>
     </div>
 
     <div id="orbital-dialog" class="modal glass-panel"
