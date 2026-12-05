@@ -10,7 +10,8 @@ export interface Atom {
     orig3DZ?: number;
 
     charge?: number;
-    radical?: boolean;
+    radical?: boolean | number;   // Anzahl ungepaarter Elektronen (true = 1; 2 = Triplett-Carben)
+    lonePairs?: number[];         // gezeichnete freie Elektronenpaare (Winkel in rad)
     color?: string;
     fontFamily?: string;
     customLabel?: string;

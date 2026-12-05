@@ -3,6 +3,7 @@
 // freie Texte, Reaktions- und gebogene Pfeile. Koordinaten werden auf die Chemable-Bindungslänge skaliert.
 import { Atom, Bond, Graphic } from "../types";
 import { getAtomLabel, getImplicitHydrogens } from "../chemistry";
+import { freeAngle } from "../chemistry/electrons";
 import elements from "../elements.json";
 
 export interface CdxmlResult { atoms: Atom[]; bonds: Bond[]; graphics: Graphic[]; structures: number; warnings: string[] }
@@ -56,6 +57,8 @@ export function parseCdxml(xml: string, targetBondLength: number, nextId: () => 
 
     const atoms: Atom[] = [], bonds: Bond[] = [], graphics: Graphic[] = [], warnings: string[] = [];
     const idMap = new Map<string, number>();
+    const singlets: Atom[] = [];
+    const placedSinglet = new Set<Atom>();
     const labelInfo = new Map<number, { text: string; numH: number | null }>();
 
     // --- Strukturen ---
@@ -78,7 +81,11 @@ export function parseCdxml(xml: string, targetBondLength: number, nextId: () => 
             const atom: Atom = { id, element: Number.isFinite(z) ? (SYMBOL_BY_Z[z] ?? "C") : "C", x, y };
             const charge = num(n.getAttribute("Charge"));
             if (Number.isFinite(charge) && charge) atom.charge = charge;
-            if (n.getAttribute("Radical")) atom.radical = true;
+            // ChemDraw: Singlet = Elektronenpaar (Carben), Doublet = Radikal, Triplet = zwei ungepaarte Elektronen
+            const rad = n.getAttribute("Radical");
+            if (rad === "Singlet") singlets.push(atom);
+            else if (rad === "Triplet") atom.radical = 2;
+            else if (rad && rad !== "None") atom.radical = true;
             if (type === "Nickname" || type === "Fragment" || type === "GenericNickname" || type === "Unspecified") {
                 // Abkürzung (TBS, OTBS, Ph, R …): als Label übernehmen, keine Valenzprüfung
                 atom.element = text && /^[A-Z][a-z]?$/.test(text) && Object.values(SYMBOL_BY_Z).includes(text) ? text : "R";
@@ -111,6 +118,9 @@ export function parseCdxml(xml: string, targetBondLength: number, nextId: () => 
         lenSum += Math.hypot(p2[0] - p1[0], p2[1] - p1[1]); lenN++;
     }
 
+    // Singulett-Carbene: Elektronenpaar an die freieste Stelle (ein Lone-Pair-Symbol weiter unten kann es verschieben)
+    for (const a of singlets) a.lonePairs = [freeAngle(a, atoms, bonds)];
+
     // Wasserstoffe/Beschriftungen: ChemDraws Text gewinnt, wenn Chemable etwas anderes anzeigen würde
     for (const a of atoms) {
         const info = labelInfo.get(a.id);
@@ -138,6 +148,22 @@ export function parseCdxml(xml: string, targetBondLength: number, nextId: () => 
         const bb = pt(g.getAttribute("BoundingBox")).map(S);
         if (type === "Symbol") {
             const sym = g.getAttribute("SymbolType") ?? "";
+            if (sym === "LonePair" || sym === "Electron") {
+                // Gezeichnete Elektronen gehören zum nächsten Atom
+                const cx = bb.length >= 4 ? (bb[0] + bb[2]) / 2 : bb[0], cy = bb.length >= 4 ? (bb[1] + bb[3]) / 2 : bb[1];
+                let owner: Atom | null = null, best = targetBondLength * 0.6;
+                for (const a of atoms) {
+                    if (a.element === "TEXT") continue;
+                    const d = Math.hypot(a.x - cx, a.y - cy);
+                    if (d < best) { best = d; owner = a; }
+                }
+                if (!owner) continue;
+                const ang = Math.atan2(cy - owner.y, cx - owner.x);
+                if (sym === "Electron") { if (!owner.radical) owner.radical = true; if (owner.radical === true) owner.chargeAngle ??= ang; continue; }
+                if (singlets.includes(owner) && !placedSinglet.has(owner)) { owner.lonePairs = [ang]; placedSinglet.add(owner); }
+                else owner.lonePairs = [...(owner.lonePairs ?? []), ang];
+                continue;
+            }
             const sign = /Plus/.test(sym) ? 1 : /Minus/.test(sym) ? -1 : 0;
             const cx = bb[0], cy = bb[1];
             const owner = charged.some(a => Math.sign(a.charge!) === sign && Math.hypot(a.x - cx, a.y - cy) < targetBondLength * 0.9);

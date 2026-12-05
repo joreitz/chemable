@@ -6,6 +6,7 @@ import { pendingTemplate, cancelTemplate } from "../chemistry/template-manager";
 import { findAtomNearPosition } from "../geometry";
 import { openTextEditor } from "../ui/text-editor";
 import { deleteSelectedGraphics } from "../graphics/graphics-tool";
+import { cycleRadical, toggleLonePair } from "../chemistry/electrons";
 
 let hotkeys = JSON.parse(localStorage.getItem('chemable-hotkeys') || '{"copy":"c","paste":"v","cut":"x","undo":"z","text":"t","draw":"d","move":"m","erase":"e","select":"l","arrow":"a"}');
 
@@ -52,6 +53,18 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
         }
 
         // Ladungen und Radikale
+        if (key === ':') {
+            // Freies Elektronenpaar an die freieste Stelle; ab 4 Paaren wieder alle weg
+            const atoms = state.getAtoms();
+            const a = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, 20);
+            if (a && a.element !== "TEXT") {
+                state.saveState();
+                if ((a.lonePairs?.length ?? 0) >= 4) a.lonePairs = undefined;
+                else toggleLonePair(a, atoms, state.getBonds(), null);
+                render();
+            }
+        }
+
         if (key === '+' || key === '-' || key === '*') {
             const atoms = state.getAtoms();
             const hoveredAtom = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, 20);
@@ -64,7 +77,7 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
                     hoveredAtom.charge = (hoveredAtom.charge || 0) - 1;
                     if (hoveredAtom.charge < -3) hoveredAtom.charge = -3; 
                 } else if (key === '*') {
-                    hoveredAtom.radical = !hoveredAtom.radical; 
+                    cycleRadical(hoveredAtom);
                 }
                 render();
             }

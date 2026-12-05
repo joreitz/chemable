@@ -1,4 +1,5 @@
 import { Atom, Bond } from "./types";
+import { radicalCount, pairDots, lonePairDots } from "./chemistry/electrons";
 import { getAtomLabel, hasValenceError } from "./chemistry";
 import { calculateBondOffsetDirection, curvedBondPath } from "./geometry";
 import { Graphic } from "./types";
@@ -198,7 +199,7 @@ export function drawScene(
             textWidth, bgRadiusX, bgRadiusY, shiftX, drawX, z, elemWidth
         });
 
-        const skipCompletely = isHidden && !isError && options.selectedAtomId !== atom.id && !atom.charge && !atom.radical;
+        const skipCompletely = isHidden && !isError && options.selectedAtomId !== atom.id && !atom.charge && !atom.radical && !atom.lonePairs?.length;
         if (!skipCompletely) {
             drawables.push({ type: 'atom', z: z, atom });
         }
@@ -427,10 +428,18 @@ export function drawScene(
                 const radX = data.drawX + Math.cos(angle) * (data.bgRadiusX + orbitPadding + chargeOffset);
                 const radY = atom.y + Math.sin(angle) * (data.bgRadiusY + orbitPadding + chargeOffset);
                 
-                ctx.beginPath();
-                ctx.arc(radX, radY, Math.max(2, data.currentFontSize * 0.15), 0, Math.PI * 2);
                 ctx.fillStyle = atom.color || options.globalColor;
-                ctx.fill();
+                const r = Math.max(2, data.currentFontSize * 0.15);
+                // Zwei ungepaarte Elektronen (Triplett): zwei Punkte quer zur Richtung, weiter auseinander als ein Paar
+                const dots = radicalCount(atom) >= 2 ? pairDots(radX, radY, angle, 0, 0, data.currentFontSize, 0.55) : [{ x: radX, y: radY }];
+                for (const d of dots) { ctx.beginPath(); ctx.arc(d.x, d.y, r, 0, Math.PI * 2); ctx.fill(); }
+            }
+
+            if (atom.lonePairs?.length) {
+                ctx.fillStyle = atom.color || options.globalColor;
+                for (const d of lonePairDots(atom, atom.x, atom.y, data.isHidden, data.bgRadiusX, data.bgRadiusY, data.currentFontSize)) {
+                    ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2); ctx.fill();
+                }
             }
         }
     }

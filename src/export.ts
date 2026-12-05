@@ -1,5 +1,6 @@
 // src/export.ts
 import { Atom, Bond } from "./types";
+import { radicalCount, pairDots, lonePairDots } from "./chemistry/electrons";
 import { getAtomLabel } from "./chemistry";
 import { calculateBondOffsetDirection, curvedBondPath, curvedBondPoints } from "./geometry";
 import { parseChemicalRichText, isBondOnRightSide, labelHalo, backgroundBounds, overlapsAny, liveGraphics } from "./draw";
@@ -119,6 +120,9 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
         if (!d.isHidden) {
             const cx = atom.x + d.shiftX;
             minX = Math.min(minX, cx - d.textWidth / 2 - 4); maxX = Math.max(maxX, cx + d.textWidth / 2 + 4);
+        }
+        if (atom.lonePairs?.length) for (const p of lonePairDots(atom, atom.x, atom.y, d.isHidden, d.bgRadiusX, d.bgRadiusY, d.currentFontSize)) {
+            minX = Math.min(minX, p.x - p.r - 2); maxX = Math.max(maxX, p.x + p.r + 2); minY = Math.min(minY, p.y - p.r - 2); maxY = Math.max(maxY, p.y + p.r + 2);
         }
         if (!atom.charge && !atom.radical) continue;
         const angle = atom.chargeAngle !== undefined ? atom.chargeAngle : (d.bondOnRight ? -Math.PI * 0.8 : -Math.PI * 0.2);
@@ -265,12 +269,27 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
             // --- ATOME ZEICHNEN ---
             const { atom } = item;
             const data = atomData.get(atom.id);
-            if (!data || data.isHidden) return;
+            if (!data) return;
+            const fill = atom.color || '#000';
+            const lpDots = lonePairDots(atom, atom.x + offX, atom.y + offY, data.isHidden, data.bgRadiusX, data.bgRadiusY, data.currentFontSize)
+                .map(d => `  <circle cx="${d.x}" cy="${d.y}" r="${d.r}" fill="${fill}" />\n`).join("");
+            if (data.isHidden) {
+                // Unbeschriftetes C (z. B. Carben im Ring): nur Elektronen zeichnen
+                svg += lpDots;
+                if (atom.radical) {
+                    const angle = atom.chargeAngle !== undefined ? atom.chargeAngle : -Math.PI / 2;
+                    const rr = data.currentFontSize * 0.45, r = Math.max(2, data.currentFontSize * 0.15);
+                    const cx = atom.x + offX + Math.cos(angle) * rr, cy = atom.y + offY + Math.sin(angle) * rr;
+                    const dots = radicalCount(atom) >= 2 ? pairDots(cx, cy, angle, 0, 0, data.currentFontSize, 0.55) : [{ x: cx, y: cy }];
+                    svg += dots.map(d => `  <circle cx="${d.x}" cy="${d.y}" r="${r}" fill="${fill}" />\n`).join("");
+                }
+                return;
+            }
 
             const ax = atom.x + offX + data.shiftX; 
             const ay = atom.y + offY;
             
-            let additions = "";
+            let additions = lpDots;
             if (atom.charge) {
                 const isPositive = atom.charge > 0;
                 const absCharge = Math.abs(atom.charge);
@@ -297,7 +316,8 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
                 const chargeOffset = atom.charge ? (data.currentFontSize * 0.85) : 0;
                 const radX = ax + Math.cos(angle) * (data.bgRadiusX + data.currentFontSize * 0.25 + chargeOffset);
                 const radY = ay + Math.sin(angle) * (data.bgRadiusY + data.currentFontSize * 0.25 + chargeOffset);
-                additions += `  <circle cx="${radX}" cy="${radY}" r="${Math.max(2, data.currentFontSize*0.15)}" fill="${atom.color || '#000'}" />\n`;
+                const dots = radicalCount(atom) >= 2 ? pairDots(radX, radY, angle, 0, 0, data.currentFontSize, 0.55) : [{ x: radX, y: radY }];
+                additions += dots.map(d => `  <circle cx="${d.x}" cy="${d.y}" r="${Math.max(2, data.currentFontSize*0.15)}" fill="${atom.color || '#000'}" />\n`).join("");
             }
 
             const svgLabel = buildSvgRichText(data.rawLabel, data.currentFontSize);

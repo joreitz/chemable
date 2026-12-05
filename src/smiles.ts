@@ -1,10 +1,16 @@
 // src/smiles.ts
 import { Atom, Bond } from "./types";
+import { getImplicitHydrogens } from "./chemistry";
 
-function getSmilesAtomString(atom: Atom): string {
+function getSmilesAtomString(atom: Atom, bonds: Bond[]): string {
     if (atom.element.startsWith('[')) return atom.element;
 
-    if (atom.charge || atom.radical) {
+    // Gezeichnete Elektronenpaare zählen nur, wenn sie die H-Zahl ändern (Carben, Nitren), nicht beim normalen O oder N
+    const extraPairs = !!atom.lonePairs?.length && getImplicitHydrogens({ ...atom, lonePairs: undefined }, bonds) !== getImplicitHydrogens(atom, bonds);
+    if (atom.charge || atom.radical || extraPairs) {
+        // Klammeratome haben keine impliziten H – Anzahl ausschreiben (Carben: [CH2], Methylradikal: [CH3])
+        const h = getImplicitHydrogens(atom, bonds);
+        const hStr = h === 0 ? "" : h === 1 ? "H" : `H${h}`;
         let chargeStr = "";
         if (atom.charge) {
             if (atom.charge === 1) chargeStr = "+";
@@ -12,7 +18,7 @@ function getSmilesAtomString(atom: Atom): string {
             else if (atom.charge > 1) chargeStr = `+${atom.charge}`;
             else if (atom.charge < -1) chargeStr = `${atom.charge}`; // z.B. "-2"
         }
-        return `[${atom.element}${chargeStr}]`;
+        return `[${atom.element}${hStr}${chargeStr}]`;
     }
 
     const organicSubset = ["B", "C", "N", "O", "P", "S", "F", "Cl", "Br", "I"];
@@ -86,7 +92,7 @@ export function generateSmiles(atoms: Atom[], bonds: Bond[]): string {
     function dfsPrint(curr: Atom, prev: Atom | null) {
         printed.add(curr.id);
         
-        smiles += getSmilesAtomString(curr);
+        smiles += getSmilesAtomString(curr, bonds);
 
         if (atomRingClosures[curr.id].length > 0) {
             smiles += atomRingClosures[curr.id].join('');

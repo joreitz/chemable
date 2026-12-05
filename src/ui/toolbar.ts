@@ -167,4 +167,5 @@ export function initToolbar(render: () => void, performUndo: () => void) {
     document.getElementById('btn-charge-plus')?.addEventListener('click', () => setMode("charge_plus"));
     document.getElementById('btn-charge-minus')?.addEventListener('click', () => setMode("charge_minus"));
     document.getElementById('btn-radical')?.addEventListener('click', () => setMode("radical"));
+    document.getElementById('btn-lone_pair')?.addEventListener('click', () => setMode("lone_pair"));
 }

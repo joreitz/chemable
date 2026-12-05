@@ -14,6 +14,7 @@ import { initTextEditor, openTextEditor } from "../ui/text-editor"
 import { rotateAtoms3D } from "./projection-3d";
 import { initContextMenu, openContextMenu, closeContextMenu } from "../ui/context-menu";
 import { textAtomAt, openTextPopover } from "../ui/text-popover";
+import { cycleRadical, toggleLonePair } from "../chemistry/electrons";
 let rotationSaved = false;
 let movingAtom: Atom | null = null;
 let bowingBond: Bond | null = null;      // Move-Modus: Mitte einer Einfachbindung ziehen = krümmen
@@ -34,6 +35,7 @@ let alignSelection: Atom[] = [];
 
 export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) {
     let activeChargeAtom: any = null;
+    let activeLonePair: { atom: Atom; idx: number } | null = null;
     canvas.addEventListener('mousedown', (e) => {
         
         if (e.button === 1 || (e.button === 0 && e.shiftKey)) {
@@ -119,6 +121,21 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
             return;
         }
 
+        if (uiState.editMode === "lone_pair") {
+            const atoms = state.getAtoms();
+            const a = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, 20);
+            if (a && a.element !== "TEXT") {
+                state.saveState();
+                const dx = uiState.currentMouseX - a.x, dy = uiState.currentMouseY - a.y;
+                // Klick genau aufs Atom: freie Stelle wählen; sonst in Klickrichtung
+                const angle = Math.hypot(dx, dy) > 5 ? Math.atan2(dy, dx) : null;
+                const idx = toggleLonePair(a, atoms, state.getBonds(), angle, e.button === 2);
+                activeLonePair = idx >= 0 ? { atom: a, idx } : null;
+                render();
+            }
+            return;
+        }
+
         if (uiState.editMode === "charge_plus" || uiState.editMode === "charge_minus" || uiState.editMode === "radical") {
             const atoms = state.getAtoms();
             const clickedAtom = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, 20);
@@ -132,7 +149,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
                 } else if (uiState.editMode === "charge_minus") {
                     clickedAtom.charge = (clickedAtom.charge || 0) + (isReverse ? 1 : -1);
                 } else if (uiState.editMode === "radical") {
-                    clickedAtom.radical = !clickedAtom.radical; 
+                    cycleRadical(clickedAtom, isReverse ? -1 : 1);
                 }
                 
                 activeChargeAtom = clickedAtom;
@@ -275,6 +292,13 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
         
         if (activeChargeAtom) {
             activeChargeAtom.chargeAngle = Math.atan2(uiState.currentMouseY - activeChargeAtom.y, uiState.currentMouseX - activeChargeAtom.x);
+            render();
+            return;
+        }
+        if (activeLonePair) {
+            const { atom, idx } = activeLonePair;
+            if (atom.lonePairs && idx < atom.lonePairs.length)
+                atom.lonePairs[idx] = Math.atan2(uiState.currentMouseY - atom.y, uiState.currentMouseX - atom.x);
             render();
             return;
         }
@@ -430,6 +454,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
             activeChargeAtom = null;
             return;
         }
+        if (activeLonePair) { activeLonePair = null; return; }
 
         if ((uiState.editMode === "draw" || uiState.editMode === "arrow") && uiState.dragStartAtom && !e.ctrlKey) {
             const dx = x - uiState.dragStartAtom.x;

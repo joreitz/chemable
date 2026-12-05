@@ -2,6 +2,7 @@
 import { periodicTable } from "./pse";
 import { Atom, Bond } from "./types";
 import { getAngle } from "./geometry";
+import { electronAdjustedValence } from "./chemistry/electrons";
 
 // --- HELPER ---
 const SUBSCRIPT_NUMBERS = ['₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉'];
@@ -35,7 +36,7 @@ export function getImplicitHydrogens(atom: Atom, bonds: Bond[]): number {
     
     let targetValence = Math.min(...data.valency);
     targetValence = getAdjustedValence(atom.element, atom.charge || 0, targetValence);
-    if (atom.radical) targetValence -= 1;
+    targetValence = electronAdjustedValence(atom, targetValence);
 
     let currentBonds = 0;
     for (const bond of bonds) {
@@ -52,7 +53,7 @@ export function getAtomLabel(atom: Atom, bonds: Bond[], bondOnRight: boolean = f
     
     if (atom.element === "C") {
         const connectedBonds = bonds.filter(b => b.id1 === atom.id || b.id2 === atom.id).length;
-        if (connectedBonds >= 2 || (connectedBonds === 1 && !atom.charge && !atom.radical)) {
+        if (connectedBonds >= 2 || (connectedBonds === 1 && !atom.charge && !atom.radical && !atom.lonePairs?.length)) {
             return ""; 
         }
         if (hCount === 0) return "C";
@@ -88,7 +89,7 @@ export function hasValenceError(atom: Atom, bonds: Bond[]): boolean {
     
     let targetValence = Math.max(...data.valency);
     targetValence = getAdjustedValence(atom.element, atom.charge || 0, targetValence);
-    if (atom.radical) targetValence -= 1;
+    targetValence = electronAdjustedValence(atom, targetValence);
 
     let currentBonds = 0;
     for (const bond of bonds) {
