@@ -2,6 +2,7 @@ import { state } from "../state";
 import { saveSelectionAsTemplate } from "../chemistry/user-templates";
 import { refreshTemplateMenu } from "./template-menu";
 import { openResidueDialog } from "./residue-dialog";
+import { cleanUp } from "../chemistry/layout";
 
 let menuEl: HTMLDivElement | null = null;
 let dlgEl: HTMLDivElement | null = null;
@@ -36,6 +37,7 @@ export function openContextMenu(clientX: number, clientY: number) {
     const items = [
         { label: `Save as template…  (${n})`, off: n < 2, run: openSaveDialog },
         { label: "Save as residue…", off: !hasAttach, run: openResidueDialog },
+        { label: "Clean up structure", off: n < 1, run: () => { cleanUp(renderFn); } },
         { label: "Duplicate", off: n < 1, run: duplicateSelection },
         { label: "Delete", off: n < 1, run: deleteSelection },
         { label: "Clear selection", off: n < 1, run: () => { state.clearSelection(); renderFn(); } },

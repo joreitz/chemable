@@ -1,6 +1,6 @@
 import sys
 from rdkit import Chem
-from rdkit.Chem import AllChem
+from rdkit.Chem import AllChem, rdDepictor
 from rdkit.Geometry import Point3D
 
 def generate_structure(smiles, mode="3d"):
@@ -16,10 +16,23 @@ def generate_structure(smiles, mode="3d"):
             params.useRandomCoords = True
             AllChem.EmbedMolecule(mol, params)
             AllChem.UFFOptimizeMolecule(mol)
+            # Mehrere Moleküle nebeneinander legen statt übereinander (sonst ein "Haufen")
+            frags = Chem.GetMolFrags(mol)
+            if len(frags) > 1 and mol.GetNumConformers() > 0:
+                conf = mol.GetConformer()
+                x_next = None
+                for frag in frags:
+                    xs = [conf.GetAtomPosition(i).x for i in frag]
+                    shift = 0.0 if x_next is None else x_next - min(xs)
+                    for i in frag:
+                        p = conf.GetAtomPosition(i)
+                        conf.SetAtomPosition(i, Point3D(p.x + shift, p.y, p.z))
+                    x_next = max(xs) + shift + 3.0
             
         elif mode == "2d":
-            # Versuch 1: Klassische 2D-Berechnung
-            res = AllChem.Compute2DCoords(mol)
+            # Versuch 1: CoordGen (schöne Ringe und Makrozyklen), sonst RDKits klassisches Layout
+            rdDepictor.SetPreferCoordGen(True)
+            res = rdDepictor.Compute2DCoords(mol)
             
             # Versuch 2 (Fallback): Wenn 2D fehlschlägt (z.B. Tripod-Liganden),
             # berechnen wir es in 3D und drücken die Z-Achse auf 0 (isometrisches 2D)

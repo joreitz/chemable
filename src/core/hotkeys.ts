@@ -10,6 +10,7 @@ import { cycleRadical, toggleLonePair } from "../chemistry/electrons";
 import { getBondAtCoords, isAttachStub } from "../geometry";
 import { calculateNewAtomPosition, replaceElement } from "../chemistry";
 import { deleteSelection } from "../ui/context-menu";
+import { cleanUp } from "../chemistry/layout";
 import { Atom, Bond } from "../types";
 
 // Element-Tasten über einem Atom (wie in ChemDraw). Groß/klein zählt: Shift+C = Cl.
@@ -112,6 +113,7 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
         else if (isCtrl && key === hotkeys.paste) { pasteSelection(render); event.preventDefault(); }
         else if (isCtrl && key === hotkeys.cut) { cutSelection(render); event.preventDefault(); }
         else if (isCtrl && key === hotkeys.undo) { performUndo(); event.preventDefault(); }
+        else if (isCtrl && event.shiftKey && key === "k") { cleanUp(render); event.preventDefault(); }
         
         else if (!isCtrl) {
             if (key === hotkeys.draw) { setMode("draw"); }

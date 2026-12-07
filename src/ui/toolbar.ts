@@ -1,9 +1,7 @@
 // src/ui/toolbar.ts
+import { cleanUp } from "../chemistry/layout";
 import { uiState } from "../core/ui-state";
 import { state } from "../state";
-import { generate2DModelPython } from "../chemistry/rdkit-3d";
-import { applySdfToCanvas } from "../chemistry/optimize-3d"
-import { generateSmiles } from "../smiles";
 import { generateHighResPNG } from "../export";
 
 const isElectron = typeof window !== 'undefined' && (window as any).process && (window as any).process.type;
@@ -24,7 +22,6 @@ export function setMode(mode: any, activeBtnId?: string) {
             else if (mode === "move") canvas.style.cursor = "move";
             else if (mode === "select") canvas.style.cursor = "default";
             else if (mode === "pan") canvas.style.cursor = "grab";
-            else if (mode === "pan") canvas.style.cursor = "grab";
             else canvas.style.cursor = "crosshair";
         }
     }
@@ -37,7 +34,6 @@ export function initToolbar(render: () => void, performUndo: () => void) {
     document.getElementById('btn-dash')?.addEventListener('click', () => { setMode("draw", "btn-dash"); uiState.currentBondType = 6; });
     document.getElementById('btn-attach')?.addEventListener('click', () => { setMode("draw", "btn-attach"); uiState.currentBondType = 7; });
     document.getElementById('btn-move')?.addEventListener('click', () => setMode("move"));
-    document.getElementById('btn-pan')?.addEventListener('click', () => setMode("pan"));
     document.getElementById('btn-pan')?.addEventListener('click', () => setMode("pan"));
     document.getElementById('btn-erase')?.addEventListener('click', () => setMode("erase"));
     document.getElementById('btn-select')?.addEventListener('click', () => { setMode("select"); });
@@ -148,25 +144,8 @@ export function initToolbar(render: () => void, performUndo: () => void) {
         }
         render();
     });
-    document.getElementById('btn-clean')?.addEventListener('click', async () => {
-        const smiles = generateSmiles(state.getAtoms(), state.getBonds());
-        if (!smiles) {
-            alert("No structure to clean.");
-            return;
-        }
-        
-        try {
-            document.body.style.cursor = "wait";
-            const cleanSdf = await generate2DModelPython(smiles);
-            
-            applySdfToCanvas(cleanSdf, render, false); 
-            
-        } catch (e) {
-            alert("Cleanup failed: " + (e as Error).message);
-        } finally {
-            document.body.style.cursor = "default";
-        }
-    });
+    // Aufräumen: nur die Atompositionen der gewählten (sonst aller) Moleküle, alles andere bleibt
+    document.getElementById('btn-clean')?.addEventListener('click', () => cleanUp(render));
 
     // Charges
     document.getElementById('btn-charge-plus')?.addEventListener('click', () => setMode("charge_plus"));

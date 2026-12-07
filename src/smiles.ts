@@ -30,7 +30,8 @@ function getSmilesAtomString(atom: Atom, bonds: Bond[]): string {
     return atom.element;
 }
 
-export function generateSmiles(atoms: Atom[], bonds: Bond[]): string {
+// order (optional): bekommt die Atom-IDs in der Reihenfolge, in der sie im SMILES stehen (= RDKit-Atomindex)
+export function generateSmiles(atoms: Atom[], bonds: Bond[], order?: number[]): string {
     if (atoms.length === 0) return "";
     
     const adj: Record<number, {to: Atom, bond: Bond}[]> = {};
@@ -92,6 +93,7 @@ export function generateSmiles(atoms: Atom[], bonds: Bond[]): string {
     
     function dfsPrint(curr: Atom, prev: Atom | null) {
         printed.add(curr.id);
+        order?.push(curr.id);
         
         smiles += getSmilesAtomString(curr, bonds);
 

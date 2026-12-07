@@ -1,14 +1,16 @@
 // src/viewer3d.ts
 import { state } from "./state";
-import { generateSmiles } from "./smiles";
-import { applySdfToCanvas } from "./chemistry/optimize-3d";
 import { generate3DModelPython } from "./chemistry/rdkit-3d";
+import { layoutTargets, layoutSmiles, applyCoords, molCoords, Target } from "./chemistry/layout";
+import { uiState } from "./core/ui-state";
 
 export function init3DViewer(render: () => void) {
     const viewer3dDialog = document.getElementById('viewer3d-dialog');
     const container3d = document.getElementById('container-3d');
     let glViewer: any = null; 
     let currentSdfData: string | null = null; 
+    // Für "Use 3D structure on canvas": welche Moleküle und in welcher Atom-Reihenfolge
+    let currentTargets: Target[] = [], currentOrder: number[] = [];
 
     document.getElementById('btn-apply-3d')?.addEventListener('click', async () => {
         if (!currentSdfData) {
@@ -21,7 +23,9 @@ export function init3DViewer(render: () => void) {
             const btn = document.getElementById('btn-apply-3d') as HTMLButtonElement;
             if (btn) btn.disabled = true;
 
-            applySdfToCanvas(currentSdfData, render, false);
+            // Nur die Koordinaten der vorhandenen Atome ersetzen (Namen, Labels, Pfeile bleiben)
+            state.saveState();
+            applyCoords(currentTargets, currentOrder, molCoords(currentSdfData), "3d", uiState.currentBondLength);
 
             if (viewer3dDialog) viewer3dDialog.style.display = 'none';
 
@@ -45,8 +49,11 @@ export function init3DViewer(render: () => void) {
     });
 
     document.getElementById('btn-3d')?.addEventListener('click', async () => {
-        const smiles = generateSmiles(state.getAtoms(), state.getBonds());
+        // Nur die ausgewählten Moleküle (sonst alle, nebeneinander statt übereinander)
+        const targets = layoutTargets();
+        const { smiles, order } = layoutSmiles(targets);
         if (!smiles) return alert("Please draw a molecule first.");
+        currentTargets = targets; currentOrder = order;
 
         if (viewer3dDialog) viewer3dDialog.style.display = 'flex';
         if (!container3d) return;
