@@ -12,6 +12,7 @@ import { lookupMolar, knownNameFor } from "../io/compound-lookup";
 import { detectReaction } from "../chemistry/reaction-detect";
 import { openPrintView, tableHtml } from "./print-view";
 import { openReactionGraph } from "./reaction-graph";
+import { openTemplatePicker, drawTemplate, templateFromTable, saveTemplate, openTemplatesFolder } from "./reaction-templates";
 import { state } from "../state";
 import { generateSmiles } from "../smiles";
 import { askText } from "./prompt";
@@ -51,19 +52,35 @@ function outSettings(): OutSettings {
 }
 const saveOutSettings = (o: OutSettings) => { try { localStorage.setItem(OUT_KEY, JSON.stringify(o)); } catch { /* ignore */ } };
 
-// Neue Ansatztabelle zur offenen Zeichnung (Data-Menü, Strukturen-Panel)
-export async function startNewTable() {
+// Reaktionsvorlage anwenden: Pfeil + Text zeichnen, neue Tabelle anlegen und aus der Zeichnung füllen
+let fillHook: (() => Promise<void>) | null = null;
+let renderHook: () => void = () => {};
+export function applyReactionTemplate() {
+    openTemplatePicker(async t => {
+        const r = drawTemplate(t);
+        if (!r) return;
+        state.clearSelection(); state.selectAtoms(r.atomIds); state.selectGraphics([r.arrowId]);
+        renderHook();
+        if (await startNewTable()) await fillHook?.();
+    });
+}
+
+// Neue Ansatztabelle zur offenen Zeichnung (Data-Menü, Strukturen-Panel). true = angelegt und geöffnet
+export async function startNewTable(): Promise<boolean> {
     if (!project.dir) {
         await openFolderDialog();          // Tabellen liegen im Projektordner
-        if (!project.dir) return;
+        if (!project.dir) return false;
     }
     const base = project.file ? path.basename(project.file).replace(/\.chem$/i, "") : "Reaction";
     const name = await askText({ title: "New reaction table", value: freeTableName(base), ok: "Create",
         hint: `Saved in ${path.basename(project.dir)}${project.file ? `, linked to ${path.basename(project.file)}` : ""}.` });
-    if (name) newTable(name);
+    if (!name) return false;
+    newTable(name);
+    return true;
 }
 
-export function initTablePanel() {
+export function initTablePanel(render: () => void = () => {}) {
+    renderHook = render;
     const root = css(document.createElement("div"),
         "display:none;position:fixed;z-index:85;flex-direction:column;font-size:12px;overflow:hidden;");
     root.className = "glass-panel"; root.id = "table-panel";
@@ -135,6 +152,7 @@ export function initTablePanel() {
     setTableOpener(open);
     document.getElementById("btn-new-table")?.addEventListener("click", () => { startNewTable(); });
     document.getElementById("btn-reaction-graph")?.addEventListener("click", () => { flush(); openReactionGraph(); });
+    document.getElementById("btn-apply-template")?.addEventListener("click", applyReactionTemplate);
 
     // --- Rechnung und Anzeige der berechneten Werte (ohne Neuaufbau, Fokus bleibt erhalten) ---
     function recompute() {
@@ -269,12 +287,7 @@ export function initTablePanel() {
             button("Print…", "Ready to print: number, date, scheme, table and procedure – print, save as PDF or copy", () => {
                 if (table && file) openPrintView(table, file, tableCells(table, results, outSettings()));
             }),
-            button("Duplicate", "Same table under a new name (e.g. for the next batch)", async () => {
-                if (!file || !table) return;
-                const src = file, snapshot = table;
-                const name = await askText({ title: "Duplicate table", value: freeTableName(snapshot.title || "Copy", path.dirname(src)), ok: "Duplicate" });
-                if (name) duplicateTable(src, snapshot, name);
-            }),
+            moreMenu(),
             button("×", "Close the table", close));
         head.append(info, tools);
 
@@ -467,6 +480,53 @@ export function initTablePanel() {
             status.textContent += ` · ${det.arrows} arrows – used the first; select a step to choose`;
     }
 
+    // "More ▾": Duplizieren, als Reaktionsvorlage speichern, Vorlagenordner
+    function moreMenu(): HTMLElement {
+        const b = css(document.createElement("button"), "padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px;border:1px solid #ccc;background:#fff;color:#222;");
+        b.textContent = "More ▾"; b.title = "Duplicate, save as reaction template";
+        b.onclick = () => {
+            const old = document.getElementById("table-more-menu");
+            if (old) { old.remove(); return; }
+            const box = css(document.createElement("div"), "position:fixed;z-index:3000;background:#fff;border:1px solid #ccc;border-radius:8px;" +
+                "box-shadow:0 6px 20px rgba(0,0,0,.2);padding:4px;font-size:12px;display:flex;flex-direction:column;min-width:210px;");
+            box.id = "table-more-menu";
+            const r = b.getBoundingClientRect();
+            box.style.left = Math.max(8, Math.min(r.right - 210, innerWidth - 220)) + "px";
+            box.style.bottom = (innerHeight - r.top + 6) + "px";
+            const item = (label: string, tip: string, fn: () => void) => {
+                const it = css(document.createElement("button"), "text-align:left;padding:6px 10px;border:none;background:none;cursor:pointer;border-radius:5px;font-size:12px;");
+                it.textContent = label; it.title = tip;
+                it.onmouseenter = () => it.style.background = "#eef3ff"; it.onmouseleave = () => it.style.background = "none";
+                it.onclick = () => { box.remove(); removeEventListener("mousedown", off, true); fn(); };
+                return it;
+            };
+            box.append(
+                item("Duplicate…", "Same table under a new name (e.g. for the next batch)", async () => {
+                    if (!file || !table) return;
+                    const src = file, snapshot = table;
+                    const name = await askText({ title: "Duplicate table", value: freeTableName(snapshot.title || "Copy", path.dirname(src)), ok: "Duplicate" });
+                    if (name) duplicateTable(src, snapshot, name);
+                }),
+                item("Save as reaction template…", "Reagents, catalysts, solvents and conditions – apply them later to other starting materials", async () => {
+                    if (!table) return;
+                    const t = table;
+                    const name = await askText({ title: "Save as reaction template", placeholder: "e.g. Methylation (LDA, MeI)", ok: "Save",
+                        hint: "Stores everything except reactants and products. Apply it with Data → Apply reaction template." });
+                    if (!name) return;
+                    try { if (saveTemplate(templateFromTable(t, name))) status.textContent = `Template "${name}" saved ✓`; }
+                    catch (e) { alert("Saving the template failed: " + (e as Error).message); }
+                }),
+                item("Reaction templates folder", "Open the folder with your reaction templates", openTemplatesFolder));
+            document.body.appendChild(box);
+            const off = (e: MouseEvent) => {
+                if (box.contains(e.target as Node) || e.target === b) return;
+                box.remove(); removeEventListener("mousedown", off, true);
+            };
+            addEventListener("mousedown", off, true);
+        };
+        return b;
+    }
+
     async function lookupRow(r: TableRow) {
         status.textContent = `Looking up ${r.name}…`;
         const name = r.name, l = await lookupMolar(name);
@@ -545,6 +605,8 @@ export function initTablePanel() {
     const later = () => { if (!file || pending) return; pending = true; setTimeout(() => { pending = false; recompute(); }, 60); };
     onStructuresChanged(later);
     onProjectChanged(later);
+
+    fillHook = fillFromDrawing;
 
     // Umbenennen einer erkannten Struktur in der Zeichnung benennt ihre Tabellenzeilen mit um
     const linkedToOpenDrawing = (t: ReactionTable, p: string) => !t.drawing || path.resolve(path.dirname(p), t.drawing) === project.file;

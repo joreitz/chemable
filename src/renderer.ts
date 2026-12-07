@@ -35,6 +35,7 @@ import { initStructureMenu } from "./ui/structure-menu";
 import { initProjectSidebar } from "./ui/project-sidebar";
 import { initProject } from "./io/project";
 import { initTablePanel } from "./ui/table-panel";
+import { initReactionTemplates } from "./ui/reaction-templates";
 import { initResidues, onResiduesChanged, openResiduesFolder } from "./chemistry/residues";
 import { syncStructures, structureLabels } from "./chemistry/structures";
 import { drawGeometryPreview } from "./chemistry/coordination-tool";
@@ -174,6 +175,7 @@ initStructureMenu(render);
 // Eigene Reste laden (Labels wie OTf bekommen dann die richtige Masse) und bei Änderungen neu zeichnen
 onResiduesChanged(render);
 initResidues();
+initReactionTemplates();
 document.getElementById("btn-residues-folder")?.addEventListener("click", openResiduesFolder);
 const menubarEl = document.getElementById("menubar");
 if (menubarEl) makeDockable(menubarEl, { key: "menubar", zones: ["top", "bottom", "left", "right"], scroll: false });
@@ -190,5 +192,5 @@ resizeCanvas();
 
 // Projektordner zuletzt: stellt ggf. Ordner und zuletzt geöffnete Datei wieder her
 initProjectSidebar();
-initTablePanel();
+initTablePanel(render);
 initProject(render);

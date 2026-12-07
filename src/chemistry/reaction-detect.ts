@@ -152,7 +152,8 @@ export function parseConditions(text: string): { items: ParsedItem[]; conditions
         if (!item.name) { if (raw) conditions.push(raw); continue; }
         const known = findReagent(item.name);
         if (known) item.name = known.name;
-        if (known?.solvent) {
+        // Lösungsmittel – außer mit Äquivalenten, dann ist es ein Reagenz ("DMSO (3 eq)" bei der Swern-Oxidation)
+        if (known?.solvent && item.equiv == null) {
             item.role = "solvent";
             if (item.c != null) { item.cRxn = item.c; item.c = undefined; }     // "THF (0.2 M)" = Reaktionskonzentration
             item.equiv = undefined;

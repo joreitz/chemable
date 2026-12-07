@@ -3,6 +3,7 @@ import { saveSelectionAsTemplate } from "../chemistry/user-templates";
 import { refreshTemplateMenu } from "./template-menu";
 import { openResidueDialog } from "./residue-dialog";
 import { cleanUp } from "../chemistry/layout";
+import { applyReactionTemplate } from "./table-panel";
 import { copyForWord, copyAsSvg } from "../core/office-clipboard";
 
 let menuEl: HTMLDivElement | null = null;
@@ -41,6 +42,7 @@ export function openContextMenu(clientX: number, clientY: number) {
         { label: n ? "Copy for Word (image)" : "Copy all for Word (image)", off: false, run: () => { copyForWord(); } },
         { label: n ? "Copy as SVG (vector)" : "Copy all as SVG (vector)", off: false, run: () => { copyAsSvg(); } },
         { label: "Clean up structure", off: n < 1, run: () => { cleanUp(renderFn); } },
+        { label: "Apply reaction template…", off: n < 1, run: applyReactionTemplate },
         { label: "Duplicate", off: n < 1, run: duplicateSelection },
         { label: "Delete", off: n < 1, run: deleteSelection },
         { label: "Clear selection", off: n < 1, run: () => { state.clearSelection(); renderFn(); } },
