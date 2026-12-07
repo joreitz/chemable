@@ -67,6 +67,12 @@ export function initStructureMenu(render: () => void) {
     const show = document.createElement("input"); show.type = "checkbox"; show.checked = showNames;
     show.onchange = () => { setShowNames(show.checked); render(); };
     opts.append(show, document.createTextNode("Show names on canvas"));
+    const tableBtn = css(document.createElement("button"),
+        "margin-left:auto;padding:3px 9px;font-size:11.5px;border:1px solid #3d6be0;border-radius:6px;background:#fff;color:#2a62d4;cursor:pointer;");
+    tableBtn.textContent = "▦ New reaction table";
+    tableBtn.title = "Batch table for this drawing – molar masses come from the named structures";
+    tableBtn.onclick = e => { e.preventDefault(); document.getElementById("btn-new-table")?.click(); };
+    opts.appendChild(tableBtn);
     const count = css(document.createElement("div"), "font-size:11px;color:#777;margin-bottom:6px;");
     const list = css(document.createElement("div"), "display:flex;flex-direction:column;gap:6px;");
     const orphHead = css(document.createElement("div"),
@@ -147,9 +153,10 @@ export function initStructureMenu(render: () => void) {
             .sort((a, b) => +a.id.slice(1) - +b.id.slice(1));
 
         for (const [id, row] of rows) if (!recs.has(id) || row.orphan === isLive(id)) { row.el.remove(); rows.delete(id); }
-        const place = (r: StructureRecord, orphan: boolean, parent: HTMLElement) => {
+        const place = (r: StructureRecord, orphan: boolean, parent: HTMLElement, idx: number) => {
             const row = rows.get(r.id) ?? makeRow(r, orphan);
-            parent.appendChild(row.el);       // hängt um, falls schon vorhanden (Reihenfolge)
+            // Nur umhängen, wenn die Position nicht stimmt – Umhängen nimmt dem Namensfeld den Fokus
+            if (parent.children[idx] !== row.el) parent.insertBefore(row.el, parent.children[idx] ?? null);
             if (document.activeElement !== row.name) row.name.value = r.name;
             const mw = r.mw != null ? `${r.mw.toFixed(2)} g/mol` : "M n/a";
             row.info.textContent = `${r.formula || "–"} · ${mw}`;
@@ -167,14 +174,17 @@ export function initStructureMenu(render: () => void) {
                 }
             }
         };
-        ordered.forEach(r => place(r, false, list));
-        orphans.forEach(r => place(r, true, orphList));
+        ordered.forEach((r, i) => place(r, false, list, i));
+        orphans.forEach((r, i) => place(r, true, orphList, i));
 
         // --- Querverweise: gleicher Name = gleiche Verbindung im ganzen Projekt ---
         const compounds = projectCompounds();
         const byKey = new Map<string, Compound>(compounds.map(c => [c.key, c] as [string, Compound]));
-        names.innerHTML = "";
-        compounds.forEach(c => { const o = document.createElement("option"); o.value = c.name; names.appendChild(o); });
+        const nameKey = compounds.map(c => c.name).join("\n");
+        if (names.dataset.key !== nameKey) {      // Vorschlagsliste nur bei Änderung neu bauen (sonst springt sie beim Tippen)
+            names.dataset.key = nameKey; names.innerHTML = "";
+            compounds.forEach(c => { const o = document.createElement("option"); o.value = c.name; names.appendChild(o); });
+        }
         for (const r of ordered) {
             const row = rows.get(r.id)!;
             row.links.innerHTML = "";

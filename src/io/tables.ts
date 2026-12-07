@@ -26,6 +26,7 @@ export interface ReactionTable {
     title: string; date: string; notes: string;
     reference: string | null;    // Bezugssubstanz (1 equiv)
     rows: TableRow[];
+    drawing?: string;            // Zeichnung, zu der die Tabelle gehört (relativ zum Tabellenordner)
 }
 
 export const newRowId = () => "r" + Math.random().toString(36).slice(2, 9);

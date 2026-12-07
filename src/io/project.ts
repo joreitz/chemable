@@ -123,13 +123,45 @@ let tableOpener: (p: string) => void = () => {};
 export function setTableOpener(fn: (p: string) => void) { tableOpener = fn; }
 export const openTable = (p: string) => tableOpener(p);
 
+function tablePath(dir: string, name: string): string | null {
+    const clean = name.trim().replace(/[\\/:*?"<>|]/g, "-").replace(/\.chemtable$/i, "");
+    if (!clean) return null;
+    const p = path.join(dir, clean + ".chemtable");
+    if (fs.existsSync(p)) { alert(`"${path.basename(p)}" already exists.`); return null; }
+    return p;
+}
+
+// Freier Tabellenname im Ordner: "Stufe1", "Stufe1 (2)", …
+export function freeTableName(base: string, dir = project.dir): string {
+    if (!dir) return base;
+    for (let i = 1; ; i++) {
+        const n = i === 1 ? base : `${base} (${i})`;
+        if (!fs.existsSync(path.join(dir, n + ".chemtable"))) return n;
+    }
+}
+
 export function newTable(name: string): string | null {
     if (!project.dir) return null;
-    const clean = name.trim().replace(/[\\/:*?"<>|]/g, "-");
-    if (!clean) return null;
-    const p = path.join(project.dir, /\.chemtable$/i.test(clean) ? clean : clean + ".chemtable");
-    if (fs.existsSync(p)) { alert(`"${path.basename(p)}" already exists.`); return null; }
-    writeTable(p, emptyTable(clean.replace(/\.chemtable$/i, "")));
+    const p = tablePath(project.dir, name);
+    if (!p) return null;
+    const t = emptyTable(path.basename(p, ".chemtable"));
+    // Verknüpfung zur offenen Zeichnung (für Querverweise und später die Druckansicht)
+    if (project.file) t.drawing = path.relative(project.dir, project.file).split(path.sep).join("/");
+    writeTable(p, t);
+    rescan();
+    openTable(p);
+    return p;
+}
+
+// Gleiche Tabelle unter neuem Namen (im selben Ordner)
+export function duplicateTable(src: string, t: ReactionTable, name: string): string | null {
+    const dir = path.dirname(src);
+    const p = tablePath(dir, name);
+    if (!p) return null;
+    const copy: ReactionTable = JSON.parse(JSON.stringify(t));
+    copy.title = path.basename(p, ".chemtable");
+    if (copy.drawing) copy.drawing = path.relative(dir, path.resolve(path.dirname(src), copy.drawing)).split(path.sep).join("/");
+    writeTable(p, copy);
     rescan();
     openTable(p);
     return p;

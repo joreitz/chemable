@@ -4,7 +4,10 @@
 import * as path from "path";
 import { clipboard } from "electron";
 import { ReactionTable, TableRow, ROLES, Role, readTable, writeTable, computeTable, newRow, fmt, RowResult } from "../io/tables";
-import { project, projectCompounds, compoundKey, resolveMolar, setTableOpener, onProjectChanged, rescan } from "../io/project";
+import * as fs from "fs";
+import { project, projectCompounds, compoundKey, resolveMolar, setTableOpener, onProjectChanged, rescan,
+         openFolderDialog, newTable, freeTableName, duplicateTable, openPath } from "../io/project";
+import { askText } from "./prompt";
 import { onStructuresChanged, getLive, getRecords } from "../chemistry/structures";
 import { REAGENTS } from "../chemistry/reagents";
 import { goToCompound } from "./structure-menu";
@@ -33,13 +36,37 @@ const COLS: { key: NumField | "ref" | "role" | "name" | "yield" | "note" | "del"
     { key: "del", label: "", w: "26px" },
 ];
 
+// Neue Ansatztabelle zur offenen Zeichnung (Data-Menü, Strukturen-Panel)
+export async function startNewTable() {
+    if (!project.dir) {
+        await openFolderDialog();          // Tabellen liegen im Projektordner
+        if (!project.dir) return;
+    }
+    const base = project.file ? path.basename(project.file).replace(/\.chem$/i, "") : "Reaction";
+    const name = await askText({ title: "New reaction table", value: freeTableName(base), ok: "Create",
+        hint: `Saved in ${path.basename(project.dir)}${project.file ? `, linked to ${path.basename(project.file)}` : ""}.` });
+    if (name) newTable(name);
+}
+
 export function initTablePanel() {
     const root = css(document.createElement("div"),
         "display:none;position:fixed;z-index:85;flex-direction:column;font-size:12px;overflow:hidden;");
     root.className = "glass-panel"; root.id = "table-panel";
     document.body.appendChild(root);
     // Tastenkürzel der Zeichenfläche (d, m, e …) nicht auslösen, während hier getippt wird
-    root.addEventListener("keydown", e => { if (!(e.ctrlKey || e.metaKey)) e.stopPropagation(); });
+    root.addEventListener("keydown", e => {
+        if (!(e.ctrlKey || e.metaKey)) e.stopPropagation();
+        const el = e.target as HTMLElement;
+        if ((e.key !== "Tab" && e.key !== "Enter") || !el.dataset?.field || !table) return;
+        if (e.key === "Enter" && el.getAttribute("list") && (el as HTMLInputElement).value === "") return;
+        // Eingaben wie im Tabellenblatt: eine Spalte von oben nach unten (z. B. alle equiv nacheinander)
+        const ids = table.rows.map(r => r.id);
+        const step = e.shiftKey ? -1 : 1;
+        for (let i = ids.indexOf(el.dataset.row!) + step; i >= 0 && i < ids.length; i += step) {
+            const next = root.querySelector(`[data-row="${ids[i]}"][data-field="${el.dataset.field}"]`) as HTMLInputElement | null;
+            if (next && !next.disabled) { e.preventDefault(); next.focus(); next.select?.(); return; }
+        }
+    });
 
     let file: string | null = null;
     let table: ReactionTable | null = null;
@@ -65,23 +92,33 @@ export function initTablePanel() {
         status.textContent = "Saving…";
         clearTimeout(saveTimer);
         saveTimer = setTimeout(() => {
+            saveTimer = undefined;
             if (!file || !table) return;
             try { writeTable(file, table); status.textContent = "Saved ✓"; rescan(); }
             catch (e) { status.textContent = "⚠ Not saved"; alert("Saving the table failed: " + (e as Error).message); }
         }, 450);
     }
 
+    // Ausstehende Änderung sofort schreiben (vor Wechsel oder Schließen)
+    function flush() {
+        if (saveTimer && file && table) {
+            clearTimeout(saveTimer); saveTimer = undefined;
+            try { writeTable(file, table); status.textContent = "Saved ✓"; } catch { /* Meldung kam schon */ }
+        }
+    }
     function open(p: string) {
+        flush();
         try { table = readTable(p); }
         catch (e) { alert("Could not open the table: " + (e as Error).message); return; }
         file = p; status.textContent = "";
         build();
     }
     function close() {
-        if (saveTimer && file && table) { clearTimeout(saveTimer); writeTable(file, table); }
+        flush();
         file = null; table = null; root.style.display = "none";
     }
     setTableOpener(open);
+    document.getElementById("btn-new-table")?.addEventListener("click", () => { startNewTable(); });
 
     // --- Rechnung und Anzeige der berechneten Werte (ohne Neuaufbau, Fokus bleibt erhalten) ---
     function recompute() {
@@ -173,6 +210,14 @@ export function initTablePanel() {
         date.type = "date"; date.value = t.date; date.oninput = () => { t.date = date.value; scheduleSave(); };
         const fname = css(document.createElement("span"), "color:#888;font-size:11px;");
         fname.textContent = path.basename(file); fname.title = file;
+        // Zugehörige Zeichnung (beim Anlegen verknüpft)
+        const drawingLink = css(document.createElement("a"), "color:#2a62d4;font-size:11px;cursor:pointer;");
+        if (t.drawing) {
+            const dp = path.resolve(path.dirname(file), t.drawing);
+            drawingLink.textContent = `↗ ${path.basename(dp)}`;
+            drawingLink.title = fs.existsSync(dp) ? `Open the drawing ${dp}` : `Drawing not found: ${dp}`;
+            drawingLink.onclick = () => { if (fs.existsSync(dp) && dp !== project.file) openPath(dp); };
+        }
         const spacer = css(document.createElement("span"), "flex:1;");
         const button = (label: string, tip: string, fn: () => void, primary = false) => {
             const b = css(document.createElement("button"),
@@ -180,10 +225,16 @@ export function initTablePanel() {
                 `background:${primary ? "#3d6be0" : "#fff"};color:${primary ? "#fff" : "#222"};`);
             b.textContent = label; b.title = tip; b.onclick = fn; return b;
         };
-        head.append(icon, title, date, fname, status, spacer,
+        head.append(icon, title, date, fname, drawingLink, status, spacer,
             button("+ Row", "Add a compound", () => addRows([newRow(t.rows.length ? "reagent" : "reactant")]), true),
             button("+ From drawing", "Add all named structures of the open drawing that are not in the table yet", addFromDrawing),
             button("Copy", "Copy the table (paste into Excel, Word or an ELN)", copyTable),
+            button("Duplicate", "Same table under a new name (e.g. for the next batch)", async () => {
+                if (!file || !table) return;
+                const src = file, snapshot = table;
+                const name = await askText({ title: "Duplicate table", value: freeTableName(snapshot.title || "Copy", path.dirname(src)), ok: "Duplicate" });
+                if (name) duplicateTable(src, snapshot, name);
+            }),
             button("×", "Close the table", close));
 
         // Tabelle
@@ -234,7 +285,7 @@ export function initTablePanel() {
             const nameWrap = css(document.createElement("div"), "display:flex;align-items:center;gap:4px;min-width:0;");
             const name = css(document.createElement("input"), "flex:1;min-width:0;padding:3px 5px;font-size:12px;border:1px solid #ddd;border-radius:4px;") as HTMLInputElement;
             name.value = r.name; name.setAttribute("list", "table-compound-names"); name.placeholder = "Name, e.g. 3a or THF";
-            name.dataset.row = r.id; name.dataset.field = "name"; role.dataset.row = r.id; ref.dataset.row = r.id;
+            name.dataset.row = r.id; name.dataset.field = "name"; role.dataset.row = r.id; role.dataset.field = "role"; ref.dataset.row = r.id;
             name.oninput = () => { r.name = name.value; recompute(); scheduleSave(); };
             const badge = css(document.createElement("span"), "font-size:10.5px;white-space:nowrap;");
             badge.onclick = () => { if (results.get(r.id)?.formula) goToCompound(r.name); };
@@ -259,6 +310,7 @@ export function initTablePanel() {
             // Notiz, Löschen
             const note = css(document.createElement("input"), "width:100%;box-sizing:border-box;padding:3px 5px;font-size:12px;border:1px solid #ddd;border-radius:4px;") as HTMLInputElement;
             note.value = r.note ?? ""; note.oninput = () => { r.note = note.value; scheduleSave(); };
+            note.dataset.row = r.id; note.dataset.field = "note";
             const del = css(document.createElement("button"), "border:none;background:none;cursor:pointer;color:#999;font-size:14px;");
             del.textContent = "✕"; del.title = "Remove row";
             del.onclick = () => { t.rows = t.rows.filter(q => q !== r); if (t.reference === r.id) t.reference = null; build(); scheduleSave(); };
