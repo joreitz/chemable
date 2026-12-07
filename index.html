@@ -254,6 +254,8 @@
             <button class="menu-btn"> Edit</button>
             <div class="dropdown-content">
                 <button id="btn-undo"> Undo (Ctrl+Z)</button>
+                <button id="btn-copy-word" title="Image in print size for Word and other Office apps. Selection, or everything."> Copy for Word (image)</button>
+                <button id="btn-copy-svg" title="Vector graphic for Office 365, LibreOffice or Inkscape. Selection, or everything."> Copy as SVG (vector)</button>
                 <button id="btn-clean" title="Tidy up the selected structures (or all): bond lengths, angles, rings"> Clean up structure <span class="menu-key">Ctrl+Shift+K</span></button>
                 <button id="btn-clear"> Clear All</button>
                 <hr class="divider">
@@ -437,7 +439,7 @@
             <label style="font-weight:bold;">Color</label>
             <input type="color" id="style-color" style="height:32px; padding:2px;">
 
-            <label style="font-weight:bold;">PNG transparent</label>
+            <label style="font-weight:bold;" title="PNG export and copying">Transparent background</label>
             <input type="checkbox" id="style-export-transparent" style="justify-self:start;">
         </div>
         <button id="btn-style-reset" class="btn-secondary" style="margin-top:15px;">Reset defaults</button>

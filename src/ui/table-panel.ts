@@ -10,7 +10,7 @@ import { project, projectCompounds, compoundKey, resolveMolar, setTableOpener, o
          openFolderDialog, newTable, freeTableName, duplicateTable, openPath, projectTableFiles } from "../io/project";
 import { lookupMolar, knownNameFor } from "../io/compound-lookup";
 import { detectReaction } from "../chemistry/reaction-detect";
-import { openPrintView } from "./print-view";
+import { openPrintView, tableHtml } from "./print-view";
 import { state } from "../state";
 import { generateSmiles } from "../smiles";
 import { askText } from "./prompt";
@@ -484,7 +484,9 @@ export function initTablePanel() {
         const isNum = (ri: number, ci: number) => o.vertical ? c.numeric[ri] && ci > 0 : c.numeric[ci];
         const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
         const tsv = [`${table.title}\t${table.date}`, ...grid.map(r => r.join("\t"))].join("\n");
-        const html = `<table border="1" cellspacing="0" cellpadding="3" style="border-collapse:collapse;"><caption>${esc(table.title)} – ${esc(table.date)}</caption>` +
+        // Horizontal wie in der Druckansicht (Linien zwischen den Zeilen), vertikal als Gitter
+        const html = !o.vertical ? `<p><b>${esc(table.title)}</b> – ${esc(table.date)}</p>` + tableHtml(c, true)
+            : `<table border="1" cellspacing="0" cellpadding="3" style="border-collapse:collapse;font-size:9.5pt;"><caption>${esc(table.title)} – ${esc(table.date)}</caption>` +
             grid.map((r, ri) => `<tr>${r.map((v, ci) => {
                 const tag = isHead(ri, ci) ? "th" : "td";
                 return `<${tag} style="text-align:${isNum(ri, ci) ? "right" : "left"};">${esc(v)}</${tag}>`;

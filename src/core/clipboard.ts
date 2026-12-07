@@ -1,9 +1,9 @@
 // src/core/clipboard.ts
-import { clipboard, nativeImage } from 'electron';
+import { clipboard } from 'electron';
 import { state } from "../state";
 import { uiState } from "./ui-state";
 import { setMode } from "../ui/toolbar";
-import { generateSVG } from "../export";
+import { writeDefaultClipboard } from "./office-clipboard";
 import { Atom, Bond } from "../types";
 import { selectedPlainText } from "../ui/text-popover";
 
@@ -18,48 +18,8 @@ export function copySelection() {
     
     clipboardData = JSON.parse(JSON.stringify({ atoms, bonds }));
 
-    const svgString = generateSVG(state.getAtoms(), state.getBonds(), selectedIds, uiState.currentFontSize);
-    
-    if (svgString) {
-        const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
-        const url = URL.createObjectURL(svgBlob);
-        
-        const img = new Image();
-        img.onload = () => {
-            const tempCanvas = document.createElement('canvas');
-            const scale = 4; 
-            tempCanvas.width = img.width * scale;
-            tempCanvas.height = img.height * scale;
-            const tCtx = tempCanvas.getContext('2d');
-            
-            if (tCtx) {
-                tCtx.fillStyle = '#ffffff';
-                tCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
-                tCtx.scale(scale, scale); 
-                tCtx.drawImage(img, 0, 0);
-                
-                const pngDataUrl = tempCanvas.toDataURL('image/png');
-                
-                const htmlString = `
-                    <html>
-                    <body>
-                        <img src="${pngDataUrl}" width="${img.width}" height="${img.height}" />
-                    </body>
-                    </html>
-                `;
-                
-                const text = selectedPlainText();     // markierte Texte auch als reiner Text (z. B. DOI)
-                clipboard.write({
-                    ...(text ? { text } : {}),
-                    html: htmlString,
-                    image: nativeImage.createFromDataURL(pngDataUrl)
-                });
-                console.log("Kopiert (Daten im HTML-Kommentar versteckt)");
-            }
-            URL.revokeObjectURL(url);
-        };
-        img.src = url;
-    }
+    // Bild in Druckgröße mit DPI-Angabe (+ markierte Texte als reiner Text, z. B. DOI)
+    writeDefaultClipboard(selectedPlainText());
 }
 
 export function pasteSelection(render: () => void) {

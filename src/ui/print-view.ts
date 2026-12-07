@@ -40,7 +40,7 @@ function formatDate(iso: string): string {
     return isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { year: "numeric", month: "2-digit", day: "2-digit" });
 }
 
-function tableHtml(c: Cells, forWord = false): string {
+export function tableHtml(c: Cells, forWord = false): string {
     const cell = (tag: string, v: string, i: number) => {
         const align = c.numeric[i] ? "right" : "left";
         const st = forWord ? ` style="text-align:${align};padding:2px 6px;border-bottom:${tag === "th" ? "1pt solid #000" : "0.5pt solid #999"};"` : ` class="${align}"`;

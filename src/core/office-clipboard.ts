@@ -1,0 +1,90 @@
+// src/core/office-clipboard.ts
+// Strukturen für Word, LibreOffice & Co.: Bild in Druckgröße (Beschriftung ≈ 9 pt, wie in der Druckansicht),
+// hochaufgelöst mit DPI-Angabe im PNG, damit es nicht riesig eingefügt wird; Hintergrund weiß oder transparent
+// (Styles → "PNG transparent"). Dazu SVG als Vektorgrafik (Office 365, LibreOffice, Inkscape).
+import { clipboard, nativeImage } from "electron";
+import { state } from "../state";
+import { uiState } from "./ui-state";
+import { generateSVG } from "../export";
+
+const PX = 4;                                         // Bildpunkte pro Druck-Pixel (96 dpi) → 384 dpi
+export const printScale = () => Math.min(1, 12 / (uiState.currentFontSize || 16));
+
+export interface Rendered { svg: string; png: Buffer; dataUrl: string; w: number; h: number }   // w, h: Druckgröße in px (96 dpi)
+
+// --- PNG: Auflösung (pHYs) eintragen ---
+const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return t;
+})();
+function crc32(buf: Buffer): number {
+    let c = 0xffffffff;
+    for (const b of buf) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+}
+export function pngWithDpi(png: Buffer, dpi: number): Buffer {
+    const ppm = Math.round(dpi / 0.0254);
+    const body = Buffer.alloc(13);
+    body.write("pHYs", 0, "ascii"); body.writeUInt32BE(ppm, 4); body.writeUInt32BE(ppm, 8); body[12] = 1;   // Einheit: Meter
+    const chunk = Buffer.alloc(4 + 13 + 4);
+    chunk.writeUInt32BE(9, 0); body.copy(chunk, 4); chunk.writeUInt32BE(crc32(body), 17);
+    // Signatur (8) + IHDR (25), dann neues pHYs; ein vorhandenes pHYs fällt weg
+    const parts: Buffer[] = [png.subarray(0, 33), chunk];
+    let i = 33;
+    while (i + 8 <= png.length) {
+        const len = png.readUInt32BE(i), type = png.toString("ascii", i + 4, i + 8), end = i + 12 + len;
+        if (type !== "pHYs") parts.push(png.subarray(i, end));
+        i = end;
+    }
+    return Buffer.concat(parts);
+}
+
+// Auswahl (sonst alles) als SVG und PNG in Druckgröße
+export async function renderForOffice(): Promise<Rendered | null> {
+    const svg0 = generateSVG(state.getAtoms(), state.getBonds(), state.getSelectedAtomIds(), uiState.currentFontSize);
+    const m = svg0.match(/<svg[^>]*\swidth="([\d.]+)"[^>]*\sheight="([\d.]+)"/);
+    if (!svg0 || !m) return null;
+    const k = printScale(), w = parseFloat(m[1]) * k, h = parseFloat(m[2]) * k;
+    // Druckgröße in pt eintragen (viewBox bleibt), damit Office die Vektorgrafik richtig groß einsetzt
+    const svg = svg0.replace(/(<svg[^>]*\s)width="[\d.]+"([^>]*\s)height="[\d.]+"/, `$1width="${(w * 0.75).toFixed(2)}pt"$2height="${(h * 0.75).toFixed(2)}pt"`);
+    const im = new Image();
+    im.src = "data:image/svg+xml;base64," + Buffer.from(svg0, "utf8").toString("base64");
+    await im.decode();
+    const cv = document.createElement("canvas");
+    cv.width = Math.max(1, Math.round(w * PX)); cv.height = Math.max(1, Math.round(h * PX));
+    const ctx = cv.getContext("2d")!;
+    if (!uiState.exportTransparent) { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height); }
+    ctx.drawImage(im, 0, 0, cv.width, cv.height);
+    const png = pngWithDpi(Buffer.from(cv.toDataURL("image/png").split(",")[1], "base64"), 96 * PX);
+    return { svg, png, dataUrl: "data:image/png;base64," + png.toString("base64"), w, h };
+}
+
+const fmt = (os: NodeJS.Platform, kind: "png" | "svg") =>
+    os === "win32" ? (kind === "png" ? "PNG" : "image/svg+xml")
+  : os === "darwin" ? (kind === "png" ? "public.png" : "public.svg-image")
+  : (kind === "png" ? "image/png" : "image/svg+xml");
+
+// Nur das Bild im Format, das Office selbst benutzt ("PNG" mit DPI) – Word nimmt dann nicht den HTML-Weg
+export async function copyForWord(): Promise<boolean> {
+    const r = await renderForOffice(); if (!r) return false;
+    clipboard.writeBuffer(fmt(process.platform, "png"), r.png);
+    return true;
+}
+
+// Vektorgrafik (Office 365, LibreOffice, Inkscape)
+export async function copyAsSvg(): Promise<boolean> {
+    const r = await renderForOffice(); if (!r) return false;
+    clipboard.writeBuffer(fmt(process.platform, "svg"), Buffer.from(r.svg, "utf8"));
+    return true;
+}
+
+// Strg+C: alles zugleich – HTML-Bild (LibreOffice, ELNs, Mail) in Druckgröße, Bitmap und Text
+export async function writeDefaultClipboard(text: string) {
+    const r = await renderForOffice(); if (!r) return;
+    clipboard.write({
+        ...(text ? { text } : {}),
+        html: `<html><body><img src="${r.dataUrl}" width="${Math.round(r.w)}" height="${Math.round(r.h)}"></body></html>`,
+        image: nativeImage.createFromBuffer(r.png),
+    });
+}

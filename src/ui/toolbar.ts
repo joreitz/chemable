@@ -1,5 +1,6 @@
 // src/ui/toolbar.ts
 import { cleanUp } from "../chemistry/layout";
+import { copyForWord, copyAsSvg } from "../core/office-clipboard";
 import { uiState } from "../core/ui-state";
 import { state } from "../state";
 import { generateHighResPNG } from "../export";
@@ -153,6 +154,10 @@ export function initToolbar(render: () => void, performUndo: () => void) {
         if (btn) btn.innerText = uiState.showValenceWarnings ? "Warnings: On" : "Warnings: Off";
         render();
     });
+    // Für Word/Office kopieren (Auswahl, sonst alles)
+    document.getElementById('btn-copy-word')?.addEventListener('click', () => { copyForWord(); });
+    document.getElementById('btn-copy-svg')?.addEventListener('click', () => { copyAsSvg(); });
+
     // Aufräumen: nur die Atompositionen der gewählten (sonst aller) Moleküle, alles andere bleibt
     document.getElementById('btn-clean')?.addEventListener('click', () => cleanUp(render));
 
