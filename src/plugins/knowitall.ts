@@ -5,14 +5,12 @@ import { applySdfToCanvas } from "../chemistry/optimize-3d";
 import { generate2DModelPython } from "../chemistry/rdkit-3d";
 import { project, projectCompounds, compoundKey } from "../io/project";
 import { insertCompoundCopy } from "../ui/structure-menu";
+import { loadKnowItAll, kiaLookup } from "../chemistry/knowitall-db";
 
 const isElectron = typeof window !== 'undefined' && (window as any).process && (window as any).process.type;
 const electron = isElectron ? (window as any).require('electron') : null;
-const fs = isElectron ? (window as any).require('fs') : null;
 const path = isElectron ? (window as any).require('path') : null;
 
-let smilesDb: Record<string, any> = {};
-let dbLoaded = false;
 let isActive = false;
 
 export const knowitallPlugin: ChemablePlugin = {
@@ -21,16 +19,8 @@ export const knowitallPlugin: ChemablePlugin = {
     version: "2.0",
 
     onLoad: (ctx: ChemableContext) => {
-        // Optionale Datenbank <Benutzerdaten>/smiles_to_name.json (electron.remote gibt es nicht mehr → Pfad per IPC)
-        if (electron && fs && path) {
-            electron.ipcRenderer.invoke('get-user-data-path').then((userDataPath: string) => {
-                const dbPath = path.join(userDataPath, 'smiles_to_name.json');
-                if (fs.existsSync(dbPath)) {
-                    smilesDb = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
-                    dbLoaded = true;
-                }
-            }).catch(() => console.warn("Lokale JSON nicht gefunden."));
-        }
+        // Optionale Datenbank <Benutzerdaten>/smiles_to_name.json
+        if (electron) loadKnowItAll();
         bindUI(ctx);
     },
 
@@ -51,7 +41,7 @@ export const knowitallPlugin: ChemablePlugin = {
         const smiles = generateSmiles(ctx.getAtoms(), ctx.getBonds());
         if (!smiles) { panel.innerText = "Bereit..."; return; }
 
-        const match = dbLoaded ? smilesDb[smiles] : null;
+        const match = kiaLookup(smiles);
         if (match) {
             panel.innerHTML = `<strong>${match.name}</strong> <small>(${match.iupac || 'Match'})</small>`;
         } else {

@@ -54,7 +54,7 @@ function bundledEngine(): string | null {
     try { return fs.existsSync(p) ? p : null; } catch { return null; }
 }
 
-async function runEngine(smiles: string, mode: "2d" | "3d"): Promise<string> {
+async function runEngine(smiles: string, mode: "2d" | "3d" | "info"): Promise<string> {
     const cleanSmiles = smiles.trim().replace(/^SMILES=/i, "");
     const bundled = bundledEngine();
 
@@ -87,4 +87,10 @@ export async function generate3DModelPython(smiles: string): Promise<string> {
         console.error("[RDKit Python System-Fehler]:", err);
         throw new Error(`Python Startfehler: ${err.message}`);
     }
+}
+// Kanonischer SMILES, Summenformel und Molmasse (RDKit) – z. B. für Reagenzien, die nur als Text am Pfeil stehen
+export interface MoleculeInfo { smiles: string; formula: string; mw: number }
+export async function moleculeInfo(smiles: string): Promise<MoleculeInfo> {
+    const out = await runEngine(smiles, "info");
+    return JSON.parse(out.trim().split(/\r?\n/).pop()!);
 }
