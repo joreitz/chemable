@@ -3,12 +3,18 @@
 // M aus der Zeichnung, Äquivalente, n, m, ρ, c, V, Ausbeute. Speichert automatisch.
 import * as path from "path";
 import { clipboard } from "electron";
-import { ReactionTable, TableRow, ROLES, Role, readTable, writeTable, computeTable, newRow, fmt, RowResult } from "../io/tables";
+import { ReactionTable, TableRow, ROLES, Role, readTable, writeTable, computeTable, newRow, fmt, RowResult,
+         tableCells, OUT_COLS, OutOptions } from "../io/tables";
 import * as fs from "fs";
 import { project, projectCompounds, compoundKey, resolveMolar, setTableOpener, onProjectChanged, rescan,
-         openFolderDialog, newTable, freeTableName, duplicateTable, openPath } from "../io/project";
+         openFolderDialog, newTable, freeTableName, duplicateTable, openPath, projectTableFiles } from "../io/project";
+import { lookupMolar, knownNameFor } from "../io/compound-lookup";
+import { detectReaction } from "../chemistry/reaction-detect";
+import { openPrintView } from "./print-view";
+import { state } from "../state";
+import { generateSmiles } from "../smiles";
 import { askText } from "./prompt";
-import { onStructuresChanged, getLive, getRecords } from "../chemistry/structures";
+import { onStructuresChanged, getRecords, renameStructure, onStructureRenamed } from "../chemistry/structures";
 import { REAGENTS } from "../chemistry/reagents";
 import { goToCompound } from "./structure-menu";
 
@@ -19,22 +25,30 @@ const num = (s: string): number | undefined => {
     return Number.isFinite(v) ? v : undefined;
 };
 
-type NumField = "M" | "equiv" | "n" | "m" | "rho" | "c" | "V" | "mActual";
-const COLS: { key: NumField | "ref" | "role" | "name" | "yield" | "note" | "del"; label: string; w: string; tip?: string }[] = [
+type NumField = "M" | "equiv" | "n" | "m" | "rho" | "c" | "V" | "mActual" | "cRxn";
+const COLS: { key: NumField | "ref" | "role" | "name" | "note" | "del"; label: string; w: string; tip?: string }[] = [
     { key: "ref", label: "Ref", w: "34px", tip: "Reference compound (1 equiv). Enter its amount (n, m or V)." },
     { key: "role", label: "Role", w: "92px" },
     { key: "name", label: "Compound", w: "minmax(150px, 1.6fr)", tip: "Same name as a structure in the project = linked; M comes from the drawing." },
     { key: "M", label: "M (g/mol)", w: "86px", tip: "From the drawing or the built-in reagent list. Type to override." },
-    { key: "equiv", label: "equiv", w: "62px" },
+    { key: "equiv", label: "equiv", w: "70px", tip: "Equivalents. Product: yield in % (enter the isolated mass under m). Solvent: reaction concentration in mol/L – sets the volume." },
     { key: "n", label: "n (mmol)", w: "78px" },
-    { key: "m", label: "m (mg)", w: "82px" },
+    { key: "m", label: "m (mg)", w: "82px", tip: "Mass. Product: enter the isolated mass – the yield appears under equiv." },
     { key: "rho", label: "ρ (g/mL)", w: "66px", tip: "Density of a neat liquid → volume" },
     { key: "c", label: "c (M)", w: "58px", tip: "Concentration of a solution (mol/L) → volume" },
     { key: "V", label: "V (mL)", w: "70px" },
-    { key: "yield", label: "Yield", w: "130px", tip: "Products: enter the isolated mass (mg)" },
     { key: "note", label: "Note", w: "minmax(90px, 1fr)" },
     { key: "del", label: "", w: "26px" },
 ];
+
+// Einstellungen für Kopieren und Drucken (Spalten, leere weglassen, vertikal, Dezimalkomma)
+const OUT_KEY = "chemable-table-copy";
+type OutSettings = OutOptions & { vertical: boolean };
+function outSettings(): OutSettings {
+    const d: OutSettings = { cols: {}, skipEmpty: true, decimalComma: false, vertical: false };
+    try { return { ...d, ...JSON.parse(localStorage.getItem(OUT_KEY) ?? "{}") }; } catch { return d; }
+}
+const saveOutSettings = (o: OutSettings) => { try { localStorage.setItem(OUT_KEY, JSON.stringify(o)); } catch { /* ignore */ } };
 
 // Neue Ansatztabelle zur offenen Zeichnung (Data-Menü, Strukturen-Panel)
 export async function startNewTable() {
@@ -128,35 +142,51 @@ export function initTablePanel() {
         for (const r of table.rows) {
             const res = results.get(r.id)!, c = cells.get(r.id);
             if (!c) continue;
-            const setNum = (k: NumField, entered: number | undefined, computed: number | null | undefined, isEntered: boolean) => {
+            const setNum = (k: NumField, entered: number | undefined, computed: number | null | undefined, isEntered: boolean, suffix = "") => {
                 const inp = c[k] as HTMLInputElement | undefined;
                 if (!inp || document.activeElement === inp) return;
                 // Eingetippte Werte bleiben wie eingegeben; berechnete werden gerundet, M immer mit 2 Nachkommastellen
-                inp.value = isEntered ? String(entered ?? "") : k === "M" ? (computed != null ? computed.toFixed(2) : "") : fmt(computed);
+                const v = isEntered ? String(entered ?? "") : k === "M" ? (computed != null ? computed.toFixed(2) : "") : fmt(computed);
+                inp.value = v && suffix ? v + suffix : v;
                 inp.style.color = isEntered ? "#111" : "#8a8a8a";
                 inp.style.fontWeight = isEntered ? "600" : "400";
             };
             const isRef = table.reference === r.id;
             setNum("M", r.M, res.M, r.M != null);
-            setNum("equiv", r.equiv, res.equiv, r.driver === "equiv" && !isRef);
-            setNum("n", r.n, r.role === "product" ? res.nTheo : res.n, r.driver === "n" && r.role !== "product");
-            setNum("m", r.m, res.m, r.driver === "m" && r.role !== "product");
+            if (r.role === "product") {
+                // Produkt: equiv-Spalte zeigt die Ausbeute, m ist die Auswaage
+                const e = c.equiv as HTMLInputElement;
+                e.value = res.yieldPct != null ? `${fmt(res.yieldPct, 3)} %` : ""; e.placeholder = "yield";
+                e.style.color = "#2a7a4f"; e.style.fontWeight = "600";
+                setNum("n", undefined, res.nIso ?? res.nTheo, false);
+                setNum("mActual", r.mActual, null, true);
+                const m = c.mActual as HTMLInputElement;
+                m.placeholder = res.m != null ? `theo. ${fmt(res.m)}` : "isolated";
+                m.title = res.m != null ? `Isolated mass (mg). Theoretical: ${fmt(res.m)} mg, ${fmt(res.nTheo)} mmol` : "Isolated mass (mg)";
+            } else {
+                if (r.role === "solvent") setNum("cRxn", r.cRxn, res.cRxn, r.driver === "cRxn", " M");
+                else setNum("equiv", r.equiv, res.equiv, r.driver === "equiv" && !isRef);
+                setNum("n", r.n, res.n, r.driver === "n");
+                setNum("m", r.m, res.m, r.driver === "m");
+            }
             setNum("rho", r.rho, null, r.rho != null);
             setNum("c", r.c, null, r.c != null);
             setNum("V", r.V, res.V, r.driver === "V");
             if (isRef) { const e = c.equiv as HTMLInputElement; e.value = "1"; e.style.color = "#111"; }
             // Quelle der molaren Masse + Verknüpfung
             const badge = c.badge!;
-            badge.textContent = res.source === "drawing" ? "↗ drawn" : res.source === "database" ? "list" : res.source === "manual" ? "manual" : r.name.trim() ? "?" : "";
-            badge.style.color = res.source === "drawing" ? "#2a62d4" : res.source === "database" ? "#777" : res.source === "manual" ? "#555" : "#b45309";
-            badge.style.cursor = res.source === "drawing" || (res.source === "manual" && res.formula) ? "pointer" : "default";
+            const unknown = !res.source && !!r.name.trim();
+            badge.textContent = res.source === "drawing" ? "↗ drawn" : res.source === "database" ? "list" : res.source === "lookup" ? (res.from ?? "found")
+                : res.source === "manual" ? "manual" : unknown ? "? look up" : "";
+            badge.style.color = res.source === "drawing" ? "#2a62d4" : res.source === "database" || res.source === "lookup" ? "#777" : res.source === "manual" ? "#555" : "#b45309";
+            badge.style.cursor = res.source === "drawing" || unknown ? "pointer" : "default";
             badge.title = res.source === "drawing" ? `${res.formula ?? ""} – open the structure in its drawing`
                 : res.source === "database" ? "M (and ρ) from the built-in reagent list"
-                : res.source === "manual" ? "M entered by hand" : r.name.trim() ? "Not drawn in this project and not in the reagent list – draw & name it, or enter M." : "";
+                : res.source === "lookup" ? `${res.formula ?? ""} – M looked up by name in ${res.from}`
+                : res.source === "manual" ? "M entered by hand" : unknown ? "Not drawn in this project and not in the reagent list. Click to look it up (KnowItAll, then PubChem) – or draw & name it, or enter M." : "";
             const warn = c.warn!;
             warn.textContent = res.warnings.length ? "⚠" : "";
             warn.title = res.warnings.join("\n");
-            if (c.yieldOut) c.yieldOut.textContent = res.yieldPct != null ? `→ ${fmt(res.yieldPct, 3)} %` : "";
         }
     }
 
@@ -169,9 +199,9 @@ export function initTablePanel() {
         if (opts.ph) inp.placeholder = opts.ph;
         inp.oninput = () => {
             const v = num(inp.value);
-            if (k === "equiv" || k === "n" || k === "m" || k === "V") {
+            if (k === "equiv" || k === "n" || k === "m" || k === "V" || k === "cRxn") {
                 // Diese Größe bestimmt ab jetzt die Menge der Zeile
-                r.equiv = r.n = r.m = r.V = undefined;
+                r.equiv = r.n = r.m = r.V = r.cRxn = undefined;
                 if (v != null) { r[k] = v; r.driver = k; } else if (r.driver === k) r.driver = r.role === "solvent" ? "V" : "equiv";
                 inp.style.color = "#111"; inp.style.fontWeight = "600";
             } else r[k] = v;
@@ -199,7 +229,10 @@ export function initTablePanel() {
         };
 
         // Kopfzeile
-        const head = css(document.createElement("div"), "display:flex;align-items:center;gap:8px;padding:2px 12px 8px;flex:none;flex-wrap:wrap;");
+        const head = css(document.createElement("div"), "display:flex;align-items:flex-start;gap:8px;padding:2px 12px 8px;flex:none;");
+        // Links Titel & Infos (dürfen umbrechen), rechts die Knöpfe (bleiben zusammen)
+        const info = css(document.createElement("div"), "display:flex;align-items:center;gap:8px;flex:1;min-width:0;flex-wrap:wrap;");
+        const tools = css(document.createElement("div"), "display:flex;align-items:center;gap:6px;flex:none;");
         const icon = css(document.createElement("span"), "font-size:10px;font-weight:700;color:#fff;background:#2a9d6a;border-radius:3px;padding:1px 4px;");
         icon.textContent = "TABLE";
         const title = css(document.createElement("input"), "font-size:15px;font-weight:600;border:none;border-bottom:1px solid transparent;background:transparent;width:200px;padding:2px;") as HTMLInputElement;
@@ -210,6 +243,7 @@ export function initTablePanel() {
         date.type = "date"; date.value = t.date; date.oninput = () => { t.date = date.value; scheduleSave(); };
         const fname = css(document.createElement("span"), "color:#888;font-size:11px;");
         fname.textContent = path.basename(file); fname.title = file;
+        if (t.title.trim() === path.basename(file, ".chemtable")) fname.style.display = "none";     // steht schon im Titel
         // Zugehörige Zeichnung (beim Anlegen verknüpft)
         const drawingLink = css(document.createElement("a"), "color:#2a62d4;font-size:11px;cursor:pointer;");
         if (t.drawing) {
@@ -218,17 +252,21 @@ export function initTablePanel() {
             drawingLink.title = fs.existsSync(dp) ? `Open the drawing ${dp}` : `Drawing not found: ${dp}`;
             drawingLink.onclick = () => { if (fs.existsSync(dp) && dp !== project.file) openPath(dp); };
         }
-        const spacer = css(document.createElement("span"), "flex:1;");
         const button = (label: string, tip: string, fn: () => void, primary = false) => {
             const b = css(document.createElement("button"),
                 `padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px;border:1px solid ${primary ? "#3d6be0" : "#ccc"};` +
                 `background:${primary ? "#3d6be0" : "#fff"};color:${primary ? "#fff" : "#222"};`);
             b.textContent = label; b.title = tip; b.onclick = fn; return b;
         };
-        head.append(icon, title, date, fname, drawingLink, status, spacer,
+        info.append(icon, title, date, fname, drawingLink, status);
+        tools.append(
             button("+ Row", "Add a compound", () => addRows([newRow(t.rows.length ? "reagent" : "reactant")]), true),
-            button("+ From drawing", "Add all named structures of the open drawing that are not in the table yet", addFromDrawing),
-            button("Copy", "Copy the table (paste into Excel, Word or an ELN)", copyTable),
+            button("Fill from drawing", "Add what is drawn around the reaction arrow: left = reactants, right = products, above/below = reagents, " +
+                   "plus the reagents written at the arrow (e.g. \"n-BuLi (1.1 eq), THF, −78 °C\"). Select one step first to use only that.", () => { fillFromDrawing(); }),
+            copyGroup(),
+            button("Print…", "Ready to print: number, date, scheme, table and procedure – print, save as PDF or copy", () => {
+                if (table && file) openPrintView(table, file, tableCells(table, results, outSettings()));
+            }),
             button("Duplicate", "Same table under a new name (e.g. for the next batch)", async () => {
                 if (!file || !table) return;
                 const src = file, snapshot = table;
@@ -236,6 +274,7 @@ export function initTablePanel() {
                 if (name) duplicateTable(src, snapshot, name);
             }),
             button("×", "Close the table", close));
+        head.append(info, tools);
 
         // Tabelle
         const gridCols = COLS.map(c => c.w).join(" ");
@@ -274,6 +313,7 @@ export function initTablePanel() {
             role.value = r.role;
             role.onchange = () => {
                 r.role = role.value as Role;
+                if (r.role !== "solvent" && r.driver === "cRxn") { r.driver = "equiv"; r.equiv = 1; r.cRxn = undefined; }
                 if (r.role === "product" || r.role === "solvent") {
                     if (t.reference === r.id) t.reference = null;
                     if (r.role === "solvent" && r.driver === "equiv") { r.driver = "V"; r.equiv = undefined; }
@@ -286,27 +326,29 @@ export function initTablePanel() {
             const name = css(document.createElement("input"), "flex:1;min-width:0;padding:3px 5px;font-size:12px;border:1px solid #ddd;border-radius:4px;") as HTMLInputElement;
             name.value = r.name; name.setAttribute("list", "table-compound-names"); name.placeholder = "Name, e.g. 3a or THF";
             name.dataset.row = r.id; name.dataset.field = "name"; role.dataset.row = r.id; role.dataset.field = "role"; ref.dataset.row = r.id;
-            name.oninput = () => { r.name = name.value; recompute(); scheduleSave(); };
+            // Von Hand umbenannt: nicht mehr an die erkannte Struktur bzw. den nachgeschlagenen Wert gebunden
+            name.oninput = () => { r.name = name.value; delete r.lookup; delete r.mol; recompute(); scheduleSave(); };
             const badge = css(document.createElement("span"), "font-size:10.5px;white-space:nowrap;");
-            badge.onclick = () => { if (results.get(r.id)?.formula) goToCompound(r.name); };
+            badge.onclick = () => {
+                const res = results.get(r.id);
+                if (res?.source === "drawing") goToCompound(r.name);
+                else if (!res?.source && r.name.trim()) lookupRow(r);
+            };
             badge.dataset.row = r.id;
             const warn = css(document.createElement("span"), "color:#b45309;cursor:help;");
             nameWrap.append(name, badge, warn);
             c.badge = badge; c.warn = warn;
             // Zahlenfelder
-            const M = field(r, "M"), equiv = field(r, "equiv", { disabled: isRef }),
-                  n = field(r, "n", { disabled: isProduct }), m = field(r, "m", { disabled: isProduct }),
+            // Kompakt: beim Produkt steht unter equiv die Ausbeute und unter m die Auswaage,
+            // beim Lösungsmittel unter equiv die Reaktionskonzentration
+            const M = field(r, "M"),
+                  equiv = isSolvent ? field(r, "cRxn", { ph: "c (M)" }) : field(r, "equiv", { disabled: isRef || isProduct }),
+                  n = field(r, "n", { disabled: isProduct }), m = isProduct ? field(r, "mActual") : field(r, "m"),
                   rho = field(r, "rho", { disabled: isProduct }), conc = field(r, "c", { disabled: isProduct }), V = field(r, "V", { disabled: isProduct });
-            Object.assign(c, { M, equiv, n, m, rho, c: conc, V });
-            // Ausbeute (nur Produkte)
-            const yieldBox = css(document.createElement("div"), "display:flex;align-items:center;gap:4px;");
-            if (isProduct) {
-                const ma = field(r, "mActual", { ph: "mg isolated" }); ma.style.width = "70px";
-                if (r.mActual != null) { ma.value = fmt(r.mActual, 4); ma.style.fontWeight = "600"; }
-                const out = css(document.createElement("span"), "white-space:nowrap;color:#2a7a4f;font-weight:600;");
-                c.yieldOut = out;
-                yieldBox.append(ma, out);
-            }
+            equiv.dataset.field = "equiv"; m.dataset.field = "m";      // Tab bleibt in der Spalte
+            if (isSolvent) equiv.title = "Reaction concentration (mol/L): reference amount / this volume. Enter it to set the volume.";
+            if (isProduct) { equiv.title = "Yield – enter the isolated mass under m"; equiv.style.background = "#f3faf6"; }
+            Object.assign(c, { M, equiv, n, m, rho, c: conc, V }, isSolvent ? { cRxn: equiv } : {}, isProduct ? { mActual: m } : {});
             // Notiz, Löschen
             const note = css(document.createElement("input"), "width:100%;box-sizing:border-box;padding:3px 5px;font-size:12px;border:1px solid #ddd;border-radius:4px;") as HTMLInputElement;
             note.value = r.note ?? ""; note.oninput = () => { r.note = note.value; scheduleSave(); };
@@ -314,15 +356,15 @@ export function initTablePanel() {
             const del = css(document.createElement("button"), "border:none;background:none;cursor:pointer;color:#999;font-size:14px;");
             del.textContent = "✕"; del.title = "Remove row";
             del.onclick = () => { t.rows = t.rows.filter(q => q !== r); if (t.reference === r.id) t.reference = null; build(); scheduleSave(); };
-            grid.append(refBox, role, nameWrap, M, equiv, n, m, rho, conc, V, yieldBox, note, del);
+            grid.append(refBox, role, nameWrap, M, equiv, n, m, rho, conc, V, note, del);
         }
         scroller.appendChild(grid);
 
         if (!t.rows.length) {
             const hint = css(document.createElement("div"), "padding:14px 2px;color:#777;line-height:1.5;");
-            hint.innerHTML = "Add compounds with <b>+ Row</b> or <b>+ From drawing</b>. Give each one the same name as its structure " +
-                             "(Structures panel) – the molar mass then comes from the drawing. Mark the reference compound (Ref), " +
-                             "enter its amount, and set equivalents for the rest.";
+            hint.innerHTML = "<b>Fill from drawing</b> reads the reaction around the arrow, or add compounds with <b>+ Row</b>. " +
+                             "A row is linked to the structure with the same name – the molar mass comes from the drawing. " +
+                             "Mark the reference compound (Ref), enter its amount, and set equivalents for the rest.";
             scroller.appendChild(hint);
         } else if (!t.reference) {
             const hint = css(document.createElement("div"), "padding:6px 2px;color:#b45309;");
@@ -350,32 +392,148 @@ export function initTablePanel() {
         build(); scheduleSave();
     }
 
-    function addFromDrawing() {
-        if (!table) return;
-        const have = new Set(table.rows.map(r => compoundKey(r.name)));
-        const recs = getRecords();
-        const named = getLive().map(s => recs.get(s.id)?.name.trim() ?? "").filter(n => n && !have.has(compoundKey(n)));
-        const uniq = [...new Map(named.map(n => [compoundKey(n), n] as [string, string])).values()];
-        if (!uniq.length) { alert("No new named structures in the open drawing. Name structures in the Structures panel first."); return; }
-        addRows(uniq.map(n => newRow("reactant", n)));
+    // --- Autodetect: Reaktion um den Pfeil herum einlesen ---
+    async function fillFromDrawing() {
+        if (!table || !file) return;
+        const t = table, tFile = file;
+        const linked = t.drawing ? path.resolve(path.dirname(tFile), t.drawing) : null;
+        if (linked && project.file && linked !== project.file &&
+            !confirm(`This table belongs to ${path.basename(linked)}, but ${path.basename(project.file)} is open. Fill it from the open drawing anyway?`)) return;
+        const det = detectReaction();
+        if (!det.structures.length && !det.items.length) {
+            alert("Nothing found. Draw the structures and a reaction arrow first (or select one reaction step).");
+            return;
+        }
+        status.textContent = "Detecting…";
+        // Unbenannte Strukturen bekommen einen Namen (gleicher Name = gleiche Verbindung):
+        // aus der KnowItAll-Datenbank, sonst die nächste freie Nummer im Projekt
+        const recs = getRecords(), atoms = state.getAtoms(), bonds = state.getBonds();
+        const used = new Set([...projectCompounds().map(c => c.key), ...[...recs.values()].map(r => compoundKey(r.name))]);
+        const named: string[] = [];
+        for (const { s } of det.structures) {
+            if (recs.get(s.id)?.name.trim()) continue;
+            const ids = new Set(s.atomIds);
+            let name = await knownNameFor(generateSmiles(atoms.filter(a => ids.has(a.id)), bonds.filter(b => ids.has(b.id1) && ids.has(b.id2) && b.type !== 4)));
+            if (!name || used.has(compoundKey(name))) { let i = 1; while (used.has(compoundKey(String(i)))) i++; name = String(i); }
+            used.add(compoundKey(name));
+            renameStructure(s.id, name);
+            named.push(name);
+        }
+
+        const have = new Set(t.rows.map(r => compoundKey(r.name)));
+        const rows: TableRow[] = [];
+        for (const { s, role } of det.structures) {
+            const name = getRecords().get(s.id)?.name.trim() ?? "";
+            if (!name || have.has(compoundKey(name))) continue;
+            have.add(compoundKey(name));
+            const row = newRow(role, name); row.mol = s.id;
+            rows.push(row);
+        }
+        for (const it of det.items) {
+            if (have.has(compoundKey(it.name))) continue;
+            have.add(compoundKey(it.name));
+            const row = newRow(it.role, it.name);
+            if (it.equiv != null) { row.equiv = it.equiv; row.driver = "equiv"; }
+            if (it.c != null) row.c = it.c;
+            if (it.cRxn != null) { row.cRxn = it.cRxn; row.driver = "cRxn"; row.V = undefined; }
+            if (it.note) row.note = it.note;
+            rows.push(row);
+        }
+        // Reihenfolge: Edukte, Reagenzien, Katalysatoren, Lösungsmittel, Produkte
+        const order: Record<Role, number> = { reactant: 0, reagent: 1, catalyst: 2, solvent: 3, product: 4 };
+        rows.sort((a, b) => order[a.role] - order[b.role]);
+        // Temperatur, Zeit usw. in die Durchführung
+        const cond = [...new Set(det.conditions)].join(", ");
+        if (cond && !t.notes.includes(cond)) t.notes = (t.notes.trim() ? t.notes.trimEnd() + "\n" : "") + `Conditions: ${cond}`;
+        if (!t.drawing && project.file) t.drawing = path.relative(path.dirname(tFile), project.file).split(path.sep).join("/");
+        if (table === t) addRows(rows); else { t.rows.push(...rows); writeTable(tFile, t); }
+
+        // Molmassen, die weder gezeichnet noch in der Liste sind: KnowItAll, dann PubChem
+        const compounds = projectCompounds();
+        let notFound: string[] = [];
+        for (const r of rows) {
+            if (r.role === "solvent" || resolveMolar(r.name, compounds).M != null) continue;
+            if (table === t) status.textContent = `Looking up ${r.name}…`;
+            const l = await lookupMolar(r.name);
+            if (l) r.lookup = l; else notFound.push(r.name);
+        }
+        if (table === t) { recompute(); scheduleSave(); } else writeTable(tFile, t);
+        const msg = [rows.length ? `${rows.length} added` : "Nothing new",
+                     named.length ? `named ${named.join(", ")}` : "", notFound.length ? `M unknown: ${notFound.join(", ")}` : ""];
+        if (table === t) status.textContent = msg.filter(Boolean).join(" · ");
+        if (det.arrows > 1 && !state.getSelectedAtomIds().size && !state.getSelectedGraphicIds().size && table === t)
+            status.textContent += ` · ${det.arrows} arrows – used the first; select a step to choose`;
     }
 
+    async function lookupRow(r: TableRow) {
+        status.textContent = `Looking up ${r.name}…`;
+        const name = r.name, l = await lookupMolar(name);
+        if (r.name !== name) return;                    // inzwischen umbenannt
+        if (!l) { status.textContent = `${name}: not found – draw & name it, or enter M`; return; }
+        r.lookup = l; recompute(); scheduleSave();
+        status.textContent = `${name}: ${l.M.toFixed(2)} g/mol (${l.from})`;
+    }
+
+    // --- Kopieren (mit Einstellungen) ---
     function copyTable() {
         if (!table) return;
-        const head = ["Role", "Compound", "Formula", "M (g/mol)", "equiv", "n (mmol)", "m (mg)", "ρ (g/mL)", "c (M)", "V (mL)", "Yield", "Note"];
-        const rows = table.rows.map(r => {
-            const x = results.get(r.id)!;
-            return [ROLES.find(o => o.key === r.role)?.label ?? r.role, r.name + (table!.reference === r.id ? " (ref)" : ""), x.formula ?? "",
-                    x.M != null ? x.M.toFixed(2) : "", fmt(x.equiv), fmt(r.role === "product" ? x.nTheo : x.n), fmt(x.m), fmt(r.rho), fmt(r.c), fmt(x.V),
-                    x.yieldPct != null ? `${fmt(r.mActual, 4)} mg (${fmt(x.yieldPct, 3)} %)` : "", r.note ?? ""];
-        });
-        const tsv = [`${table.title}\t${table.date}`, head.join("\t"), ...rows.map(r => r.join("\t"))].join("\n");
+        const o = outSettings(), c = tableCells(table, results, o);
+        // vertikal: eine Spalte pro Verbindung, Größen als Zeilen
+        const grid = o.vertical ? c.head.map((h, i) => [h, ...c.rows.map(r => r[i])]) : [c.head, ...c.rows];
+        const isHead = (ri: number, ci: number) => o.vertical ? ci === 0 : ri === 0;
+        const isNum = (ri: number, ci: number) => o.vertical ? c.numeric[ri] && ci > 0 : c.numeric[ci];
         const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-        const html = `<table border="1" cellspacing="0" cellpadding="3"><caption>${esc(table.title)} – ${esc(table.date)}</caption>` +
-            `<tr>${head.map(h => `<th>${esc(h)}</th>`).join("")}</tr>` +
-            rows.map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join("")}</tr>`).join("") + `</table>`;
+        const tsv = [`${table.title}\t${table.date}`, ...grid.map(r => r.join("\t"))].join("\n");
+        const html = `<table border="1" cellspacing="0" cellpadding="3" style="border-collapse:collapse;"><caption>${esc(table.title)} – ${esc(table.date)}</caption>` +
+            grid.map((r, ri) => `<tr>${r.map((v, ci) => {
+                const tag = isHead(ri, ci) ? "th" : "td";
+                return `<${tag} style="text-align:${isNum(ri, ci) ? "right" : "left"};">${esc(v)}</${tag}>`;
+            }).join("")}</tr>`).join("") + `</table>`;
         clipboard.write({ text: tsv, html });
         status.textContent = "Copied ✓";
+    }
+
+    function copyGroup(): HTMLElement {
+        const wrap = css(document.createElement("span"), "display:inline-flex;");
+        const main = css(document.createElement("button"), "padding:4px 10px;border-radius:6px 0 0 6px;cursor:pointer;font-size:12px;border:1px solid #ccc;background:#fff;color:#222;");
+        main.textContent = "Copy"; main.title = "Copy the table (paste into Excel, Word or an ELN)"; main.onclick = copyTable;
+        const more = css(document.createElement("button"), "padding:4px 6px;border-radius:0 6px 6px 0;cursor:pointer;font-size:11px;border:1px solid #ccc;border-left:none;background:#fff;color:#444;");
+        more.textContent = "▾"; more.title = "Copy and print settings: columns, empty columns, orientation, decimal comma";
+        more.onclick = () => copyMenu(more);
+        wrap.append(main, more);
+        return wrap;
+    }
+
+    function copyMenu(anchor: HTMLElement) {
+        const old = document.getElementById("table-copy-menu");
+        if (old) { old.remove(); return; }
+        const o = outSettings();
+        const box = css(document.createElement("div"), "position:fixed;z-index:3000;background:#fff;border:1px solid #ccc;border-radius:8px;" +
+            "box-shadow:0 6px 20px rgba(0,0,0,.2);padding:10px 12px;font-size:12px;display:flex;flex-direction:column;gap:3px;min-width:200px;");
+        box.id = "table-copy-menu";
+        const r = anchor.getBoundingClientRect();
+        box.style.left = Math.max(8, Math.min(r.right - 200, innerWidth - 220)) + "px";
+        box.style.bottom = (innerHeight - r.top + 6) + "px";
+        const headline = (t: string) => { const h = css(document.createElement("div"), "font-weight:700;color:#555;margin:2px 0 2px;"); h.textContent = t; return h; };
+        const check = (label: string, val: boolean, set: (v: boolean) => void) => {
+            const l = css(document.createElement("label"), "display:flex;gap:6px;align-items:center;cursor:pointer;");
+            const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = val;
+            cb.onchange = () => { set(cb.checked); saveOutSettings(o); };
+            l.append(cb, label); return l;
+        };
+        box.append(headline("Columns (copy and print)"));
+        const cols = css(document.createElement("div"), "display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;");
+        for (const col of OUT_COLS) cols.append(check(col.label, o.cols[col.key] !== false, v => { o.cols[col.key] = v; }));
+        box.append(cols, headline("Options"),
+            check("Leave out empty columns", o.skipEmpty, v => { o.skipEmpty = v; }),
+            check("Compounds as columns (vertical)", o.vertical, v => { o.vertical = v; }),
+            check("Decimal comma (1,5)", o.decimalComma, v => { o.decimalComma = v; }));
+        document.body.appendChild(box);
+        const off = (e: MouseEvent) => {
+            if (box.contains(e.target as Node) || e.target === anchor) return;
+            box.remove(); removeEventListener("mousedown", off, true);
+        };
+        addEventListener("mousedown", off, true);
     }
 
     // Zeichnung/Projekt geändert (Namen, Strukturen) -> Werte neu berechnen
@@ -383,4 +541,38 @@ export function initTablePanel() {
     const later = () => { if (!file || pending) return; pending = true; setTimeout(() => { pending = false; recompute(); }, 60); };
     onStructuresChanged(later);
     onProjectChanged(later);
+
+    // Umbenennen einer erkannten Struktur in der Zeichnung benennt ihre Tabellenzeilen mit um
+    const linkedToOpenDrawing = (t: ReactionTable, p: string) => !t.drawing || path.resolve(path.dirname(p), t.drawing) === project.file;
+    const renames = new Map<string, string>();
+    let renameTimer: ReturnType<typeof setTimeout> | undefined;
+    onStructureRenamed((id, name) => {
+        if (table && file && linkedToOpenDrawing(table, file)) {
+            let changed = false;
+            for (const r of table.rows) if (r.mol === id && r.name !== name) {
+                r.name = name; changed = true;
+                const inp = root.querySelector(`[data-row="${r.id}"][data-field="name"]`) as HTMLInputElement | null;
+                if (inp) inp.value = name;
+            }
+            if (changed) { later(); scheduleSave(); }
+        }
+        if (!project.file) return;
+        renames.set(id, name);
+        clearTimeout(renameTimer);
+        renameTimer = setTimeout(() => {
+            let wrote = false;
+            for (const p of projectTableFiles()) {
+                if (p === file) continue;
+                try {
+                    const t = readTable(p);
+                    if (!t.drawing || !linkedToOpenDrawing(t, p)) continue;
+                    let changed = false;
+                    for (const r of t.rows) { const n = r.mol ? renames.get(r.mol) : undefined; if (n && r.name !== n) { r.name = n; changed = true; } }
+                    if (changed) { writeTable(p, t); wrote = true; }
+                } catch { /* keine gültige Tabelle */ }
+            }
+            renames.clear();
+            if (wrote) rescan();
+        }, 800);
+    });
 }

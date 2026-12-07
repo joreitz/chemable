@@ -1,7 +1,7 @@
 // src/chemistry/reagents.ts
 // Kleine Liste gängiger Lösungsmittel und Reagenzien, die man selten zeichnet:
 // liefert M (g/mol) und – für Flüssigkeiten – die Dichte ρ (g/mL). Gezeichnete Strukturen haben Vorrang.
-export interface Reagent { name: string; aliases?: string[]; M: number; rho?: number }
+export interface Reagent { name: string; aliases?: string[]; M: number; rho?: number; solvent?: boolean }
 
 export const REAGENTS: Reagent[] = [
     // Lösungsmittel
@@ -68,6 +68,11 @@ export const REAGENTS: Reagent[] = [
     { name: "I2", aliases: ["iodine"], M: 253.81 },
     { name: "HCl", M: 36.46 },
 ];
+
+// Typische Reaktionslösungsmittel (Autodetect: "THF (0.2 M)" ist eine Reaktionskonzentration)
+const SOLVENTS = ["THF", "Et2O", "DCM", "CHCl3", "MeOH", "EtOH", "iPrOH", "MeCN", "DMF", "DMSO", "Toluene", "Benzene",
+                  "Hexane", "Pentane", "EtOAc", "Acetone", "1,4-Dioxane", "DME", "NMP", "H2O"];
+for (const r of REAGENTS) if (SOLVENTS.includes(r.name)) r.solvent = true;
 
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 const byName = new Map<string, Reagent>();

@@ -87,6 +87,7 @@ function indexTable(p: string) {
                             keys: (t.rows ?? []).map(r => compoundKey(r.name ?? "")).filter(Boolean) });
     } catch { tableIndex.set(p, { mtime, title: path.basename(p), keys: [] }); }
 }
+export const projectTableFiles = () => [...tableIndex.keys()];
 export function tablesUsing(name: string): { file: string; title: string }[] {
     const k = compoundKey(name);
     return [...tableIndex.entries()].filter(([, t]) => t.keys.includes(k)).map(([file, t]) => ({ file, title: t.title }));

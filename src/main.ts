@@ -81,6 +81,29 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('force-close', e => { win(e).destroy(); });
 
+  // Druckansicht (Ansatztabelle): Seite in einem unsichtbaren Fenster drucken oder als PDF speichern
+  ipcMain.handle('print-html', async (e, html: string, mode: 'print' | 'pdf', name?: string) => {
+    const fs = require('fs'), os = require('os');
+    const tmp = path.join(os.tmpdir(), `chemable-print-${process.pid}.html`);
+    fs.writeFileSync(tmp, html, 'utf8');
+    const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
+    try {
+      await w.loadFile(tmp);
+      if (mode === 'pdf') {
+        const r = await dialog.showSaveDialog(win(e), { title: 'Save as PDF', defaultPath: (name || 'Reaction') + '.pdf',
+          filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+        if (r.canceled || !r.filePath) return null;
+        const pdf = await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { marginType: 'none' } });
+        fs.writeFileSync(r.filePath, pdf);
+        return r.filePath;
+      }
+      return await new Promise<string | null>(res => w.webContents.print({ printBackground: true }, (ok, reason) => res(ok ? 'printed' : (reason === 'cancelled' ? null : reason))));
+    } finally {
+      w.destroy();
+      try { fs.unlinkSync(tmp); } catch { /* egal */ }
+    }
+  });
+
   // In-App-Update; fällt auf Download-Link zurück, wenn nicht verfügbar
   ipcMain.handle('run-autoupdate', async () => {
     if (!app.isPackaged) return { ok: false, reason: 'dev-mode' };

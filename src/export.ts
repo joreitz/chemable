@@ -42,13 +42,16 @@ function buildSvgRichText(text: string, baseFontSize: number): string {
     return parsed;
 }
 
-export interface SvgOptions { labels?: boolean; graphics?: boolean }   // false: für Vorschaubilder weglassen
+export interface SvgOptions {
+    labels?: boolean; graphics?: boolean;   // false: für Vorschaubilder weglassen
+    graphicsList?: Graphic[];               // Grafiken einer anderen (nicht geöffneten) Zeichnung, z. B. für die Druckansicht
+}
 
 export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set<number>, fontSize: number = 16, opts: SvgOptions = {}): string {
     const isSelection = selectedIds.size > 0;
     const exportAtoms = isSelection ? allAtoms.filter(a => selectedIds.has(a.id)) : allAtoms;
     const selG = state.getSelectedGraphicIds();
-    const exportGraphics = opts.graphics === false ? [] : liveGraphics(state.getGraphics(), allAtoms, fontSize * 0.55)
+    const exportGraphics = opts.graphics === false ? [] : liveGraphics(opts.graphicsList ?? state.getGraphics(), allAtoms, fontSize * 0.55)
         .filter(g => isSelection ? selG.has(g.id) || (!!g.atomRefs && g.atomRefs.every(id => selectedIds.has(id))) : true);
     
     if (exportAtoms.length === 0 && exportGraphics.length === 0) return ""; 

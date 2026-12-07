@@ -26,6 +26,8 @@ let counter = 1;
 const listeners: (() => void)[] = [];
 const editListeners: (() => void)[] = [];      // nur echte Änderungen durch den Nutzer (Namen), nicht Neuberechnung
 export function onStructuresEdited(fn: () => void) { editListeners.push(fn); }
+const renameListeners: ((id: string, name: string) => void)[] = [];
+export function onStructureRenamed(fn: (id: string, name: string) => void) { renameListeners.push(fn); }
 const edited = () => editListeners.forEach(fn => fn());
 
 export const getRecords = () => records;
@@ -114,6 +116,7 @@ export function syncStructures(): boolean {
 export function renameStructure(id: string, name: string) {
     const r = records.get(id); if (!r) return;
     r.name = name; notify(); edited();
+    renameListeners.forEach(f => f(id, name));
 }
 
 export function deleteRecord(id: string) {
