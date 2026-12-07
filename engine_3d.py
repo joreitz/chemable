@@ -1,7 +1,7 @@
 import sys
 import json
 from rdkit import Chem
-from rdkit.Chem import Descriptors, rdMolDescriptors
+from rdkit.Chem import rdMolDescriptors
 from rdkit.Chem import AllChem, rdDepictor
 from rdkit.Geometry import Point3D
 
@@ -14,7 +14,7 @@ def generate_structure(smiles, mode="3d"):
         if mode == "info":
             # Für Ansatztabellen: kanonischer SMILES, Summenformel und Molmasse
             print(json.dumps({"smiles": Chem.MolToSmiles(mol), "formula": rdMolDescriptors.CalcMolFormula(mol),
-                              "mw": round(Descriptors.MolWt(mol), 3)}))
+                              "mw": round(rdMolDescriptors._CalcMolWt(mol), 3)}))
             return
 
         if mode == "3d":
