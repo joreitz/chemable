@@ -418,3 +418,35 @@ export function buildOrbital(g: Graphic): Prim[] {
     primCache.set(key, prims);
     return prims;
 }
+
+// =====================================================================
+// 3D-Drehung eines Orbitals (mit dem Molekül, Modus "3D Rotation")
+// Orientierung = Achse in 2D (x1→x2), Neigung (tilt) und Eigendrehung (spin). Als Matrix lokal → Zeichenfläche
+// (x rechts, y unten, z zum Betrachter) drehen und wieder in diese drei Größen zerlegen.
+// =====================================================================
+type Vec3 = [number, number, number];
+export function rotateOrbital3D(g: Graphic, rot: (v: Vec3) => Vec3) {
+    const dx = g.x2 - g.x1, dy = g.y2 - g.y1, L = Math.hypot(dx, dy) || 1;
+    const ux = dx / L, uy = dy / L;
+    const e = (g.tilt ?? ORBITAL_DEFAULTS.tilt) * Math.PI / 180, s = (g.spin ?? ORBITAL_DEFAULTS.spin) * Math.PI / 180;
+    const ce = Math.cos(e), se = Math.sin(e), cs = Math.cos(s), ss = Math.sin(s);
+    // Bild der lokalen Achsen: (X, U, D) = T·S·p, Zeichenfläche = X·right + U·up + D·(0,0,1)
+    const canvasOf = (X: number, U: number, D: number): Vec3 => [X * -uy + U * ux, X * ux + U * uy, D];
+    const viewOf = (p: Vec3): Vec3 => {
+        const x = p[0] * cs - p[1] * ss, y = p[0] * ss + p[1] * cs, z = p[2];
+        return [x, y * se + z * ce, -y * ce + z * se];
+    };
+    const zc = rot(canvasOf(...viewOf([0, 0, 1])));
+    const xc = rot(canvasOf(...viewOf([1, 0, 0])));
+    // Neue Achse und Neigung aus dem Bild der lokalen z-Achse
+    const ce2 = Math.hypot(zc[0], zc[1]);
+    let nx = ux, ny = uy;
+    if (ce2 > 1e-6) { nx = zc[0] / ce2; ny = zc[1] / ce2; }
+    const e2 = Math.atan2(zc[2], ce2), se2 = Math.sin(e2), cE2 = Math.cos(e2);
+    // Eigendrehung aus dem Bild der lokalen x-Achse
+    const X = xc[0] * -ny + xc[1] * nx, U = xc[0] * nx + xc[1] * ny, D = xc[2];
+    const s2 = Math.atan2(U * se2 - D * cE2, X);
+    g.x2 = g.x1 + nx * L; g.y2 = g.y1 + ny * L;
+    g.tilt = Math.round(e2 * 180 / Math.PI * 10) / 10;
+    g.spin = Math.round(s2 * 180 / Math.PI * 10) / 10;
+}

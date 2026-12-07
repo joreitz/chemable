@@ -11,7 +11,7 @@ import { Atom, Bond } from "../types";
 import { pendingTemplate, templatePhase, cancelTemplate, templateBack,
          beginTemplateOrient, updateTemplatePreview, placeTemplate } from "../chemistry/template-manager";
 import { initTextEditor, openTextEditor } from "../ui/text-editor"
-import { rotateAtoms3D } from "./projection-3d";
+import { rotateAtoms3D, rotateOrbitals3D } from "./projection-3d";
 import { initContextMenu, openContextMenu, closeContextMenu } from "../ui/context-menu";
 import { textAtomAt, openTextPopover } from "../ui/text-popover";
 import { cycleRadical, toggleLonePair } from "../chemistry/electrons";
@@ -23,6 +23,7 @@ let lastPanMouseY = 0;
 let isRotating = false;
 let rotationcenter: {x: number, y: number};
 let initialAtomPosition = new Map<number, { x: number, y: number }>();
+let initialOrbitalAxis = new Map<number, { x: number, y: number }>();   // eingerastete Orbitale beim Drehen der Auswahl
 let atomToEdit: Atom | null = null;
 const textEditorDiv = document.getElementById('custom-text-editor')!;
 //const textEditorInput = document.getElementById('custom-text-input') as HTMLInputElement;
@@ -196,6 +197,9 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
                 
                 const selectedAtoms = atoms.filter(atom => selectedIDs.has(atom.id));
                 initialAtomPosition.clear();
+                initialOrbitalAxis.clear();
+                for (const g of state.getGraphics())
+                    if (g.anchor != null && selectedIDs.has(g.anchor)) initialOrbitalAxis.set(g.id, { x: g.x2 - g.x1, y: g.y2 - g.y1 });
                 selectedAtoms.forEach(atom => {
                     initialAtomPosition.set(atom.id, {x: atom.x, y: atom.y});
                 });
@@ -279,6 +283,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
             lastMouseY = e.clientY;
 
             rotateAtoms3D(state.getAtoms(), dx, dy);
+            rotateOrbitals3D(state.getGraphics(), state.getAtoms(), dx, dy);
             render();
             return;
         }
@@ -355,6 +360,11 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
                     atom.y = rotated.y;
                 }
             });
+            for (const g of state.getGraphics()) {
+                const ax = initialOrbitalAxis.get(g.id); if (!ax) continue;
+                const c = Math.cos(angleDelta), s = Math.sin(angleDelta);
+                g.x2 = g.x1 + ax.x * c - ax.y * s; g.y2 = g.y1 + ax.x * s + ax.y * c;
+            }
             render();
         } 
         else if (uiState.editMode === "move" && bowingBond) {

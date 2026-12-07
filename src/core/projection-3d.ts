@@ -1,5 +1,17 @@
 // src/core/projection-3d.ts
-import { Atom } from "../types";
+import { Atom, Graphic } from "../types";
+import { rotateOrbital3D } from "../graphics/orbitals";
+
+// Gleiche Drehung wie rotateAtoms3D für eingerastete Orbitale
+export function rotateOrbitals3D(graphics: Graphic[], atoms: Atom[], dx: number, dy: number) {
+    const ids = new Set(atoms.map(a => a.id));
+    const ax = -dy * 0.01, ay = dx * 0.01, cX = Math.cos(ax), sX = Math.sin(ax), cY = Math.cos(ay), sY = Math.sin(ay);
+    const rot = ([x, y, z]: [number, number, number]): [number, number, number] => {
+        const y1 = y * cX - z * sX, z1 = y * sX + z * cX;
+        return [x * cY + z1 * sY, y1, -x * sY + z1 * cY];
+    };
+    for (const g of graphics) if (g.kind === "orbital" && g.anchor != null && ids.has(g.anchor)) rotateOrbital3D(g, rot);
+}
 
 export function rotateAtoms3D(atoms: Atom[], dx: number, dy: number) {
     if (atoms.length === 0) return;

@@ -64,4 +64,5 @@ export interface Graphic {
     opacity?: number;
 
     atomRefs?: [number, number];   // Endpunkte folgen diesen Atomen (z.B. Polyederkanten)
+    anchor?: number;               // Orbital: Mittelpunkt sitzt auf diesem Atom und wandert mit
 }

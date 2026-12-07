@@ -40,6 +40,18 @@ function handleAt(g: Graphic, x: number, y: number) {
     return handlePoints(g).find(h => Math.hypot(h.x - x, h.y - y) <= 8) ?? null;
 }
 
+// Orbitale (zentrierte Formen) rasten mit ihrem Mittelpunkt an einem nahen Atom ein
+const SNAP = 16;
+function snapCenter(g: Graphic) {
+    if (g.kind !== "orbital") return;
+    const a = state.getAtoms().filter(q => q.element !== "TEXT" && q.element !== "DUMMY")
+        .map(q => ({ q, d: Math.hypot(q.x - g.x1, q.y - g.y1) })).sort((p, r) => p.d - r.d)[0];
+    if (a && a.d <= SNAP) {
+        const dx = a.q.x - g.x1, dy = a.q.y - g.y1;
+        g.x1 += dx; g.y1 += dy; g.x2 += dx; g.y2 += dy; g.anchor = a.q.id;
+    } else delete g.anchor;
+}
+
 function makeGraphic(kind: string, x: number, y: number): Graphic {
     const def = SHAPES[kind];
     return { id: state.getNextId(), kind, x1: x, y1: y, x2: x, y2: y,
@@ -57,7 +69,8 @@ export function graphicsMouseDown(x: number, y: number, e: MouseEvent, render: (
             render(); return true;
         }
         previewGraphic = makeGraphic(activeShape, x, y);
-        drag = { mode: "create", g: previewGraphic, ox: x, oy: y, base: { ...previewGraphic } };
+        snapCenter(previewGraphic);
+        drag = { mode: "create", g: previewGraphic, ox: previewGraphic.x1, oy: previewGraphic.y1, base: { ...previewGraphic } };
         return true;
     }
 
@@ -100,10 +113,10 @@ export function graphicsMouseMove(x: number, y: number, e: MouseEvent, render: (
             g.x2 = g.x1 + Math.cos(a) * l; g.y2 = g.y1 + Math.sin(a) * l;
         }
     } else if (drag.mode === "p1") {
-        if (SHAPES[g.kind]?.centered) { g.x1 = b.x1 + dx; g.y1 = b.y1 + dy; g.x2 = b.x2 + dx; g.y2 = b.y2 + dy; }
+        if (SHAPES[g.kind]?.centered) { g.x1 = b.x1 + dx; g.y1 = b.y1 + dy; g.x2 = b.x2 + dx; g.y2 = b.y2 + dy; snapCenter(g); }
         else { g.x1 = x; g.y1 = y; }
     }
-    else if (drag.mode === "move") { g.x1 = b.x1 + dx; g.y1 = b.y1 + dy; g.x2 = b.x2 + dx; g.y2 = b.y2 + dy; }
+    else if (drag.mode === "move") { g.x1 = b.x1 + dx; g.y1 = b.y1 + dy; g.x2 = b.x2 + dx; g.y2 = b.y2 + dy; snapCenter(g); }
     else if (drag.mode === "bow") {
         const vx = g.x2 - g.x1, vy = g.y2 - g.y1, l = Math.hypot(vx, vy) || 1;
         const mx = (g.x1 + g.x2) / 2, my = (g.y1 + g.y2) / 2;

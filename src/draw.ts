@@ -25,8 +25,17 @@ export function backgroundBounds(graphics: Graphic[] | undefined): Bounds[] {
 // Grafiken mit atomRefs an die aktuellen Atompositionen koppeln (mit Lücke an sichtbaren Labels);
 // solche, deren Atome gelöscht wurden, fallen weg
 export function liveGraphics(graphics: Graphic[], atoms: Atom[], gap: number): Graphic[] {
-    if (!graphics.some(g => g.atomRefs)) return graphics;
+    if (!graphics.some(g => g.atomRefs || g.anchor != null)) return graphics;
     const byId = new Map(atoms.map(a => [a.id, a] as [number, Atom]));
+    // Eingerastete Orbitale: mit dem Atom verschieben (Achse bleibt). Fehlt das Atom, bleibt das Orbital stehen
+    // (nach Rückgängig sitzt es wieder am Atom)
+    for (const g of graphics) {
+        if (g.anchor == null) continue;
+        const a = byId.get(g.anchor);
+        if (!a) continue;
+        const dx = a.x - g.x1, dy = a.y - g.y1;
+        if (dx || dy) { g.x1 += dx; g.y1 += dy; g.x2 += dx; g.y2 += dy; }
+    }
     const labelled = (a: Atom) => a.element !== "DUMMY" && (a.element !== "C" || !!a.customLabel);
     return graphics.filter(g => {
         if (!g.atomRefs) return true;
