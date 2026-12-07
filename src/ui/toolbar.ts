@@ -23,6 +23,7 @@ export function setMode(mode: any, activeBtnId?: string) {
             if (mode === "erase") canvas.style.cursor = "not-allowed";
             else if (mode === "move") canvas.style.cursor = "move";
             else if (mode === "select") canvas.style.cursor = "default";
+            else if (mode === "pan") canvas.style.cursor = "grab";
             else canvas.style.cursor = "crosshair";
         }
     }
@@ -35,6 +36,7 @@ export function initToolbar(render: () => void, performUndo: () => void) {
     document.getElementById('btn-dash')?.addEventListener('click', () => { setMode("draw", "btn-dash"); uiState.currentBondType = 6; });
     document.getElementById('btn-attach')?.addEventListener('click', () => { setMode("draw", "btn-attach"); uiState.currentBondType = 7; });
     document.getElementById('btn-move')?.addEventListener('click', () => setMode("move"));
+    document.getElementById('btn-pan')?.addEventListener('click', () => setMode("pan"));
     document.getElementById('btn-erase')?.addEventListener('click', () => setMode("erase"));
     document.getElementById('btn-select')?.addEventListener('click', () => { setMode("select"); });
     document.getElementById('btn-arrow')?.addEventListener('click', () => setMode("arrow"));

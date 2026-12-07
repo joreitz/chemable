@@ -33,12 +33,28 @@ let lastMouseX = 0;
 let lastMouseY = 0;
 let alignSelection: Atom[] = [];
 
+// Leertaste gedrückt halten = Ansicht verschieben (wie in Grafikprogrammen)
+let spaceHeld = false;
+const isTyping = (t: EventTarget | null) => t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement;
+
 export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) {
+    document.addEventListener("keydown", e => {
+        if (e.key !== " " || isTyping(e.target)) return;
+        e.preventDefault();                  // sonst "klickt" die Leertaste den zuletzt benutzten Knopf
+        if (!spaceHeld) { spaceHeld = true; if (!uiState.isPanning) canvas.style.cursor = "grab"; }
+    });
+    document.addEventListener("keyup", e => {
+        if (e.key !== " " || isTyping(e.target)) return;
+        e.preventDefault();
+        spaceHeld = false;
+        if (!uiState.isPanning) setMode(uiState.editMode);
+    });
+
     let activeChargeAtom: any = null;
     let activeLonePair: { atom: Atom; idx: number } | null = null;
     canvas.addEventListener('mousedown', (e) => {
         
-        if (e.button === 1 || (e.button === 0 && e.shiftKey)) {
+        if (e.button === 1 || (e.button === 0 && (e.shiftKey || spaceHeld || uiState.editMode === "pan"))) {
             uiState.isPanning = true;
             lastPanMouseX = e.clientX;
             lastPanMouseY = e.clientY;
