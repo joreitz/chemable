@@ -3,6 +3,8 @@ import { ChemablePlugin, ChemableContext } from "../plugin-api";
 import { generateSmiles } from "../smiles";
 import { applySdfToCanvas } from "../chemistry/optimize-3d";
 import { generate2DModelPython } from "../chemistry/rdkit-3d";
+import { project, projectCompounds, compoundKey } from "../io/project";
+import { insertCompoundCopy } from "../ui/structure-menu";
 
 const isElectron = typeof window !== 'undefined' && (window as any).process && (window as any).process.type;
 const electron = isElectron ? (window as any).require('electron') : null;
@@ -19,16 +21,15 @@ export const knowitallPlugin: ChemablePlugin = {
     version: "2.0",
 
     onLoad: (ctx: ChemableContext) => {
+        // Optionale Datenbank <Benutzerdaten>/smiles_to_name.json (electron.remote gibt es nicht mehr → Pfad per IPC)
         if (electron && fs && path) {
-            try {
-                const app = electron.remote ? electron.remote.app : electron.app;
-                const userDataPath = app.getPath('userData');
+            electron.ipcRenderer.invoke('get-user-data-path').then((userDataPath: string) => {
                 const dbPath = path.join(userDataPath, 'smiles_to_name.json');
                 if (fs.existsSync(dbPath)) {
                     smilesDb = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
                     dbLoaded = true;
                 }
-            } catch (e) { console.warn("Lokale JSON nicht gefunden."); }
+            }).catch(() => console.warn("Lokale JSON nicht gefunden."));
         }
         bindUI(ctx);
     },
@@ -110,19 +111,45 @@ function bindUI(ctx: ChemableContext) {
     const input = document.getElementById('knowitall-input') as HTMLInputElement;
     const resultsList = document.getElementById('knowitall-results');
 
+    // Eigene benannte Strukturen (aktuelle Zeichnung + Projektordner) zuerst – ohne Internet
+    function showLocal(query: string): number {
+        if (!resultsList) return 0;
+        resultsList.innerHTML = "";
+        const q = compoundKey(query);
+        if (!q) return 0;
+        const hits = projectCompounds().filter(c => c.key.includes(q)).slice(0, 8);
+        for (const c of hits) {
+            const o = c.occurrences[0];
+            const li = document.createElement('li');
+            li.style.cssText = "padding:7px 10px;border-bottom:1px solid #f0f0f0;cursor:pointer;";
+            li.innerHTML = `<b style="color:#2a62d4;">${c.name.replace(/</g, "&lt;")}</b> <span style="color:#666;font-size:12px;">${o?.formula ?? ""} · ${o?.file && o.file !== project.file ? path.basename(o.file) : "this drawing"}</span>`;
+            li.title = "Your structure – inserts a copy with the same name";
+            li.onmouseenter = () => li.style.background = "#e6f2ff";
+            li.onmouseleave = () => li.style.background = "transparent";
+            li.onclick = () => { insertCompoundCopy(c); if (dialog) dialog.style.display = 'none'; };
+            resultsList.appendChild(li);
+        }
+        return hits.length;
+    }
+    input?.addEventListener('input', () => showLocal(input.value.trim()));
+
     searchBtn?.addEventListener('click', async () => {
         const query = input.value.trim();
         if (!query || !resultsList) return;
 
-        resultsList.innerHTML = "<li style='padding:10px;'>Suche...</li>";
+        const nLocal = showLocal(query);
+        const wait = document.createElement('li');
+        wait.style.padding = "10px"; wait.textContent = "Searching PubChem…";
+        resultsList.appendChild(wait);
 
         try {
             const res = await fetch(`https://pubchem.ncbi.nlm.nih.gov/rest/autocomplete/compound/${encodeURIComponent(query)}/json`);
             const data = await res.json();
             const terms = data.dictionary_terms?.compound || [];
-            resultsList.innerHTML = "";
+            wait.remove();
 
             if (terms.length === 0) {
+                if (nLocal) return;           // eigene Treffer reichen
                 resultsList.innerHTML = "<li style='padding:10px;'>Keine Treffer. Versuche direkten Import...</li>";
                 await importByName(query, ctx);
                 if (dialog) dialog.style.display = 'none';
@@ -144,7 +171,7 @@ function bindUI(ctx: ChemableContext) {
                 });
                 resultsList.appendChild(li);
             });
-        } catch (e) { resultsList.innerHTML = "<li style='color:red; padding:10px;'>Netzwerkfehler</li>"; }
+        } catch (e) { wait.style.color = "red"; wait.textContent = nLocal ? "PubChem not reachable – your structures are listed above." : "PubChem not reachable (offline?)."; }
     });
 
     input?.addEventListener('keydown', (e) => {

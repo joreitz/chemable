@@ -30,6 +30,30 @@ async function goTo(o: Occurrence) {
     if (!o.file || o.file === project.file) { focusStructure(o.id); return; }
     if (await openPath(o.file)) focusStructure(o.id);
 }
+// Benannte Verbindung aus dem Projekt als Kopie in die offene Zeichnung setzen (Namenssuche)
+export function insertCompoundCopy(c: Compound) {
+    const o = c.occurrences.find(q => q.atoms.length) ?? c.occurrences[0];
+    if (!o?.atoms.length) return;
+    const canvas = document.getElementById("chemBoard") as HTMLCanvasElement | null;
+    const cx = (canvas ? canvas.clientWidth / 2 : 400) - uiState.panX, cy = (canvas ? canvas.clientHeight / 2 : 300) - uiState.panY;
+    const mx = o.atoms.reduce((s, a) => s + a.x, 0) / o.atoms.length, my = o.atoms.reduce((s, a) => s + a.y, 0) / o.atoms.length;
+    state.saveState();
+    const map = new Map<number, number>();
+    for (const a of o.atoms) {
+        const id = state.getNextId(); map.set(a.id, id);
+        const copy: Atom = { ...a, id, x: a.x - mx + cx, y: a.y - my + cy };
+        delete copy.mol;                       // bekommt in dieser Zeichnung eine eigene Struktur-ID
+        state.addAtom(copy);
+    }
+    for (const b of o.bonds) if (map.has(b.id1) && map.has(b.id2)) state.addBond({ ...b, id1: map.get(b.id1)!, id2: map.get(b.id2)! });
+    renderRef();
+    // Gleicher Name = gleiche Verbindung
+    const first = map.values().next().value;
+    const live = getLive().find(s => s.atomIds.includes(first!));
+    if (live) { renameStructure(live.id, c.name); selectStructure(live.id); }
+    renderRef();
+}
+
 // Aus einer Tabelle: Verbindung zeigen – bevorzugt in der offenen Zeichnung
 export function goToCompound(name: string) {
     const c = projectCompounds().find(q => q.key === compoundKey(name));
