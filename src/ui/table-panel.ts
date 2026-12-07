@@ -11,6 +11,7 @@ import { project, projectCompounds, compoundKey, resolveMolar, setTableOpener, o
 import { lookupMolar, knownNameFor } from "../io/compound-lookup";
 import { detectReaction } from "../chemistry/reaction-detect";
 import { openPrintView, tableHtml } from "./print-view";
+import { openReactionGraph } from "./reaction-graph";
 import { state } from "../state";
 import { generateSmiles } from "../smiles";
 import { askText } from "./prompt";
@@ -133,6 +134,7 @@ export function initTablePanel() {
     }
     setTableOpener(open);
     document.getElementById("btn-new-table")?.addEventListener("click", () => { startNewTable(); });
+    document.getElementById("btn-reaction-graph")?.addEventListener("click", () => { flush(); openReactionGraph(); });
 
     // --- Rechnung und Anzeige der berechneten Werte (ohne Neuaufbau, Fokus bleibt erhalten) ---
     function recompute() {
