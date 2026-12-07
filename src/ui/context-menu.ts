@@ -72,7 +72,7 @@ function duplicateSelection() {
     renderFn();
 }
 
-function deleteSelection() {
+export function deleteSelection() {
     const sel = state.getSelectedAtomIds();
     state.saveState();
     state.setBonds(state.getBonds().filter(b => !sel.has(b.id1) && !sel.has(b.id2)));

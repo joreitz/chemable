@@ -377,7 +377,7 @@
         <button id="custom-text-save" class="btn-primary">Save</button>
     </div>
 
-    <div id="hotkeys-dialog" class="modal" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); padding:25px; width: 320px; z-index:2000;">
+    <div id="hotkeys-dialog" class="modal" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); padding:25px; width: 380px; z-index:2000;">
         <h3>Hotkeys</h3>
         <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 10px; margin-bottom: 15px; align-items: center; font-size: 14px;">
             <label>Copy (Ctrl +)</label><input type="text" id="hk-copy" maxlength="1" style="text-align: center; text-transform: lowercase;">
@@ -386,6 +386,17 @@
             <label>Undo (Ctrl +)</label><input type="text" id="hk-undo" maxlength="1" style="text-align: center; text-transform: lowercase;">
             <label>Text Editor</label><input type="text" id="hk-text" maxlength="1" style="text-align: center; text-transform: lowercase;">
         </div>
+        <div style="font-size: 13px; font-weight: 600; margin-bottom: 4px;">Mouse over an atom or bond</div>
+        <div style="display: grid; grid-template-columns: 70px 1fr; gap: 3px 10px; font-size: 12.5px; color: #444; margin-bottom: 8px;">
+            <b>letters</b><span>set the element (atom)</span>
+            <b>1 2 3</b><span>atom: add a C with a single/double/triple bond · bond: set the order</span>
+            <b>Del</b><span>delete the selection, else the atom or bond</span>
+            <b>+ − * :</b><span>charge, radical, lone pair</span>
+            <b>Space</b><span>hold and drag to move the view</span>
+        </div>
+        <label style="font-size: 12.5px; display: block; margin-bottom: 3px;">Element keys (Shift = capital letter)</label>
+        <input type="text" id="hk-elements" style="width: 100%; box-sizing: border-box; font-family: monospace; font-size: 12px; margin-bottom: 4px;">
+        <div style="font-size: 11.5px; color: #888; margin-bottom: 15px;">Mode keys (d, m, e, l, a, t) take priority.</div>
         <button id="hk-btn-save" class="btn-primary">Save</button>
         <button id="hk-btn-close" class="btn-secondary">Cancel</button>
     </div>

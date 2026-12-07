@@ -1,8 +1,8 @@
 import { uiState } from "./ui-state";
 import { state } from "../state";
-import { findAtomNearPosition, getBondAtCoords, centerOfPoints, rotatePoint, angleOfMouseMovement, isPointInPolygon, bowFromPoint } from "../geometry";
+import { findAtomNearPosition, getBondAtCoords, centerOfPoints, rotatePoint, angleOfMouseMovement, isPointInPolygon, bowFromPoint, isAttachStub } from "../geometry";
 import { setMode } from "../ui/toolbar";
-import { calculateNewAtomPosition } from "../chemistry";
+import { calculateNewAtomPosition, replaceElement } from "../chemistry";
 import { MOLECULE_TEMPLATES, TemplateData } from "../templates";
 import { graphicsMouseDown, graphicsMouseMove, graphicsMouseUp, eraseGraphicAt } from "../graphics/graphics-tool";
 import { geometryMouseDown, geometryMouseMove, geometryMouseUp } from "../chemistry/coordination-tool";
@@ -558,6 +558,10 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
                         const newAtom: Atom = { id: state.getNextId(), element: currentEl, x, y };
                         state.addAtom(newAtom);
                         state.addBond({ id1: uiState.dragStartAtom.id, id2: newAtom.id, type: uiState.currentBondType });
+                    } else if (uiState.dragStartAtom.element !== currentEl && !isAttachStub(uiState.dragStartAtom.id, bonds)) {
+                        // Ipso wie in ChemDraw: Klick mit einem anderen Element ersetzt das Atom
+                        state.saveState();
+                        replaceElement(uiState.dragStartAtom, currentEl);
                     } else {
                         const pos = calculateNewAtomPosition(uiState.dragStartAtom, bonds, atoms, uiState.currentBondLength);
                         const neighbor = findAtomNearPosition(pos.x, pos.y, atoms, 10); 

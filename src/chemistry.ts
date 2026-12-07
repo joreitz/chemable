@@ -48,6 +48,12 @@ export function getImplicitHydrogens(atom: Atom, bonds: Bond[]): number {
     return Math.max(0, targetValence - currentBonds);
 }
 
+// Atom durch ein anderes Element ersetzen (Ipso). Eigene Beschriftung (z. B. "OTBS") gehört zum alten Atom.
+export function replaceElement(atom: Atom, element: string) {
+    atom.element = element;
+    delete atom.customLabel; delete atom.alignFirstLetter; delete atom.autoFlip;
+}
+
 export function getAtomLabel(atom: Atom, bonds: Bond[], bondOnRight: boolean = false, showHydrogens: boolean = true): string {
     if (isAttachStub(atom.id, bonds)) return "";      // Ende einer Anknüpfungsbindung: nur Wellenlinie
     const hCount = getImplicitHydrogens(atom, bonds);

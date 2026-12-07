@@ -7,14 +7,77 @@ import { findAtomNearPosition } from "../geometry";
 import { openTextEditor } from "../ui/text-editor";
 import { deleteSelectedGraphics } from "../graphics/graphics-tool";
 import { cycleRadical, toggleLonePair } from "../chemistry/electrons";
+import { getBondAtCoords, isAttachStub } from "../geometry";
+import { calculateNewAtomPosition, replaceElement } from "../chemistry";
+import { deleteSelection } from "../ui/context-menu";
+import { Atom, Bond } from "../types";
+
+// Element-Tasten über einem Atom (wie in ChemDraw). Groß/klein zählt: Shift+C = Cl.
+export const DEFAULT_ELEMENT_KEYS = "c=C n=N o=O s=S p=P f=F i=I h=H b=Br C=Cl B=B S=Si";
+export function parseElementKeys(s: string): Map<string, string> {
+    const m = new Map<string, string>();
+    for (const part of s.split(/[\s,;]+/)) {
+        const mm = /^(.)=([A-Z][a-z]?)$/.exec(part.trim());
+        if (mm) m.set(mm[1], mm[2]);
+    }
+    return m;
+}
+
+const isTypingTarget = (t: EventTarget | null) =>
+    t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLElement && t.isContentEditable);
+
+// Atom/Bindung unter der Maus (ohne Text, Pfeil-Enden und Platzhalter)
+function hovered(): { atom: Atom | null; bond: Bond | null } {
+    const atoms = state.getAtoms(), bonds = state.getBonds();
+    const a = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, 14);
+    if (a && a.element !== "TEXT" && a.element !== "DUMMY" && !isAttachStub(a.id, bonds)) return { atom: a, bond: null };
+    const b = getBondAtCoords(uiState.currentMouseX, uiState.currentMouseY, bonds, atoms);
+    return { atom: null, bond: b && b.type !== 4 ? b : null };
+}
+
+// Nach dem Löschen: unbeschriftete C-Atome ohne Bindung bleiben nicht als "CH4" stehen
+function dropLooseCarbons(ids: number[]) {
+    const bonds = state.getBonds();
+    const loose = new Set(ids.filter(id => !bonds.some(b => b.id1 === id || b.id2 === id)));
+    state.setAtoms(state.getAtoms().filter(a => !(loose.has(a.id) && a.element === "C" && !a.customLabel && !a.charge)));
+}
 
 let hotkeys = JSON.parse(localStorage.getItem('chemable-hotkeys') || '{"copy":"c","paste":"v","cut":"x","undo":"z","text":"t","draw":"d","move":"m","erase":"e","select":"l","arrow":"a"}');
 
 export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, performUndo: () => void) {
+
+    // Tasten über Atom/Bindung: Elemente, 1/2/3. Gibt true zurück, wenn die Taste etwas getan hat.
+    function hoverKey(k: string): boolean {
+        const h = hovered();
+        if (!h.atom && !h.bond) return false;
+        const elKeys = parseElementKeys(hotkeys.elements || DEFAULT_ELEMENT_KEYS);
+        if (h.atom && elKeys.has(k)) {
+            const el = elKeys.get(k)!;
+            if (h.atom.element === el && !h.atom.customLabel) return true;
+            state.saveState(); replaceElement(h.atom, el); render(); return true;
+        }
+        if (k === "1" || k === "2" || k === "3") {
+            const order = +k;
+            state.saveState();
+            if (h.atom) {
+                // Neues C mit Einfach-/Doppel-/Dreifachbindung anhängen (mehrfach drücken = weitere Äste)
+                const atoms = state.getAtoms(), bonds = state.getBonds();
+                const pos = calculateNewAtomPosition(h.atom, bonds, atoms, uiState.currentBondLength);
+                const id = state.getNextId();
+                state.addAtom({ id, element: "C", x: pos.x, y: pos.y });
+                state.addBond({ id1: h.atom.id, id2: id, type: order });
+            } else if (h.bond) {
+                h.bond.type = order;
+                if (order !== 1) delete h.bond.bow;
+            }
+            render(); return true;
+        }
+        return false;
+    }
     
     // --- KEYDOWN LISTENER ---
     document.addEventListener('keydown', (event) => {
-        if (event.target instanceof HTMLInputElement) return;
+        if (isTypingTarget(event.target)) return;
 
         const key = event.key.toLowerCase();
         const isCtrl = event.ctrlKey || event.metaKey;
@@ -26,6 +89,23 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
 
         if (key === "delete" || key === "backspace") {
             if (deleteSelectedGraphics(render)) { event.preventDefault(); return; }
+            if (isTypingTarget(event.target)) return;
+            // Auswahl löschen, sonst das Atom bzw. die Bindung unter der Maus
+            if (state.getSelectedAtomIds().size) { deleteSelection(); event.preventDefault(); return; }
+            const h = hovered();
+            if (h.atom) {
+                const a = h.atom, nb = state.getBonds().filter(b => b.id1 === a.id || b.id2 === a.id).map(b => b.id1 === a.id ? b.id2 : b.id1);
+                state.saveState();
+                state.setBonds(state.getBonds().filter(b => b.id1 !== a.id && b.id2 !== a.id));
+                state.setAtoms(state.getAtoms().filter(x => x.id !== a.id));
+                dropLooseCarbons(nb); render(); event.preventDefault(); return;
+            }
+            if (h.bond) {
+                const b = h.bond;
+                state.saveState();
+                state.setBonds(state.getBonds().filter(x => x !== b));
+                dropLooseCarbons([b.id1, b.id2]); render(); event.preventDefault(); return;
+            }
         }
 
         if (isCtrl && key === hotkeys.copy) { copySelection(); event.preventDefault(); }
@@ -40,6 +120,7 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
             else if (key === hotkeys.select) { setMode("select"); }
             else if (key === hotkeys.arrow) { setMode("arrow"); }
             
+            else if (key !== hotkeys.text && !isTypingTarget(event.target) && hoverKey(event.key)) { event.preventDefault(); }
             else if (key === hotkeys.text) {
                 const atoms = state.getAtoms();
                 const hoveredAtom = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, 20);
@@ -92,6 +173,7 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
         (document.getElementById('hk-cut') as HTMLInputElement).value = hotkeys.cut || 'x';
         (document.getElementById('hk-undo') as HTMLInputElement).value = hotkeys.undo || 'z';
         (document.getElementById('hk-text') as HTMLInputElement).value = hotkeys.text || 't';
+        (document.getElementById('hk-elements') as HTMLInputElement).value = hotkeys.elements || DEFAULT_ELEMENT_KEYS;
         if (hotkeyDialog) hotkeyDialog.style.display = 'block';
     });
 
@@ -105,6 +187,8 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
         hotkeys.cut = (document.getElementById('hk-cut') as HTMLInputElement).value.toLowerCase() || 'x';
         hotkeys.undo = (document.getElementById('hk-undo') as HTMLInputElement).value.toLowerCase() || 'z';
         hotkeys.text = (document.getElementById('hk-text') as HTMLInputElement).value.toLowerCase() || 't';
+        const el = (document.getElementById('hk-elements') as HTMLInputElement).value.trim();
+        hotkeys.elements = el && parseElementKeys(el).size ? el : DEFAULT_ELEMENT_KEYS;
         
         localStorage.setItem('chemable-hotkeys', JSON.stringify(hotkeys));
         if (hotkeyDialog) hotkeyDialog.style.display = 'none';
