@@ -60,18 +60,21 @@
 
         /* Side Bar (Werkzeuge zum Zeichnen) */
         #toolbar { gap: 4px; }
-        .tool-section { width: 100%; }
-        .tool-section > summary {
-            list-style: none;
-            display: flex; justify-content: space-between; align-items: center;
-            font-size: 11px; text-transform: uppercase; font-weight: bold;
-            color: #9ca3af; letter-spacing: 0.5px;
-            cursor: pointer; padding: 6px 8px 2px 8px; user-select: none;
+        #toolbar .tb-group { display: flex; flex-direction: column; gap: 3px; padding: 0 2px 6px; }
+        #toolbar .tb-label {
+            font-size: 10.5px; text-transform: uppercase; font-weight: bold;
+            color: #9ca3af; letter-spacing: 0.5px; padding: 4px 6px 1px; user-select: none;
         }
-        .tool-section > summary::-webkit-details-marker { display: none; }
-        .tool-section > summary::after { content: "▾"; font-size: 10px; transition: transform 0.15s ease; }
-        .tool-section:not([open]) > summary::after { transform: rotate(-90deg); }
-        .tool-section[open] > summary { color: #6b7280; }
+        #toolbar .tool-btn { padding: 6px 10px; font-size: 13px; border-radius: 7px; white-space: nowrap; }
+        #toolbar .tb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+        /* Untermenü (Bindungsarten, 3D): nur sichtbar, solange das Werkzeug aktiv ist */
+        #toolbar .tb-sub {
+            grid-column: 1 / -1; display: none; grid-template-columns: 1fr 1fr; gap: 2px;
+            padding: 3px; margin-bottom: 3px; background: rgba(79, 70, 229, 0.07); border-radius: 8px;
+        }
+        #toolbar .tb-sub.open { display: grid; }
+        #toolbar .tb-sub .tool-btn { padding: 4px 6px; font-size: 12px; justify-content: center; }
+        #toolbar .tb-sub .tool-btn.active { background: #fff !important; box-shadow: inset 0 0 0 1px var(--primary); }
         .group-body { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 2px 0; }
         .group-row  { display: flex; gap: 6px; }
         .group-row .tool-btn { flex: 1; justify-content: center; }
@@ -261,9 +264,9 @@
         <div class="dropdown">
             <button class="menu-btn"> View </button>
             <div class="dropdown-content">
-                <button id="btn-warnings"> Warning: On</button>
-                <button id="btn-grid"> Grid: Off</button>
-                <button id="btn-toggle-hydrogens" class="tool-btn" title="Wasserstoffe an Heteroatomen ein-/ausblenden">Toggle H</button>
+                <button id="btn-warnings">Warnings: On</button>
+                <button id="btn-grid">Grid: Off</button>
+                <button id="btn-toggle-hydrogens" title="Show H on heteroatoms (OH, NH₂) – like ChemDraw">Hydrogens: On</button>
             </div>
         </div>
 
@@ -290,62 +293,52 @@
 
     <div id="toolbar" class="glass-panel">
 
-    <details class="tool-section" open>
-        <summary>Drawing</summary>
-        <div class="group-body">
-            <button id="btn-draw"   class="tool-btn active" title="Zeichnen (D)">Draw</button>
-            <button id="btn-wedge"  class="tool-btn" title="Keil (W)">Wedge</button>
-            <button id="btn-dash"   class="tool-btn" title="Gestrichelt (S)">Dash</button>
-            <button id="btn-attach" class="tool-btn" title="Attachment point (wavy end). Draw a residue with it, then select it → right-click → Save as residue.">Attach ≀</button>
-            <button id="btn-move"   class="tool-btn" title="Verschieben (M) – Mitte einer Einfachbindung ziehen: krümmen">Move</button>
-            <button id="btn-erase"  class="tool-btn" title="Radierer (E)">Eraser</button>
-            <button id="btn-select" class="tool-btn" title="Lasso Auswahl (L)">Lasso</button>
+    <div class="tb-group">
+        <div class="tb-label">Tools</div>
+        <div class="tb-grid">
+            <button id="btn-draw"   class="tool-btn active" title="Draw bonds and atoms (D). Bond types below; after another tool Draw starts with normal bonds again.">Draw</button>
+            <button id="btn-select" class="tool-btn" title="Lasso selection (L)">Lasso</button>
+            <div id="draw-sub" class="tb-sub open">
+                <button id="btn-bond"   class="tool-btn" data-bond="1" title="Normal bonds – click a bond again for double and triple">Normal</button>
+                <button id="btn-wedge"  class="tool-btn" data-bond="5" title="Wedge bond (toward the viewer)">Wedge</button>
+                <button id="btn-dash"   class="tool-btn" data-bond="6" title="Hashed bond (away from the viewer)">Dash</button>
+                <button id="btn-attach" class="tool-btn" data-bond="7" title="Attachment point (wavy end). Draw a residue with it, then select it → right-click → Save as residue.">Attach ≀</button>
+            </div>
+            <button id="btn-move"   class="tool-btn" title="Move atoms (M). Drag the middle of a single bond to curve it.">Move</button>
+            <button id="btn-erase"  class="tool-btn" title="Eraser (E)">Eraser</button>
+            <button id="btn-text"   class="tool-btn" title="Text (T): click on the canvas to write">Text</button>
             <button id="btn-pan"    class="tool-btn" title="Move the view. Anytime: hold Space (or Shift) and drag, or use the middle mouse button.">Pan</button>
             <button id="btn-shapes" class="tool-btn" title="Arrows, boxes, brackets">Shapes</button>
             <button id="btn-orbitals" class="tool-btn" title="Orbital drawings (s, p, d, f, hybrids)">Orbitals</button>
             <button id="btn-geometry" class="tool-btn" title="Coordination geometries (tetrahedral, octahedral, …)">Geometry</button>
-        </div>
-    </details>
-
-    <details class="tool-section" open>
-        <summary>Atom</summary>
-        <div class="group-body">
-            <div class="group-row">
-                <button id="btn-charge-plus"  class="tool-btn" title="Positive charge (+)">⊕</button>
-                <button id="btn-charge-minus" class="tool-btn" title="Negative charge (−)">⊖</button>
-                <button id="btn-radical"      class="tool-btn" title="Radical (*): click cycles 1 → 2 → none">•</button>
-                <button id="btn-lone_pair"    class="tool-btn" title="Lone pair (:): click beside an atom to add, click a pair to remove, drag to move. Carbene = C with one pair.">:</button>
+            <button id="btn-3d-tools" class="tool-btn" title="3D rotation, alignment, 3D view and cube files">3D tools</button>
+            <div id="tools3d-sub" class="tb-sub">
+                <button id="btn-rotate-3d" class="tool-btn" title="Drag to rotate the structure in 3D">Rotate</button>
+                <button id="btn-align-3d"  class="tool-btn" title="Click two atoms: their bond is turned onto the y-axis">Align</button>
+                <button id="btn-3d"        class="tool-btn" title="3D view with force-field geometry">3D view</button>
+                <button id="btn-cube"      class="tool-btn" title="Cube files and molecular orbitals">Cube</button>
             </div>
         </div>
-    </details>
+    </div>
 
-    <details class="tool-section" open>
-        <summary>3D &amp; Viewer</summary>
-        <div class="group-body">
-            <button id="btn-cube"      class="tool-btn" title="Cube / MO Viewer">Cube</button>
-            <button id="btn-3d"        class="tool-btn" title="3D Ansicht (Kraftfeld)">3D Viewer</button>
-            <button id="btn-rotate-3d" class="tool-btn" title="3D Rotation">3D Rotation</button>
-            <button id="btn-align-3d"  class="tool-btn" title="An y-Achse ausrichten">Align 3D</button>
+    <div class="tb-group">
+        <div class="tb-label">Atom</div>
+        <div class="group-row">
+            <button id="btn-charge-plus"  class="tool-btn" title="Positive charge (+)">⊕</button>
+            <button id="btn-charge-minus" class="tool-btn" title="Negative charge (−)">⊖</button>
+            <button id="btn-radical"      class="tool-btn" title="Radical (*): click cycles 1 → 2 → none">•</button>
+            <button id="btn-lone_pair"    class="tool-btn" title="Lone pair (:): click beside an atom to add, click a pair to remove, drag to move. Carbene = C with one pair.">:</button>
         </div>
-    </details>
+    </div>
 
-    <details class="tool-section" open>
-        <summary>Data</summary>
-        <div class="group-body">
-            <button id="btn-export-smiles" class="tool-btn" title="SMILES exportieren">Export SMILES</button>
-            <button id="btn-knowitall"     class="tool-btn" title="Datenbank-Suche">KnowItAll</button>
-            <button id="btn-structures" class="tool-btn" title="Name and organize the structures of this drawing">Structures</button>
-            <button id="btn-new-table" class="tool-btn" title="New reaction table (batch table) for this drawing">Reaction table</button>
-            <button id="btn-moldata" class="tool-btn" title="Molecule Data Hub">Molecule Data</button>
-        </div>
-    </details>
-
-    <details class="tool-section" open>
-        <summary>Display</summary>
-        <div class="group-body">
-            <button id="btn-style-menu" class="tool-btn" title="Document & Selection Styles">Styles</button>
-        </div>
-    </details>
+    <div class="tb-group">
+        <div class="tb-label">Data</div>
+        <button id="btn-structures" class="tool-btn" title="Name and organize the structures of this drawing">Structures</button>
+        <button id="btn-new-table" class="tool-btn" title="New reaction table (batch table) for this drawing">Reaction table</button>
+        <button id="btn-knowitall"     class="tool-btn" title="Look up names in the KnowItAll database">KnowItAll</button>
+        <button id="btn-moldata" class="tool-btn" title="Molecule Data Hub">Molecule Data</button>
+        <button id="btn-style-menu" class="tool-btn" title="Document &amp; Selection Styles">Styles</button>
+    </div>
 
     <div style="background: rgba(0,0,0,0.03); border-radius: 8px; padding: 10px; margin-top: 6px; text-align: center;">
         <div style="font-size: 12px; color: #6b7280; margin-bottom: 5px;">Chosen atom</div>

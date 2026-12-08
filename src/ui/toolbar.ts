@@ -6,16 +6,18 @@ import { generateHighResPNG } from "../export";
 
 const isElectron = typeof window !== 'undefined' && (window as any).process && (window as any).process.type;
 
+let modeBtn: string | undefined;     // Knopf, der den Modus gesetzt hat (Shapes und Orbitals teilen sich "shape")
+
 export function setMode(mode: any, activeBtnId?: string) {
+        if (mode !== uiState.editMode) {
+            modeBtn = undefined;
+            // Nach einem anderen Werkzeug zeichnet Draw wieder normale Bindungen
+            if (mode === "draw") uiState.currentBondType = 1;
+        }
+        if (activeBtnId) modeBtn = activeBtnId;
         uiState.editMode = mode;
-        
-        const tools = document.querySelectorAll('.tool-btn');
-        tools.forEach(el => el.classList.remove('active'));
-        
-        const btnIdToActivate = activeBtnId || `btn-${mode}`;
-        const activeBtn = document.getElementById(btnIdToActivate);
-        if (activeBtn) activeBtn.classList.add('active');
-        
+        refreshTools();
+
         const canvas = document.getElementById('chemBoard') as HTMLCanvasElement;
         if (canvas) {
             if (mode === "erase") canvas.style.cursor = "not-allowed";
@@ -26,13 +28,35 @@ export function setMode(mode: any, activeBtnId?: string) {
         }
     }
 
+// Hervorhebung und Untermenüs aus dem Modus ableiten: Draw zeigt die Bindungsarten, 3D tools die 3D-Werkzeuge
+export function refreshTools() {
+    const mode = uiState.editMode as string;
+    const is3d = mode === "rotate_3d" || mode === "align_3d";
+    document.querySelectorAll('#toolbar .tool-btn').forEach(el => el.classList.remove('active'));
+    const main = mode === "draw" ? "btn-draw" : is3d ? "btn-3d-tools"
+        : modeBtn ?? (mode === "shape" ? "btn-shapes" : `btn-${mode.replace(/_/g, "-")}`);
+    (document.getElementById(main) ?? document.getElementById(`btn-${mode}`))?.classList.add('active');
+    document.getElementById('draw-sub')?.classList.toggle('open', mode === "draw");
+    document.getElementById('tools3d-sub')?.classList.toggle('open', is3d);
+    if (mode === "draw") document.querySelector(`#draw-sub [data-bond="${uiState.currentBondType}"]`)?.classList.add('active');
+    if (is3d) document.getElementById(mode === "rotate_3d" ? 'btn-rotate-3d' : 'btn-align-3d')?.classList.add('active');
+}
+
+// Zeichnen mit einer Bindungsart (1 normal, 5 Keil, 6 gestrichelt, 7 Anknüpfungspunkt)
+export function drawWith(type: number) {
+    setMode("draw");
+    uiState.currentBondType = type;
+    refreshTools();
+}
+
 export function initToolbar(render: () => void, performUndo: () => void) {
 
     // --- WERKZEUGE ---
-    document.getElementById('btn-draw')?.addEventListener('click', () => { setMode("draw", "btn-draw"); uiState.currentBondType = 1; });
-    document.getElementById('btn-wedge')?.addEventListener('click', () => { setMode("draw", "btn-wedge"); uiState.currentBondType = 5; });
-    document.getElementById('btn-dash')?.addEventListener('click', () => { setMode("draw", "btn-dash"); uiState.currentBondType = 6; });
-    document.getElementById('btn-attach')?.addEventListener('click', () => { setMode("draw", "btn-attach"); uiState.currentBondType = 7; });
+    document.getElementById('btn-draw')?.addEventListener('click', () => drawWith(1));
+    document.querySelectorAll<HTMLElement>('#draw-sub [data-bond]').forEach(b =>
+        b.addEventListener('click', () => drawWith(Number(b.dataset.bond))));
+    // 3D tools öffnet sich mit der Rotation
+    document.getElementById('btn-3d-tools')?.addEventListener('click', () => setMode("rotate_3d"));
     document.getElementById('btn-move')?.addEventListener('click', () => setMode("move"));
     document.getElementById('btn-pan')?.addEventListener('click', () => setMode("pan"));
     document.getElementById('btn-erase')?.addEventListener('click', () => setMode("erase"));
@@ -111,21 +135,14 @@ export function initToolbar(render: () => void, performUndo: () => void) {
     document.getElementById('btn-grid')?.addEventListener('click', () => {
         uiState.showGrid = !uiState.showGrid;
         const btn = document.getElementById('btn-grid');
-        if (btn) {
-            btn.innerText = uiState.showGrid ? "🔲 Grid: On" : "🔲 Grid: Off";
-            btn.style.backgroundColor = uiState.showGrid ? "#ccffcc" : "#eee";
-        }
+        if (btn) btn.innerText = uiState.showGrid ? "Grid: On" : "Grid: Off";
         render();
     });
     document.getElementById('btn-toggle-hydrogens')?.addEventListener('click', () => {
         uiState.showImplicitHydrogens = !uiState.showImplicitHydrogens;
-        
-        // Optional: Optisches Feedback am Button selbst (gedrückt / nicht gedrückt)
         const btn = document.getElementById('btn-toggle-hydrogens');
-        if (btn) {
-            btn.style.backgroundColor = uiState.showImplicitHydrogens ? "" : "#ddd";
-        }
-        
+        if (btn) btn.innerText = uiState.showImplicitHydrogens ? "Hydrogens: On" : "Hydrogens: Off";
+
         render(); // Direkt neu zeichnen!
     });
 
@@ -133,15 +150,7 @@ export function initToolbar(render: () => void, performUndo: () => void) {
     document.getElementById('btn-warnings')?.addEventListener('click', () => {
         uiState.showValenceWarnings = !uiState.showValenceWarnings;
         const btn = document.getElementById('btn-warnings');
-        if (btn) {
-            if (uiState.showValenceWarnings) {
-                btn.innerText = "Warnings: On";
-                btn.style.backgroundColor = "#ffcccc"; 
-            } else {
-                btn.innerText = "Warnings: Off";
-                btn.style.backgroundColor = "#ccffcc"; 
-            }
-        }
+        if (btn) btn.innerText = uiState.showValenceWarnings ? "Warnings: On" : "Warnings: Off";
         render();
     });
     // Aufräumen: nur die Atompositionen der gewählten (sonst aller) Moleküle, alles andere bleibt
@@ -152,4 +161,5 @@ export function initToolbar(render: () => void, performUndo: () => void) {
     document.getElementById('btn-charge-minus')?.addEventListener('click', () => setMode("charge_minus"));
     document.getElementById('btn-radical')?.addEventListener('click', () => setMode("radical"));
     document.getElementById('btn-lone_pair')?.addEventListener('click', () => setMode("lone_pair"));
+    refreshTools();
 }

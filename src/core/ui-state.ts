@@ -13,7 +13,7 @@ class UIState {
     public showGrid = false;
     public currentBondLength = 60; 
     public currentBondType = 1; // 1 = Normal, 5 = Keil (Wedge), 6 = Gestrichelt (Dash)
-    public showImplicitHydrogens: boolean = false;
+    public showImplicitHydrogens: boolean = true;
 
     public globalBondSpacing = 5;
     public globalFontFamily = "Arial";

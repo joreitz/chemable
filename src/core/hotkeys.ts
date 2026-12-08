@@ -116,7 +116,7 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
         else if (isCtrl && event.shiftKey && key === "k") { cleanUp(render); event.preventDefault(); }
         
         else if (!isCtrl) {
-            if (key === hotkeys.draw) { setMode("draw"); }
+            if (key === hotkeys.draw) { uiState.currentBondType = 1; setMode("draw"); }
             else if (key === hotkeys.move) { setMode("move"); }
             else if (key === hotkeys.erase) { setMode("erase"); }
             else if (key === hotkeys.select) { setMode("select"); }

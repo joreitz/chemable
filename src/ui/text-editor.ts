@@ -36,7 +36,7 @@ export function openTextEditor(atom: Atom, canvas: HTMLCanvasElement) {
     textEditorAlign.checked = atom.alignFirstLetter || false;
     (document.getElementById('custom-text-chem') as HTMLInputElement).checked = atom.element !== "TEXT";
     updateChemInfo();
-    setTimeout(() => textEditorInput.focus(), 10);
+    setTimeout(() => { textEditorInput.focus(); textEditorInput.select(); }, 10);   // Tippen ersetzt den Text
 }
 
 export function initTextEditor(render: () => void) {

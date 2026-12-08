@@ -211,7 +211,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
     
             if (uiState.editMode === "text") {
                 state.saveState();
-                const textAtom: Atom = { id: state.getNextId(), element: "TEXT", customLabel: "Reaktion 1", x, y };
+                const textAtom: Atom = { id: state.getNextId(), element: "TEXT", customLabel: "Text", x, y };
                 state.addAtom(textAtom);
                 openTextEditor(textAtom, canvas); // Öffnet sofort das Eingabefeld!
                 render();
