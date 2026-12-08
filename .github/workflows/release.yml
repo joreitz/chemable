@@ -73,7 +73,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete "${{ github.ref_name }}" --repo "${{ github.repository }}" --yes || true
+          # Tags mit Bindestrich (v1.3.1-beta.1) werden Pre-Releases: nicht "latest", die Update-Prüfung der App ignoriert sie
+          PRE=""
+          case "${{ github.ref_name }}" in *-*) PRE="--prerelease" ;; esac
           gh release create "${{ github.ref_name }}" artifacts/* \
             --repo "${{ github.repository }}" \
             --title "${{ github.ref_name }}" \
-            --generate-notes
+            --generate-notes $PRE
