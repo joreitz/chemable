@@ -6,7 +6,7 @@ import { clipboard, nativeImage } from "electron";
 import { state } from "../state";
 import { uiState } from "./ui-state";
 import { generateSVG } from "../export";
-import { crc32, payloadFromSvg, pngWithPayload } from "./embed-data";
+import { alphaEmbed, crc32, payloadFromSvg, pngWithPayload } from "./embed-data";
 
 const PX = 4;                                         // Bildpunkte pro Druck-Pixel (96 dpi) → 384 dpi
 export const printScale = () => Math.min(1, 12 / (uiState.currentFontSize || 16));
@@ -52,6 +52,11 @@ export async function renderForOffice(opts: { all?: boolean } = {}): Promise<Ren
     ctx.drawImage(im, 0, 0, cv.width, cv.height);
     const widthMm = w * 25.4 / 96, heightMm = h * 25.4 / 96;
     const payload = payloadFromSvg(svg0, { widthMm, heightMm });
+    // Daten auch in den Pixeln (unterstes Alpha-Bit): bleiben erhalten, wenn Office das Bild neu kodiert
+    if (payload) {
+        const id = ctx.getImageData(0, 0, cv.width, cv.height);
+        if (alphaEmbed(id.data, payload)) ctx.putImageData(id, 0, 0);
+    }
     // Im SVG dieselben vollständigen Daten wie im PNG (LibreOffice behält SVGs unverändert)
     if (payload) svg = svg.replace(/<desc id="chemable-data">[\s\S]*?<\/desc>/, () =>
         `<desc id="chemable-data">${payload.replace(/</g, "\\u003c").replace(/&/g, "\\u0026")}</desc>`);

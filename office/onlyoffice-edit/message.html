@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8" />
+	<script type="text/javascript" src="../v1/plugins.js"></script>
+	<script type="text/javascript" src="../v1/plugins-ui.js"></script>
+	<link rel="stylesheet" href="../v1/plugins.css">
+	<style>body { margin: 0; padding: 14px 16px; font: 13px/1.45 sans-serif; }</style>
+	<script>
+		window.Asc.plugin.init = function () {};
+		window.addEventListener("DOMContentLoaded", function () {
+			document.body.textContent = decodeURIComponent(location.hash.slice(1));
+		});
+	</script>
+</head>
+<body></body>
+</html>

@@ -9,6 +9,7 @@ import * as http from "http";
 import * as fs from "fs";
 import * as path from "path";
 import * as crypto from "crypto";
+import { bytesFromDataUrl, payloadJsonFromImage } from "./core/embed-image";
 
 export const DEFAULT_PORT = 47815;
 const LONG_POLL_MS = 25000;
@@ -167,6 +168,14 @@ export function startOfficeBridge(opts: BridgeOptions) {
                 const s = sessions.get(url.searchParams.get("id") ?? "");
                 if (s) { s.detached = true; s.win?.webContents.send("embed-detached"); }
                 return send(res, 200, {});
+            }
+            // Bild aus dem Dokument (data:-URL): trägt es Chemable-Daten? → { data: JSON | null }
+            if (req.method === "POST" && url.pathname === "/inspect") {
+                const b = await readBody(req);
+                const bytes = typeof b.image === "string" ? bytesFromDataUrl(b.image) : null;
+                let data = bytes ? payloadJsonFromImage(bytes) : null;
+                try { if (data && !Array.isArray(JSON.parse(data).atoms)) data = null; } catch { data = null; }
+                return send(res, 200, { data });
             }
             if (req.method === "GET" && url.pathname === "/selection") {
                 const p = await exportFromMain();

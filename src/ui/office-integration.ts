@@ -8,7 +8,10 @@ import { execFile } from "child_process";
 import { ipcRenderer } from "electron";
 import { zipSync } from "fflate";
 
+// "Chemable": OLE-Objekte (Einfügen, Doppelklick); "Chemable editing": Hintergrund-Plugin, macht mit Strg+V
+// eingefügte Bilder per Doppelklick zu solchen Objekten
 const OO_GUID = "{6C1F0A52-3B7E-4D0E-9A41-C2E5D7B83F19}";
+const OO_EDIT_GUID = "{6C1F0A52-3B7E-4D0E-9A41-C2E5D7B83F1A}";
 interface BridgeInfo { port: number; token: string; running: boolean; error?: string; launch: string[]; userData: string }
 
 const officeDir = (sub: string) => path.join(__dirname, "..", "..", "office", sub);
@@ -24,11 +27,23 @@ function readTree(dir: string, base = dir, out: Record<string, Buffer> = {}): Re
 const zip = (files: Record<string, Buffer>) =>
     Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, new Uint8Array(v)])), { level: 6 }));
 
+const fill = (js: Buffer, b: BridgeInfo) => Buffer.from(js.toString("utf8").replace("%PORT%", String(b.port))
+    .replace("%TOKEN%", b.token).replace("%OLE_GUID%", "asc." + OO_GUID), "utf8");
 export function onlyofficeFiles(b: BridgeInfo): Record<string, Buffer> {
     const files = readTree(officeDir("onlyoffice"));
-    files["code.js"] = Buffer.from(files["code.js"].toString("utf8").replace("%PORT%", String(b.port)).replace("%TOKEN%", b.token), "utf8");
+    files["code.js"] = fill(files["code.js"], b);
     return files;
 }
+export function onlyofficeEditFiles(b: BridgeInfo): Record<string, Buffer> {
+    const files = readTree(officeDir("onlyoffice-edit"));
+    files["code.js"] = fill(files["code.js"], b);
+    for (const [k, v] of Object.entries(readTree(officeDir("onlyoffice")))) if (k.startsWith("resources/")) files[k] = v;
+    return files;
+}
+export const onlyofficePlugins = (b: BridgeInfo) => [
+    { guid: OO_GUID, files: onlyofficeFiles(b), archive: "Chemable.plugin" },
+    { guid: OO_EDIT_GUID, files: onlyofficeEditFiles(b), archive: "Chemable editing.plugin" },
+];
 export function libreofficeOxt(b: BridgeInfo): Buffer {
     const files = readTree(officeDir("libreoffice"));
     const cfg = Buffer.from(JSON.stringify({ port: b.port, token: b.token, launch: b.launch }), "utf8").toString("base64");
@@ -36,35 +51,39 @@ export function libreofficeOxt(b: BridgeInfo): Buffer {
     return zip(files);
 }
 
-// Plugin-Ordner von ONLYOFFICE Desktop (pro Benutzer); nur dort, wo ONLYOFFICE schon Daten hat
-function onlyofficeTargets(): string[] {
+// Plugin-Ordner von ONLYOFFICE Desktop (pro Benutzer, wie AscDesktopEditor.GetInstallPlugins() ihn nennt);
+// nur dort, wo ONLYOFFICE schon Daten hat
+function onlyofficeBases(): string[] {
     const h = os.homedir();
-    const c = process.platform === "win32"
-        ? [path.join(process.env.LOCALAPPDATA || path.join(h, "AppData", "Local"), "ONLYOFFICE", "DesktopEditors", "data")]
+    return process.platform === "win32"
+        ? [path.join(process.env.LOCALAPPDATA || path.join(h, "AppData", "Local"), "ONLYOFFICE", "DesktopEditors")]
         : process.platform === "darwin"
-        ? [path.join(h, "Library", "Application Support", "asc.onlyoffice.ONLYOFFICE", "data")]
+        ? [path.join(h, "Library", "Application Support", "asc.onlyoffice.ONLYOFFICE")]
         : [path.join(h, ".local", "share", "onlyoffice", "desktopeditors"),
            path.join(h, ".var", "app", "org.onlyoffice.desktopeditors", "data", "onlyoffice", "desktopeditors")];
-    return c.filter(d => fs.existsSync(d)).map(d => path.join(d, "sdkjs-plugins"));
 }
+const onlyofficeTargets = () => onlyofficeBases().map(d => path.join(d, "data")).filter(d => fs.existsSync(d)).map(d => path.join(d, "sdkjs-plugins"));
 
 export async function installOnlyOffice(b: BridgeInfo): Promise<{ folders: string[]; archive: string }> {
-    const files = onlyofficeFiles(b);
     const folders: string[] = [];
-    for (const t of onlyofficeTargets()) {
-        const dir = path.join(t, OO_GUID);
-        fs.rmSync(dir, { recursive: true, force: true });
-        for (const [rel, data] of Object.entries(files)) {
-            fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
-            fs.writeFileSync(path.join(dir, rel), data);
+    const out = path.join(b.userData, "office");
+    fs.mkdirSync(out, { recursive: true });
+    for (const p of onlyofficePlugins(b)) {
+        // frühere Version dieses Installers legte das Plugin unter Linux eine Ebene zu hoch ab
+        for (const d of onlyofficeBases()) fs.rmSync(path.join(d, "sdkjs-plugins", p.guid), { recursive: true, force: true });
+        for (const t of onlyofficeTargets()) {
+            const dir = path.join(t, p.guid);
+            fs.rmSync(dir, { recursive: true, force: true });
+            for (const [rel, data] of Object.entries(p.files)) {
+                fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+                fs.writeFileSync(path.join(dir, rel), data);
+            }
+            folders.push(dir);
         }
-        folders.push(dir);
+        // Für die Installation von Hand: Plugin Manager → My plugins → Install plugin manually
+        fs.writeFileSync(path.join(out, p.archive), zip(p.files));
     }
-    // Für die Installation von Hand: Plugin Manager → My plugins → Install plugin manually
-    const archive = path.join(b.userData, "office", "Chemable.plugin");
-    fs.mkdirSync(path.dirname(archive), { recursive: true });
-    fs.writeFileSync(archive, zip(files));
-    return { folders, archive };
+    return { folders, archive: out };
 }
 
 function findUnopkg(): string[] | null {
@@ -113,7 +132,7 @@ export function openOfficeDialog() {
       <div id="oi-status" style="font-size:12px;color:#666;margin-bottom:12px;"></div>
       <div class="oi-sec" style="border-top:1px solid #eee;padding:10px 0;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-          <div><b>ONLYOFFICE</b><div style="color:#666;font-size:12px;margin-top:2px;">Insert: Plugins → Chemable. Edit: double-click the structure.</div></div>
+          <div><b>ONLYOFFICE</b><div style="color:#666;font-size:12px;margin-top:2px;">Ctrl+V or Plugins → Chemable. Edit: double-click the structure.</div></div>
           <button id="oi-oo" style="padding:5px 12px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;white-space:nowrap;">Install plugin</button>
         </div>
         <div id="oi-oo-res" style="font-size:12px;margin-top:6px;line-height:1.4;"></div>
@@ -153,7 +172,7 @@ export function openOfficeDialog() {
             const r = await installOnlyOffice(info);
             $("oi-oo-res").innerHTML = r.folders.length
                 ? `<span style="color:#1f6b3a;">Installed.</span> Restart ONLYOFFICE.`
-                : `ONLYOFFICE Desktop was not found. In ONLYOFFICE: Plugins → Plugin Manager → My plugins → Install plugin manually, then choose<br><code style="font-size:11px;">${esc(r.archive)}</code>`;
+                : `ONLYOFFICE Desktop was not found. In ONLYOFFICE: Plugins → Plugin Manager → My plugins → Install plugin manually, once for each file in<br><code style="font-size:11px;">${esc(r.archive)}</code>`;
         } catch (e) { $("oi-oo-res").textContent = "Failed: " + (e as Error).message; }
         busy($("oi-oo"), false);
     };

@@ -1,0 +1,29 @@
+{
+	"name": "Chemable editing",
+	"guid": "asc.{6C1F0A52-3B7E-4D0E-9A41-C2E5D7B83F1A}",
+	"version": "1.0.0",
+	"minVersion": "8.2.0",
+	"offered": "Chemable",
+	"variations": [
+		{
+			"description": "Double-click a structure pasted from Chemable to edit it in Chemable; Ctrl+S there updates the document.",
+			"url": "index.html",
+			"icons": [ "resources/icon.png", "resources/icon@2x.png" ],
+			"icons2": [
+				{
+					"100%": { "normal": "resources/icon.png" },
+					"125%": { "normal": "resources/icon@1.25x.png" },
+					"150%": { "normal": "resources/icon@1.5x.png" },
+					"175%": { "normal": "resources/icon@1.75x.png" },
+					"200%": { "normal": "resources/icon@2x.png" }
+				}
+			],
+			"isViewer": false,
+			"EditorsSupport": [ "word" ],
+			"type": "background",
+			"initDataType": "none",
+			"buttons": [],
+			"events": [ "onClick", "onContextMenuShow", "onContextMenuClick" ]
+		}
+	]
+}
