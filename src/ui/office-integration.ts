@@ -1,5 +1,5 @@
 // src/ui/office-integration.ts
-// Datei → Office integration…: installiert das ONLYOFFICE-Plugin und die LibreOffice-Erweiterung.
+// Datei → Office integration…: installiert die Word-Vorlage, das ONLYOFFICE-Plugin und die LibreOffice-Erweiterung.
 // Beide bekommen Port und Token der Brücke (und für LibreOffice den Startbefehl von Chemable) eingetragen.
 import * as fs from "fs";
 import * as os from "os";
@@ -7,6 +7,7 @@ import * as path from "path";
 import { execFile } from "child_process";
 import { ipcRenderer } from "electron";
 import { zipSync } from "fflate";
+import { wordTemplate } from "../io/word-template";
 
 // "Chemable": OLE-Objekte (Einfügen, Doppelklick); "Chemable editing": Hintergrund-Plugin, macht mit Strg+V
 // eingefügte Bilder per Doppelklick zu solchen Objekten
@@ -117,6 +118,47 @@ export async function installLibreOffice(b: BridgeInfo): Promise<{ ok: boolean; 
     return { ok: true, how: "open", oxt };
 }
 
+// ------------------------------------------------------------------ Word (Windows)
+// Globale Vorlage im STARTUP-Ordner: Word lädt sie bei jedem Start, Makros dort gelten als vertrauenswürdig.
+export function wordTemplateFile(): Buffer {
+    const dir = officeDir("word");
+    return wordTemplate("Chemable", [
+        { name: "ChemableMain", kind: "module", source: fs.readFileSync(path.join(dir, "ChemableMain.bas"), "utf8") },
+        { name: "ChemableEvents", kind: "class", source: fs.readFileSync(path.join(dir, "ChemableEvents.cls"), "utf8") },
+    ]);
+}
+
+// Word-Startordner: eigener Pfad aus den Word-Optionen, sonst der Standard
+async function wordStartupDir(): Promise<string> {
+    const def = path.join(process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming"), "Microsoft", "Word", "STARTUP");
+    const custom = await new Promise<string | null>(res => execFile("reg", ["query", "HKCU\\Software\\Microsoft\\Office\\16.0\\Word\\Options", "/v", "STARTUP-PATH"],
+        { timeout: 5000, windowsHide: true }, (err, out) => {
+            const m = !err && /STARTUP-PATH\s+REG_(?:EXPAND_)?SZ\s+(.+)/i.exec(out);
+            res(m ? m[1].trim().replace(/%([^%]+)%/g, (_, v) => process.env[v] ?? "") : null);
+        }));
+    return custom && fs.existsSync(custom) ? custom : def;
+}
+
+export async function installWord(b: BridgeInfo): Promise<{ installed: string | null; folder: string }> {
+    const folder = path.join(b.userData, "office", "word");
+    fs.mkdirSync(folder, { recursive: true });
+    const data = wordTemplateFile();
+    fs.writeFileSync(path.join(folder, "Chemable.dotm"), data);
+    // Quelltext daneben, zum Importieren von Hand (Visual Basic → File → Import File)
+    for (const f of ["ChemableMain.bas", "ChemableEvents.cls"]) fs.copyFileSync(path.join(officeDir("word"), f), path.join(folder, f));
+    if (process.platform !== "win32") return { installed: null, folder };
+    const dir = await wordStartupDir();
+    fs.mkdirSync(dir, { recursive: true });
+    const target = path.join(dir, "Chemable.dotm");
+    try { fs.writeFileSync(target, data); }
+    catch (e) {
+        const code = (e as NodeJS.ErrnoException).code;
+        if (code === "EBUSY" || code === "EPERM") throw new Error("Word is using the add-in. Close Word, then install again.");
+        throw e;
+    }
+    return { installed: target, folder };
+}
+
 // ------------------------------------------------------------------ Dialog
 export function openOfficeDialog() {
     document.getElementById("chem-office-dialog")?.remove();
@@ -128,8 +170,15 @@ export function openOfficeDialog() {
     const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
     box.innerHTML = `
       <div style="font-weight:700;font-size:15px;">Office integration</div>
-      <div style="color:#555;margin:4px 0 12px;line-height:1.45;">Double-click a structure in ONLYOFFICE or LibreOffice to edit it here. Ctrl+S in Chemable updates the document.</div>
+      <div style="color:#555;margin:4px 0 12px;line-height:1.45;">Copy a structure here, paste it with Ctrl+V and double-click it to edit it here. Ctrl+S in Chemable updates the document.</div>
       <div id="oi-status" style="font-size:12px;color:#666;margin-bottom:12px;"></div>
+      <div class="oi-sec" style="border-top:1px solid #eee;padding:10px 0;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div><b>Word</b> <span style="color:#888;font-size:12px;">(Windows)</span><div style="color:#666;font-size:12px;margin-top:2px;">Ctrl+V. Edit: double-click the structure.</div></div>
+          <button id="oi-wd" style="padding:5px 12px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;white-space:nowrap;">Install add-in</button>
+        </div>
+        <div id="oi-wd-res" style="font-size:12px;margin-top:6px;line-height:1.4;"></div>
+      </div>
       <div class="oi-sec" style="border-top:1px solid #eee;padding:10px 0;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
           <div><b>ONLYOFFICE</b><div style="color:#666;font-size:12px;margin-top:2px;">Ctrl+V or Plugins → Chemable. Edit: double-click the structure.</div></div>
@@ -139,7 +188,7 @@ export function openOfficeDialog() {
       </div>
       <div class="oi-sec" style="border-top:1px solid #eee;padding:10px 0;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-          <div><b>LibreOffice</b><div style="color:#666;font-size:12px;margin-top:2px;">Insert → Structure from Chemable. Edit: double-click the structure.</div></div>
+          <div><b>LibreOffice</b><div style="color:#666;font-size:12px;margin-top:2px;">Ctrl+V or Insert → Structure from Chemable. Edit: double-click the structure.</div></div>
           <button id="oi-lo" style="padding:5px 12px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;white-space:nowrap;">Install extension</button>
         </div>
         <div id="oi-lo-res" style="font-size:12px;margin-top:6px;line-height:1.4;"></div>
@@ -175,6 +224,17 @@ export function openOfficeDialog() {
                 : `ONLYOFFICE Desktop was not found. In ONLYOFFICE: Plugins → Plugin Manager → My plugins → Install plugin manually, once for each file in<br><code style="font-size:11px;">${esc(r.archive)}</code>`;
         } catch (e) { $("oi-oo-res").textContent = "Failed: " + (e as Error).message; }
         busy($("oi-oo"), false);
+    };
+    $("oi-wd").onclick = async () => {
+        if (!info) return;
+        busy($("oi-wd"), true);
+        try {
+            const r = await installWord(info);
+            $("oi-wd-res").innerHTML = r.installed
+                ? `<span style="color:#1f6b3a;">Installed.</span> Restart Word.`
+                : `Word integration needs Windows. On the Windows PC, copy Chemable.dotm to %APPDATA%\\Microsoft\\Word\\STARTUP. The file is in<br><code style="font-size:11px;">${esc(r.folder)}</code>`;
+        } catch (e) { $("oi-wd-res").textContent = "Failed: " + (e as Error).message; }
+        busy($("oi-wd"), false);
     };
     $("oi-lo").onclick = async () => {
         if (!info) return;
