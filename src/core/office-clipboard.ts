@@ -84,7 +84,9 @@ export async function writeDefaultClipboard(text: string) {
     const r = await renderForOffice(); if (!r) return;
     clipboard.write({
         ...(text ? { text } : {}),
-        html: `<html><body><img src="${r.dataUrl}" width="${Math.round(r.w)}" height="${Math.round(r.h)}"></body></html>`,
+        // Kommentar: SVG mit Daten für die LibreOffice-Erweiterung (Strg+V fügt dann eine bearbeitbare Struktur ein)
+        html: `<html><body><!--chemable-svg:${Buffer.from(r.svg, "utf8").toString("base64")}-->` +
+              `<img src="${r.dataUrl}" width="${Math.round(r.w)}" height="${Math.round(r.h)}"></body></html>`,
         image: nativeImage.createFromBuffer(r.png),
     });
 }

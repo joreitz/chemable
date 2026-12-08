@@ -19,6 +19,8 @@ BASE = "http://127.0.0.1:%d" % int(CONFIG.get("port", 47815))
 TOKEN = CONFIG.get("token", "")
 PROTO = "org.chemable.lo:"
 GRAPHIC_DIALOG = ".uno:GraphicDialog"           # what a double-click on a picture runs in Writer
+PASTE = ".uno:Paste"                            # Ctrl+V
+_CLIP_SVG = re.compile(rb"<!--chemable-svg:([A-Za-z0-9+/=]+)-->")
 _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 _DESC = re.compile(rb'<desc id="chemable-data">([\s\S]*?)</desc>')
 
@@ -335,16 +337,39 @@ def insert_from_chemable(ctx, frame):
         message(ctx, frame, str(e))
 
 
+def clipboard_svg(ctx):
+    """SVG (with data) that Chemable put into the HTML of the clipboard, or None."""
+    try:
+        cb = ctx.ServiceManager.createInstanceWithContext("com.sun.star.datatransfer.clipboard.SystemClipboard", ctx)
+        t = cb.getContents()
+        if t is None:
+            return None
+        for f in t.getTransferDataFlavors():
+            if not f.MimeType.lower().startswith("text/html"):
+                continue
+            data = t.getTransferData(f)
+            data = data.value if hasattr(data, "value") else data
+            if isinstance(data, str):
+                data = data.encode("utf-8", "replace")
+            m = _CLIP_SVG.search(bytes(data))
+            if m:
+                return base64.b64decode(m.group(1))
+    except Exception:
+        log(traceback.format_exc())
+    return None
+
+
 # ------------------------------------------------------------------ hooks into the document window
 class Interceptor(unohelper.Base, XDispatchProviderInterceptor, XInterceptorInfo, XDispatch):
-    """Double-click on a Chemable picture opens Chemable instead of the picture dialog."""
+    """Double-click on a Chemable picture opens Chemable instead of the picture dialog.
+    Ctrl+V of a structure copied in Chemable inserts it as an editable SVG."""
 
     def __init__(self, ctx, frame):
         self.ctx, self.frame = ctx, frame
         self.master = self.slave = None
 
     def getInterceptedURLs(self):
-        return (GRAPHIC_DIALOG,)
+        return (GRAPHIC_DIALOG, PASTE)
 
     def getSlaveDispatchProvider(self):
         return self.slave
@@ -359,7 +384,7 @@ class Interceptor(unohelper.Base, XDispatchProviderInterceptor, XInterceptorInfo
         self.master = p
 
     def queryDispatch(self, url, target, flags):
-        if url.Complete == GRAPHIC_DIALOG:
+        if url.Complete in (GRAPHIC_DIALOG, PASTE):
             return self
         return self.slave.queryDispatch(url, target, flags) if self.slave else None
 
@@ -370,10 +395,19 @@ class Interceptor(unohelper.Base, XDispatchProviderInterceptor, XInterceptorInfo
         return self.slave.queryDispatch(url, "_self", 0) if self.slave else None
 
     def dispatch(self, url, args):
-        obj = selected_graphic(self.frame)
-        if obj is not None and payload_of(self.ctx, obj):
-            start_edit(self.ctx, self.frame, obj)
-            return
+        if url.Complete == PASTE:
+            svg = clipboard_svg(self.ctx)
+            if svg:
+                try:
+                    insert(self.ctx, self.frame, svg)
+                    return
+                except Exception:
+                    log(traceback.format_exc())
+        else:
+            obj = selected_graphic(self.frame)
+            if obj is not None and payload_of(self.ctx, obj):
+                start_edit(self.ctx, self.frame, obj)
+                return
         d = self._inner(url)
         if d is not None:
             d.dispatch(url, args)

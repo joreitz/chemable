@@ -2,7 +2,7 @@
 // Brücke zu ONLYOFFICE und LibreOffice: ein kleiner HTTP-Server nur auf 127.0.0.1. Die Office-Erweiterung
 // schickt die Daten einer Struktur (POST /edit), Chemable öffnet sie in einem eigenen Fenster, und jedes
 // Strg+S dort landet als neues Bild + Daten bei der Erweiterung (GET /updates, lange Abfrage).
-// Jede Anfrage außer /ping braucht den Token aus <Benutzerdaten>/office-bridge.json – den bekommen
+// Jede Anfrage außer /ping braucht den Token aus <AppData>/chemable/office-bridge.json – den bekommen
 // Plugin und Erweiterung bei der Installation; Webseiten im Browser kennen ihn nicht.
 import { app, BrowserWindow, ipcMain, dialog } from "electron";
 import * as http from "http";
@@ -34,11 +34,17 @@ const editWindows = new Set<BrowserWindow>();
 let status: { port: number; token: string; running: boolean; error?: string } = { port: DEFAULT_PORT, token: "", running: false };
 
 export function bridgeConfig(): { port: number; token: string } {
-    const file = path.join(app.getPath("userData"), "office-bridge.json");
-    try {
-        const c = JSON.parse(fs.readFileSync(file, "utf8"));
-        if (c.token && c.port) return c;
-    } catch { /* neu anlegen */ }
+    // feste Stelle statt userData: Entwicklungsstart (userData "Electron") und installierte App
+    // teilen sich so denselben Token, ein einmal installiertes Plugin passt zu beiden
+    const file = path.join(app.getPath("appData"), "chemable", "office-bridge.json");
+    for (const f of [file, path.join(app.getPath("userData"), "office-bridge.json")]) {
+        try {
+            const c = JSON.parse(fs.readFileSync(f, "utf8"));
+            if (!c.token || !c.port) continue;
+            if (f !== file) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(c, null, 1), { mode: 0o600 }); }
+            return c;
+        } catch { /* nächste Stelle */ }
+    }
     const c = { port: DEFAULT_PORT, token: crypto.randomBytes(18).toString("base64url") };
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(c, null, 1), { mode: 0o600 });
@@ -48,7 +54,8 @@ export function bridgeConfig(): { port: number; token: string } {
 // Befehl, mit dem LibreOffice Chemable startet, wenn es noch nicht läuft
 export function launchCommand(): string[] {
     if (app.isPackaged) return [process.env.APPIMAGE || process.execPath, "--office"];
-    return [process.execPath, app.getAppPath(), "--office"];
+    // Entwicklung (npm start = electron dist/main.js): dieselbe Hauptdatei
+    return [process.execPath, require.main?.filename ?? path.join(app.getAppPath(), "main.js"), "--office"];
 }
 
 export const isEditWindow = (w: BrowserWindow) => editWindows.has(w);
