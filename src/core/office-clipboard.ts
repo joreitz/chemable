@@ -1,6 +1,6 @@
 // src/core/office-clipboard.ts
 // Strukturen für Word, LibreOffice & Co.: Bild in Druckgröße (Beschriftung ≈ 9 pt, wie in der Druckansicht),
-// hochaufgelöst mit DPI-Angabe im PNG, damit es nicht riesig eingefügt wird; Hintergrund weiß oder transparent
+// hochaufgelöst (768 dpi) mit DPI-Angabe im PNG, damit es nicht riesig eingefügt wird; Hintergrund weiß oder transparent
 // (Styles → "PNG transparent"). Dazu SVG als Vektorgrafik (Office 365, LibreOffice, Inkscape).
 import { clipboard, nativeImage } from "electron";
 import { state } from "../state";
@@ -8,7 +8,10 @@ import { uiState } from "./ui-state";
 import { generateSVG } from "../export";
 import { alphaEmbed, crc32, payloadFromSvg, pngWithPayload } from "./embed-data";
 
-const PX = 4;                                         // Bildpunkte pro Druck-Pixel (96 dpi) → 384 dpi
+// Bildpunkte pro Druck-Pixel (96 dpi): 8 → 768 dpi, scharf auch stark vergrößert und im Druck.
+// Sehr große Zeichnungen etwas weniger, damit das Bild handlich bleibt (höchstens ~12 Megapixel).
+const PX = 8, MAX_PIXELS = 12e6;
+export const pxFor = (w: number, h: number) => Math.max(2, Math.min(PX, Math.sqrt(MAX_PIXELS / Math.max(1, w * h))));
 export const printScale = () => Math.min(1, 12 / (uiState.currentFontSize || 16));
 
 // w, h: Druckgröße in px (96 dpi); payload: Chemable-Daten (stecken auch im PNG und SVG)
@@ -46,7 +49,8 @@ export async function renderForOffice(opts: { all?: boolean } = {}): Promise<Ren
     im.src = "data:image/svg+xml;base64," + Buffer.from(svg0, "utf8").toString("base64");
     await im.decode();
     const cv = document.createElement("canvas");
-    cv.width = Math.max(1, Math.round(w * PX)); cv.height = Math.max(1, Math.round(h * PX));
+    const px = pxFor(w, h);
+    cv.width = Math.max(1, Math.round(w * px)); cv.height = Math.max(1, Math.round(h * px));
     const ctx = cv.getContext("2d")!;
     if (!uiState.exportTransparent) { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height); }
     ctx.drawImage(im, 0, 0, cv.width, cv.height);
@@ -60,7 +64,7 @@ export async function renderForOffice(opts: { all?: boolean } = {}): Promise<Ren
     // Im SVG dieselben vollständigen Daten wie im PNG (LibreOffice behält SVGs unverändert)
     if (payload) svg = svg.replace(/<desc id="chemable-data">[\s\S]*?<\/desc>/, () =>
         `<desc id="chemable-data">${payload.replace(/</g, "\\u003c").replace(/&/g, "\\u0026")}</desc>`);
-    let png = pngWithDpi(Buffer.from(cv.toDataURL("image/png").split(",")[1], "base64"), 96 * PX);
+    let png = pngWithDpi(Buffer.from(cv.toDataURL("image/png").split(",")[1], "base64"), 96 * cv.width / w);
     if (payload) png = pngWithPayload(png, payload);
     return { svg, png, dataUrl: "data:image/png;base64," + png.toString("base64"), w, h, widthMm, heightMm, payload };
 }
