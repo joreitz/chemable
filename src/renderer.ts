@@ -36,6 +36,8 @@ import { initProjectSidebar } from "./ui/project-sidebar";
 import { initProject } from "./io/project";
 import { initTablePanel } from "./ui/table-panel";
 import { initReactionTemplates } from "./ui/reaction-templates";
+import { embedId, initEmbedSession, initOfficeExport } from "./io/embed-session";
+import { openOfficeDialog } from "./ui/office-integration";
 import { initResidues, onResiduesChanged, openResiduesFolder } from "./chemistry/residues";
 import { syncStructures, structureLabels } from "./chemistry/structures";
 import { drawGeometryPreview } from "./chemistry/coordination-tool";
@@ -177,6 +179,7 @@ onResiduesChanged(render);
 initResidues();
 initReactionTemplates();
 document.getElementById("btn-residues-folder")?.addEventListener("click", openResiduesFolder);
+document.getElementById("btn-office")?.addEventListener("click", openOfficeDialog);
 const menubarEl = document.getElementById("menubar");
 if (menubarEl) makeDockable(menubarEl, { key: "menubar", zones: ["top", "bottom", "left", "right"], scroll: false });
 const toolbarEl = document.getElementById("toolbar");
@@ -193,4 +196,11 @@ resizeCanvas();
 // Projektordner zuletzt: stellt ggf. Ordner und zuletzt geöffnete Datei wieder her
 initProjectSidebar();
 initTablePanel(render);
-initProject(render);
+if (embedId) {
+    // Struktur aus ONLYOFFICE/LibreOffice bearbeiten
+    initProject(render, { embed: true });
+    initEmbedSession(render);
+} else {
+    initProject(render);
+    initOfficeExport();
+}

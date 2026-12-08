@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, shell, dialog } from 'electron';
 import * as path from 'path';
 import * as https from 'https';
+import { startOfficeBridge, isEditWindow } from './office-bridge';
 
 const REPO = 'joreitz/chemable';
 
@@ -42,7 +43,15 @@ function createWindow() {
   mainWindow.loadFile(path.join(__dirname, '../index.html'));
 }
 
+// Von LibreOffice gestartet (--office): nur die Brücke, kein Hauptfenster; Chemable endet mit dem letzten Fenster.
+// Ein zweiter Start öffnet ein Fenster im laufenden Chemable (sonst wäre der Port der Brücke belegt).
+const officeOnly = process.argv.includes('--office');
+const primary = app.requestSingleInstanceLock();
+if (!primary) app.quit();
+app.on('second-instance', (_e, argv) => { if (app.isReady() && !argv.includes('--office')) createWindow(); });
+
 app.whenReady().then(() => {
+  if (!primary) return;
   ipcMain.handle('get-user-data-path', () => app.getPath('userData'));
 
   ipcMain.handle('check-update', async () => {
@@ -80,6 +89,8 @@ app.whenReady().then(() => {
     return r.response;
   });
   ipcMain.handle('force-close', e => { win(e).destroy(); });
+
+  startOfficeBridge({ indexHtml: path.join(__dirname, '../index.html') });
 
   // Druckansicht (Ansatztabelle): Seite in einem unsichtbaren Fenster drucken oder als PDF speichern
   ipcMain.handle('print-html', async (e, html: string, mode: 'print' | 'pdf', name?: string) => {
@@ -124,8 +135,9 @@ app.whenReady().then(() => {
     autoUpdater.quitAndInstall();
   });
 
-  createWindow();
-  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+  if (!officeOnly) createWindow();
+  else setTimeout(() => { if (!BrowserWindow.getAllWindows().length) app.quit(); }, 90000);
+  app.on('activate', () => { if (!BrowserWindow.getAllWindows().some(w => !isEditWindow(w))) createWindow(); });
 });
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

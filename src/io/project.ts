@@ -227,7 +227,11 @@ export async function openFolderDialog() {
 export const displayName = () => project.file ? path.basename(project.file)
     : project.suggested ? path.basename(project.suggested) : "Untitled";
 
+let titleOverride: string | null = null;
+export function setTitleOverride(t: string | null) { titleOverride = t; updateTitle(); }
+
 function updateTitle() {
+    if (titleOverride) { document.title = titleOverride; return; }
     document.title = `${project.dirty ? "● " : ""}${displayName()}${project.dir ? " — " + path.basename(project.dir) : ""} — Chemable`;
 }
 
@@ -335,10 +339,12 @@ export async function newDrawing(name: string): Promise<boolean> {
 }
 
 // ---------------------------------------------------------------- Start
-export function initProject(r: () => void) {
+// embed: Fenster für eine Struktur aus Office – kein Wiederherstellen, Strg+S und Schließen regelt embed-session
+export function initProject(r: () => void, opts: { embed?: boolean } = {}) {
     render = r;
     state.onChange(() => setDirty(true));
     onStructuresEdited(() => setDirty(true));
+    if (opts.embed) { updateTitle(); return; }
 
     // Strg+S / Strg+Umschalt+S / Strg+O – auch während in einem Feld geschrieben wird
     window.addEventListener("keydown", e => {

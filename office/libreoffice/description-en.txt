@@ -1,0 +1,1 @@
+Chemical structures from Chemable. Insert > Structure from Chemable inserts what is selected in Chemable. Double-click a structure (or right-click > Edit in Chemable) to edit it in Chemable; Ctrl+S there updates the document.

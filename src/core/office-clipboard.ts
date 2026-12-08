@@ -6,23 +6,15 @@ import { clipboard, nativeImage } from "electron";
 import { state } from "../state";
 import { uiState } from "./ui-state";
 import { generateSVG } from "../export";
+import { crc32, payloadFromSvg, pngWithPayload } from "./embed-data";
 
 const PX = 4;                                         // Bildpunkte pro Druck-Pixel (96 dpi) → 384 dpi
 export const printScale = () => Math.min(1, 12 / (uiState.currentFontSize || 16));
 
-export interface Rendered { svg: string; png: Buffer; dataUrl: string; w: number; h: number }   // w, h: Druckgröße in px (96 dpi)
+// w, h: Druckgröße in px (96 dpi); payload: Chemable-Daten (stecken auch im PNG und SVG)
+export interface Rendered { svg: string; png: Buffer; dataUrl: string; w: number; h: number; widthMm: number; heightMm: number; payload: string | null }
 
 // --- PNG: Auflösung (pHYs) eintragen ---
-const CRC_TABLE = (() => {
-    const t = new Uint32Array(256);
-    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
-    return t;
-})();
-function crc32(buf: Buffer): number {
-    let c = 0xffffffff;
-    for (const b of buf) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
-    return (c ^ 0xffffffff) >>> 0;
-}
 export function pngWithDpi(png: Buffer, dpi: number): Buffer {
     const ppm = Math.round(dpi / 0.0254);
     const body = Buffer.alloc(13);
@@ -41,13 +33,15 @@ export function pngWithDpi(png: Buffer, dpi: number): Buffer {
 }
 
 // Auswahl (sonst alles) als SVG und PNG in Druckgröße
-export async function renderForOffice(): Promise<Rendered | null> {
-    const svg0 = generateSVG(state.getAtoms(), state.getBonds(), state.getSelectedAtomIds(), uiState.currentFontSize);
+export async function renderForOffice(opts: { all?: boolean } = {}): Promise<Rendered | null> {
+    const sel = opts.all ? new Set<number>() : state.getSelectedAtomIds();
+    if (!state.getAtoms().length && !state.getGraphics().length) return null;
+    const svg0 = generateSVG(state.getAtoms(), state.getBonds(), sel, uiState.currentFontSize);
     const m = svg0.match(/<svg[^>]*\swidth="([\d.]+)"[^>]*\sheight="([\d.]+)"/);
     if (!svg0 || !m) return null;
     const k = printScale(), w = parseFloat(m[1]) * k, h = parseFloat(m[2]) * k;
     // Druckgröße in pt eintragen (viewBox bleibt), damit Office die Vektorgrafik richtig groß einsetzt
-    const svg = svg0.replace(/(<svg[^>]*\s)width="[\d.]+"([^>]*\s)height="[\d.]+"/, `$1width="${(w * 0.75).toFixed(2)}pt"$2height="${(h * 0.75).toFixed(2)}pt"`);
+    let svg = svg0.replace(/(<svg[^>]*\s)width="[\d.]+"([^>]*\s)height="[\d.]+"/, `$1width="${(w * 0.75).toFixed(2)}pt"$2height="${(h * 0.75).toFixed(2)}pt"`);
     const im = new Image();
     im.src = "data:image/svg+xml;base64," + Buffer.from(svg0, "utf8").toString("base64");
     await im.decode();
@@ -56,8 +50,14 @@ export async function renderForOffice(): Promise<Rendered | null> {
     const ctx = cv.getContext("2d")!;
     if (!uiState.exportTransparent) { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height); }
     ctx.drawImage(im, 0, 0, cv.width, cv.height);
-    const png = pngWithDpi(Buffer.from(cv.toDataURL("image/png").split(",")[1], "base64"), 96 * PX);
-    return { svg, png, dataUrl: "data:image/png;base64," + png.toString("base64"), w, h };
+    const widthMm = w * 25.4 / 96, heightMm = h * 25.4 / 96;
+    const payload = payloadFromSvg(svg0, { widthMm, heightMm });
+    // Im SVG dieselben vollständigen Daten wie im PNG (LibreOffice behält SVGs unverändert)
+    if (payload) svg = svg.replace(/<desc id="chemable-data">[\s\S]*?<\/desc>/, () =>
+        `<desc id="chemable-data">${payload.replace(/</g, "\\u003c").replace(/&/g, "\\u0026")}</desc>`);
+    let png = pngWithDpi(Buffer.from(cv.toDataURL("image/png").split(",")[1], "base64"), 96 * PX);
+    if (payload) png = pngWithPayload(png, payload);
+    return { svg, png, dataUrl: "data:image/png;base64," + png.toString("base64"), w, h, widthMm, heightMm, payload };
 }
 
 const fmt = (os: NodeJS.Platform, kind: "png" | "svg") =>
