@@ -48,7 +48,7 @@ function relayout() {
 
 export function makeDockable(
     el: HTMLElement,
-    opts: { key: string; handle?: HTMLElement; zones?: DockZone[]; scroll?: boolean }
+    opts: { key: string; handle?: HTMLElement; zones?: DockZone[]; scroll?: boolean; initial?: Partial<DockState>; z?: number }
 ) {
     const zones = opts.zones ?? ["top", "left", "right"];
     const handle = opts.handle ?? el;
@@ -56,8 +56,10 @@ export function makeDockable(
     const KEY = "chemable-dock-" + opts.key;
 
     let st: DockState = (() => {
-        try { return { mode: "free", x: 20, y: 20, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; }
-        catch { return { mode: "free", x: 20, y: 20 }; }
+        // ohne gespeicherte Lage: Startlage des Elements (sonst liegen beim ersten Start alle bei 20/20 übereinander)
+        const d: DockState = { mode: "free", x: 20, y: 20, ...opts.initial };
+        try { return { ...d, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; }
+        catch { return d; }
     })();
 
     const entry: Entry = { el, st };
@@ -76,10 +78,10 @@ export function makeDockable(
 
         if (st.mode === "free") {
             s.left = st.x + "px"; s.top = st.y + "px";
-            s.zIndex = "12";
+            s.zIndex = String(opts.z ?? 12);
         } else {
             el.classList.add("dock-" + st.mode);
-            s.zIndex = "20";
+            s.zIndex = String(opts.z ?? 20);
             if (st.mode === "top" || st.mode === "bottom") {
                 s.left = "0"; s.right = "0";
                 s[st.mode === "top" ? "top" : "bottom"] = "0";

@@ -38,6 +38,7 @@ import { initTablePanel } from "./ui/table-panel";
 import { initReactionTemplates } from "./ui/reaction-templates";
 import { embedId, initEmbedSession, initOfficeExport } from "./io/embed-session";
 import { openOfficeDialog } from "./ui/office-integration";
+import { initHelpGuide } from "./ui/help-guide";
 import { initResidues, onResiduesChanged, openResiduesFolder } from "./chemistry/residues";
 import { syncStructures, structureLabels } from "./chemistry/structures";
 import { drawGeometryPreview } from "./chemistry/coordination-tool";
@@ -181,9 +182,9 @@ initReactionTemplates();
 document.getElementById("btn-residues-folder")?.addEventListener("click", openResiduesFolder);
 document.getElementById("btn-office")?.addEventListener("click", openOfficeDialog);
 const menubarEl = document.getElementById("menubar");
-if (menubarEl) makeDockable(menubarEl, { key: "menubar", zones: ["top", "bottom", "left", "right"], scroll: false });
+if (menubarEl) makeDockable(menubarEl, { key: "menubar", zones: ["top", "bottom", "left", "right"], scroll: false, initial: { mode: "top" }, z: 95 });   // Menüs über Explorer (80) und Tabelle (85)
 const toolbarEl = document.getElementById("toolbar");
-if (toolbarEl) makeDockable(toolbarEl, { key: "toolbar", zones: ["left", "right"] });
+if (toolbarEl) makeDockable(toolbarEl, { key: "toolbar", zones: ["left", "right"], initial: { mode: "right" } });
 document.getElementById("btn-shapes")?.addEventListener("click", () => {
     const d = document.getElementById("shape-dialog"); if (d) d.style.display = "block";
 });
@@ -204,3 +205,4 @@ if (embedId) {
     initProject(render);
     initOfficeExport();
 }
+initHelpGuide({ firstStartHint: !embedId });

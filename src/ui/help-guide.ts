@@ -1,0 +1,330 @@
+// src/ui/help-guide.ts
+// Funktionsübersicht (Help → Feature guide…, F1) und einmaliger Hinweis auf das Help-Menü beim ersten Start.
+const HINT_KEY = "chemable-help-hint-seen";
+const IMG = "assets/help/";
+
+interface Section {
+    id: string;
+    title: string;
+    where: string;          // wo man es findet
+    body: string;           // kurzer Text (HTML, statisch)
+    img?: string;
+    marks?: [number, number, string][];   // nummerierte Markierungen auf dem Bild (x %, y %, Text)
+}
+
+const k = (s: string) => `<kbd>${s}</kbd>`;
+
+const SECTIONS: Section[] = [
+    {
+        id: "overview", title: "Where things are", where: "Everything starts from these five areas.",
+        body: `<p>Drag the menu bar or the toolbar to another edge of the window to dock it there.
+               Right-click the canvas for the most common actions on the selection.</p>`,
+        img: "overview.webp",
+        marks: [[46.5, 2.6, "Menu bar: files, templates, edit, view, plugins, help"],
+                [8.7, 29, "Project explorer: drawings and tables of the open folder"],
+                [66, 30, "Canvas: your drawing"],
+                [94, 35, "Toolbar: drawing tools, atom marks, data tools"],
+                [52.7, 65.6, "Reaction table of the drawing"]],
+    },
+    {
+        id: "draw", title: "Drawing", where: "Toolbar → Tools",
+        body: `<ul>
+            <li><b>Draw</b> ${k("D")}: drag from an atom or the empty canvas for a bond. Click a bond again for double and triple.
+                Below it: <b>Wedge</b>, <b>Dash</b> and <b>Attach</b> bonds.</li>
+            <li><b>Lasso</b> ${k("L")} selects, <b>Move</b> ${k("M")} moves atoms (drag the middle of a single bond to curve it),
+                <b>Eraser</b> ${k("E")}, <b>Text</b> ${k("T")}.</li>
+            <li><b>Pan</b> moves the view. Anytime: hold ${k("Space")} and drag, or use the middle mouse button.</li>
+            <li><b>Chosen atom</b>: four element slots for drawing. <b>Open PSE</b> for any other element.</li>
+            <li><b>Length</b> in the menu bar sets the bond length. <b>Edit → Clean up structure</b> ${k("Ctrl+Shift+K")}
+                tidies lengths, angles and rings.</li></ul>`,
+        img: "draw.webp",
+    },
+    {
+        id: "hotkeys", title: "Hotkeys", where: "Edit → Change hotkeys",
+        body: `<p>Point at an atom or bond and type:</p><ul>
+            <li>a letter sets the element (${k("Shift")} for the capital letter, e.g. Cl)</li>
+            <li>${k("1")} ${k("2")} ${k("3")} add a carbon with a single, double or triple bond; on a bond they set its order</li>
+            <li>${k("+")} ${k("−")} ${k("*")} ${k(":")} charge, radical, lone pair; ${k("Del")} deletes</li></ul>
+            <p>${k("Ctrl+Z")} undo, ${k("Ctrl+S")} save, ${k("Ctrl+C")} copy for Word and other Office programs.</p>`,
+        img: "hotkeys.webp",
+    },
+    {
+        id: "pse", title: "Periodic table", where: "Toolbar → Open PSE",
+        body: `<p>Pick any element. It becomes the chosen atom, so the next atoms you draw use it.</p>`,
+        img: "pse.webp",
+    },
+    {
+        id: "shapes", title: "Arrows, shapes and orbitals", where: "Toolbar → Shapes, Orbitals, Geometry · Atom marks",
+        body: `<ul>
+            <li><b>Shapes</b>: reaction, equilibrium and curved arrows, boxes, brackets, line width and corner radius.</li>
+            <li><b>Orbitals</b>: s, p, d, f and hybrid orbitals in glass, comic or flat style, tilted and rotated.</li>
+            <li><b>Geometry</b>: coordination geometries (tetrahedral, octahedral, …) around a central atom.</li>
+            <li><b>Atom</b> row: ⊕ ⊖ charge, • radical, : lone pair.</li></ul>`,
+        img: "shapes.webp",
+    },
+    {
+        id: "templates", title: "Templates and residues", where: "Templates menu · right-click → Save as template / residue",
+        body: `<ul>
+            <li><b>Templates</b> inserts rings and your own templates. Save one: select a structure, right-click → <b>Save as template</b>.</li>
+            <li><b>Residues</b> like OTf or CO<sub>2</sub>Me: draw the group with an <b>Attach</b> bond, select it,
+                right-click → <b>Save as residue</b>. Then type its label as text; it counts in formula and molar mass.
+                <b>File → Residues folder</b> holds them.</li></ul>`,
+        img: "templates.webp",
+    },
+    {
+        id: "structures", title: "Structures and names", where: "Toolbar → Data → Structures",
+        body: `<p>Every structure gets its formula and molar mass. Name it here; the same name means the same compound
+               in every drawing and table of the project folder. <b>Show names on canvas</b> writes the names under the structures.</p>
+               <p><b>KnowItAll</b> looks up names in the KnowItAll database and lists your own named structures first.</p>`,
+        img: "structures.webp",
+    },
+    {
+        id: "project", title: "Project folder", where: "File → Open Folder · explorer on the left",
+        body: `<ul>
+            <li>The explorer shows the drawings, ChemDraw files (.cdxml) and tables of the folder.
+                <b>＋</b> new drawing, <b>▦</b> new table, <b>?</b> how projects work.</li>
+            <li>${k("Ctrl+S")} saves the drawing. Tables save automatically.</li>
+            <li><b>File → Project explorer</b> shows or hides it.</li></ul>`,
+        img: "project.webp",
+    },
+    {
+        id: "table", title: "Reaction tables", where: "Toolbar → Data → Reaction table · ▦ in the explorer",
+        body: `<ul>
+            <li><b>Fill from drawing</b> adds the compounds of the scheme with their molar masses, reagents and solvents from the arrow text.</li>
+            <li>Pick the reference (<b>Ref</b>) and enter its mass or amount; set equivalents. n, m and V of the others follow,
+                densities and concentrations included.</li>
+            <li>Enter the mass of the product for the yield. Notes and the procedure go below the table.</li></ul>`,
+        img: "table.webp",
+    },
+    {
+        id: "export", title: "Copy, print and export tables", where: "Reaction table → Copy ▾, Print…, Export ▾",
+        body: `<ul>
+            <li><b>Copy</b> pastes the table into Word, Excel or an ELN. <b>Copy ▾</b> chooses the columns for copy, print and export.</li>
+            <li><b>Print…</b> lays out the scheme, the table and the procedure on one page; save it as PDF.</li>
+            <li><b>Export ▾</b>: Word (.docx), Excel (.xlsx), LaTeX (.tex or copied) and PDF.</li></ul>`,
+        img: "export.webp",
+    },
+    {
+        id: "reactions", title: "Reaction templates and graph", where: "Toolbar → Data → Apply reaction template, Reaction graph",
+        body: `<ul>
+            <li>Save a table as a reaction type: <b>More ▾ → Save as reaction template</b>.</li>
+            <li><b>Apply reaction template</b>: select starting material and product, pick a type. Chemable draws the arrow with
+                the reagents and fills a new table.</li>
+            <li><b>Reaction graph</b> shows all tables of the project as a network of compounds and reactions. Click to open.</li></ul>`,
+        img: "graph.webp",
+    },
+    {
+        id: "3d", title: "3D, orbitals and calculations", where: "Toolbar → 3D tools · Data → Molecule Data · File → .xyz",
+        body: `<ul>
+            <li><b>Rotate</b> turns a structure in 3D, <b>Align</b> puts a bond onto the y-axis.</li>
+            <li><b>3D view</b> builds a force-field geometry; use it back on the canvas.</li>
+            <li><b>Cube</b> shows cube files and molecular orbitals in several panels; export PNG or project them onto the canvas.</li>
+            <li><b>Molecule Data</b> collects ORCA outputs and cube files per species: energies, NMR shifts and EPR parameters
+                with simulated spectra.</li>
+            <li><b>File → Import / Export .xyz</b> for coordinates.</li></ul>`,
+        img: "view3d.webp",
+    },
+    {
+        id: "office", title: "Word, LibreOffice, ONLYOFFICE", where: "File → Office integration…",
+        body: `<p>Install the add-in once. Then copy a structure (${k("Ctrl+C")} or <b>Edit → Copy for Word</b>),
+               paste it with ${k("Ctrl+V")} and double-click it later to edit it in Chemable. ${k("Ctrl+S")} updates the document.</p>
+               <p><b>Edit → Copy as SVG</b> gives a vector graphic for Office 365, LibreOffice or Inkscape.</p>`,
+        img: "office.webp",
+    },
+    {
+        id: "files", title: "Files, import and export", where: "File menu",
+        body: `<ul>
+            <li><b>Open…</b> drawings (.chem), ChemDraw (.cdxml) and Chemable SVGs. <b>Save</b> / <b>Save As…</b></li>
+            <li><b>Export as SVG / PNG</b> for posters and slides.</li>
+            <li><b>SMILES in-/export</b> and <b>.xyz</b> import and export.</li></ul>`,
+        img: "files.webp",
+    },
+    {
+        id: "view", title: "Styles and view", where: "Toolbar → Data → Styles · View menu · Plugins menu",
+        body: `<ul>
+            <li><b>Styles</b>: font, sizes, line widths and colors for the document or the selection.</li>
+            <li><b>View</b>: valence <b>Warnings</b>, <b>Grid</b>, and <b>Hydrogens</b> on heteroatoms (OH, NH<sub>2</sub>).</li>
+            <li><b>Plugins</b> adds extra tools.</li>
+            <li><b>Help → Check for updates…</b></li></ul>`,
+        img: "styles.webp",
+    },
+];
+
+const CSS = `
+#chem-help-guide { position:fixed; inset:0; z-index:2960; background:rgba(40,44,52,0.35); display:flex; align-items:center; justify-content:center; }
+#chem-help-guide .hg-box { display:flex; width:min(1000px, calc(100vw - 40px)); height:min(700px, calc(100vh - 40px)); background:#fff;
+  border-radius:12px; box-shadow:0 12px 44px rgba(0,0,0,0.28); overflow:hidden; font:13px sans-serif; color:#222; }
+#chem-help-guide nav { width:220px; flex:none; background:#f6f7f9; border-right:1px solid #e6e8ec; padding:14px 8px; overflow:auto; }
+#chem-help-guide nav .hg-head { font-weight:700; font-size:15px; padding:2px 10px 10px; }
+#chem-help-guide nav button { display:block; width:100%; text-align:left; border:0; background:none; padding:7px 10px; border-radius:6px;
+  font:13px sans-serif; color:#333; cursor:pointer; }
+#chem-help-guide nav button:hover { background:#eceef2; }
+#chem-help-guide nav button.on { background:#e3e7ff; color:#3d34c9; font-weight:600; }
+#chem-help-guide main { flex:1; display:flex; flex-direction:column; min-width:0; }
+#chem-help-guide .hg-scroll { flex:1; overflow:auto; padding:20px 26px 10px; }
+#chem-help-guide h2 { margin:0; font-size:18px; }
+#chem-help-guide .hg-where { display:inline-block; margin:6px 0 10px; padding:3px 9px; border-radius:12px; background:#f0f2f6; color:#555; font-size:12px; }
+#chem-help-guide p, #chem-help-guide ul { margin:0 0 8px; line-height:1.5; max-width:720px; }
+#chem-help-guide ul { padding-left:18px; }
+#chem-help-guide li { margin-bottom:3px; }
+#chem-help-guide kbd { font:11px sans-serif; padding:1px 5px; border:1px solid #ccd; border-bottom-width:2px; border-radius:4px; background:#fafafa; }
+#chem-help-guide .hg-pic { position:relative; display:inline-block; margin-top:8px; max-width:100%; }
+#chem-help-guide .hg-pic img { display:block; max-width:100%; max-height:430px; border:1px solid #e3e5ea; border-radius:8px; cursor:zoom-in; }
+#chem-help-guide .hg-mark { position:absolute; width:22px; height:22px; margin:-11px 0 0 -11px; border-radius:50%; background:#4f46e5; color:#fff;
+  font:bold 12px/22px sans-serif; text-align:center; box-shadow:0 0 0 3px #fff, 0 2px 6px rgba(0,0,0,0.3); }
+#chem-help-guide ol.hg-legend { margin:10px 0 0; padding-left:0; list-style:none; }
+#chem-help-guide ol.hg-legend li { display:flex; gap:8px; align-items:center; }
+#chem-help-guide ol.hg-legend span { flex:none; width:18px; height:18px; border-radius:50%; background:#4f46e5; color:#fff; font:bold 11px/18px sans-serif; text-align:center; }
+#chem-help-guide footer { display:flex; align-items:center; gap:8px; padding:10px 26px 12px; border-top:1px solid #eee; }
+#chem-help-guide footer button { padding:5px 14px; border:1px solid #ccc; border-radius:6px; background:#fff; cursor:pointer; font:13px sans-serif; }
+#chem-help-guide footer button.hg-primary { background:#4f46e5; border-color:#4f46e5; color:#fff; }
+#chem-help-guide footer button:disabled { opacity:0.4; cursor:default; }
+#chem-help-zoom { position:fixed; inset:0; z-index:2970; background:rgba(20,22,28,0.75); display:flex; align-items:center; justify-content:center; cursor:zoom-out; }
+#chem-help-zoom img { max-width:calc(100vw - 40px); max-height:calc(100vh - 40px); border-radius:8px; background:#fff; }
+#chem-help-hint { position:fixed; z-index:2940; width:300px; padding:14px 16px 12px; background:#fff; border-radius:10px;
+  box-shadow:0 10px 36px rgba(0,0,0,0.25); font:13px sans-serif; color:#222; line-height:1.45; }
+#chem-help-hint .hh-arrow { position:absolute; width:14px; height:14px; background:#fff; transform:rotate(45deg); margin-left:-7px; }
+#chem-help-hint button { padding:5px 12px; border:1px solid #ccc; border-radius:6px; background:#fff; cursor:pointer; font:13px sans-serif; }
+#chem-help-hint button.hh-primary { background:#4f46e5; border-color:#4f46e5; color:#fff; }
+.chem-help-pulse { position:relative; }
+.chem-help-pulse::after { content:""; position:absolute; inset:-3px; border-radius:8px; pointer-events:none;
+  box-shadow:0 0 0 0 rgba(79,70,229,0.6); animation:chem-help-pulse 1.6s ease-out infinite; }
+@keyframes chem-help-pulse { 0% { box-shadow:0 0 0 0 rgba(79,70,229,0.55); } 100% { box-shadow:0 0 0 12px rgba(79,70,229,0); } }
+`;
+
+function addCss() {
+    if (document.getElementById("chem-help-css")) return;
+    const st = document.createElement("style");
+    st.id = "chem-help-css"; st.textContent = CSS;
+    document.head.appendChild(st);
+}
+
+function zoom(src: string) {
+    const z = document.createElement("div");
+    z.id = "chem-help-zoom";
+    const img = document.createElement("img"); img.src = src;
+    z.appendChild(img);
+    z.onclick = () => z.remove();
+    document.body.appendChild(z);
+}
+
+export function openHelpGuide(startId?: string) {
+    addCss();
+    closeHelpHint(true);
+    document.getElementById("chem-help-guide")?.remove();
+    const back = document.createElement("div");
+    back.id = "chem-help-guide";
+    const box = document.createElement("div");
+    box.className = "hg-box";
+    const nav = document.createElement("nav");
+    nav.innerHTML = `<div class="hg-head">Chemable guide</div>`;
+    const main = document.createElement("main");
+    const scroll = document.createElement("div"); scroll.className = "hg-scroll";
+    const foot = document.createElement("footer");
+    foot.innerHTML = `<button data-go="-1">← Back</button><button class="hg-primary" data-go="1">Next →</button>` +
+                     `<span style="flex:1"></span><span style="color:#999;font-size:12px;">F1 opens this guide</span><button data-close>Close</button>`;
+    main.append(scroll, foot);
+    box.append(nav, main);
+    back.appendChild(box);
+    document.body.appendChild(back);
+
+    let cur = Math.max(0, SECTIONS.findIndex(s => s.id === startId));
+    const navBtns = SECTIONS.map((s, i) => {
+        const b = document.createElement("button");
+        b.textContent = s.title;
+        b.onclick = () => show(i);
+        nav.appendChild(b);
+        return b;
+    });
+    const [prev, next] = [...foot.querySelectorAll<HTMLButtonElement>("[data-go]")];
+
+    function show(i: number) {
+        cur = Math.max(0, Math.min(SECTIONS.length - 1, i));
+        const s = SECTIONS[cur];
+        navBtns.forEach((b, j) => b.classList.toggle("on", j === cur));
+        const marks = (s.marks ?? []).map(([x, y], j) => `<div class="hg-mark" style="left:${x}%;top:${y}%">${j + 1}</div>`).join("");
+        const legend = s.marks ? `<ol class="hg-legend">${s.marks.map(([, , t], j) => `<li><span>${j + 1}</span>${t}</li>`).join("")}</ol>` : "";
+        scroll.innerHTML = `<h2>${s.title}</h2><div class="hg-where">Where: ${s.where}</div>${s.body}` +
+            (s.img ? `<div class="hg-pic"><img src="${IMG + s.img}" alt="">${marks}</div>` : "") + legend;
+        scroll.querySelector("img")?.addEventListener("click", e => zoom((e.target as HTMLImageElement).src));
+        scroll.scrollTop = 0;
+        prev.disabled = cur === 0;
+        next.textContent = cur === SECTIONS.length - 1 ? "Done" : "Next →";
+    }
+    const shut = () => { back.remove(); removeEventListener("keydown", onKey, true); };
+    prev.onclick = () => show(cur - 1);
+    next.onclick = () => cur === SECTIONS.length - 1 ? shut() : show(cur + 1);
+    (foot.querySelector("[data-close]") as HTMLButtonElement).onclick = shut;
+    back.addEventListener("mousedown", e => { if (e.target === back) shut(); });
+    const onKey = (e: KeyboardEvent) => {
+        if (document.getElementById("chem-help-zoom")) {
+            if (e.key === "Escape") { e.stopPropagation(); document.getElementById("chem-help-zoom")?.remove(); }
+            return;
+        }
+        if (e.key === "Escape") shut();
+        else if (e.key === "ArrowDown" || e.key === "ArrowRight" || e.key === "PageDown") show(cur + 1);
+        else if (e.key === "ArrowUp" || e.key === "ArrowLeft" || e.key === "PageUp") show(cur - 1);
+        else return;
+        e.preventDefault(); e.stopPropagation();
+    };
+    addEventListener("keydown", onKey, true);
+    show(cur);
+}
+
+// ---------------------------------------------------------------- Hinweis beim ersten Start
+const helpButton = () => document.getElementById("menu-help");
+
+export function closeHelpHint(seen: boolean) {
+    document.getElementById("chem-help-hint")?.remove();
+    helpButton()?.classList.remove("chem-help-pulse");
+    removeEventListener("resize", placeHint);
+    if (seen) localStorage.setItem(HINT_KEY, "1");
+}
+
+function placeHint() {
+    const hint = document.getElementById("chem-help-hint"), btn = helpButton();
+    if (!hint || !btn) return;
+    const r = btn.getBoundingClientRect(), hr = hint.getBoundingClientRect();
+    const below = r.top + r.height / 2 < innerHeight / 2;
+    const cx = r.left + r.width / 2;
+    const left = Math.max(8, Math.min(innerWidth - hr.width - 8, cx - 40));
+    hint.style.left = left + "px";
+    hint.style.top = (below ? r.bottom + 12 : r.top - hr.height - 12) + "px";
+    const arrow = hint.querySelector(".hh-arrow") as HTMLElement;
+    arrow.style.left = Math.max(14, Math.min(hr.width - 14, cx - left)) + "px";
+    arrow.style.top = below ? "-7px" : "";
+    arrow.style.bottom = below ? "" : "-7px";
+}
+
+export function showHelpHint(force = false) {
+    if (!force && localStorage.getItem(HINT_KEY) === "1") return;
+    const btn = helpButton();
+    if (!btn || !btn.offsetParent) return;
+    addCss();
+    document.getElementById("chem-help-hint")?.remove();
+    const hint = document.createElement("div");
+    hint.id = "chem-help-hint";
+    hint.innerHTML = `<div class="hh-arrow"></div>
+        <div style="font-weight:700;font-size:14px;">New to Chemable?</div>
+        <div style="color:#555;margin:4px 0 12px;"><b>Help → Feature guide</b> shows what Chemable can do and where to find it. Anytime with ${k("F1")}.</div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;"><button data-later>Later</button><button class="hh-primary" data-show>Show guide</button></div>`;
+    document.body.appendChild(hint);
+    (hint.querySelector("kbd") as HTMLElement).style.cssText = "font:11px sans-serif;padding:1px 5px;border:1px solid #ccd;border-bottom-width:2px;border-radius:4px;background:#fafafa;";
+    (hint.querySelector("[data-later]") as HTMLButtonElement).onclick = () => closeHelpHint(true);
+    (hint.querySelector("[data-show]") as HTMLButtonElement).onclick = () => openHelpGuide();
+    btn.classList.add("chem-help-pulse");
+    placeHint();
+    addEventListener("resize", placeHint);
+}
+
+export function initHelpGuide(opts: { firstStartHint: boolean }) {
+    document.getElementById("btn-help-guide")?.addEventListener("click", () => openHelpGuide());
+    helpButton()?.addEventListener("mouseenter", () => { if (document.getElementById("chem-help-hint")) placeHint(); });
+    addEventListener("keydown", e => {
+        if (e.key !== "F1" || e.ctrlKey || e.altKey || e.metaKey) return;
+        e.preventDefault();
+        if (!document.getElementById("chem-help-guide")) openHelpGuide();
+    });
+    // nach dem Andocken der Leisten, damit der Hinweis am richtigen Platz sitzt
+    if (opts.firstStartHint) setTimeout(() => showHelpHint(), 1200);
+}
