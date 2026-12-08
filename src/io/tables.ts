@@ -167,5 +167,5 @@ export function tableCells(t: ReactionTable, results: Map<string, RowResult>, o:
     });
     if (o.skipEmpty) cols = cols.filter(c => rows.some(r => r[c.key] !== ""));
     return { head: cols.map(c => c.label as string), rows: rows.map(r => cols.map(c => r[c.key])),
-             numeric: cols.map(c => !TEXT_COLS.has(c.key)) };
+             numeric: cols.map(c => !TEXT_COLS.has(c.key)), keys: cols.map(c => c.key as string) };
 }

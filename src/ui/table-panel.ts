@@ -2,7 +2,7 @@
 // Ansatztabelle als Leiste am unteren Rand: Zeilen mit Rolle, Verbindung (verknüpft über den Namen),
 // M aus der Zeichnung, Äquivalente, n, m, ρ, c, V, Ausbeute. Speichert automatisch.
 import * as path from "path";
-import { clipboard } from "electron";
+import { clipboard, ipcRenderer } from "electron";
 import { ReactionTable, TableRow, ROLES, Role, readTable, writeTable, computeTable, newRow, fmt, RowResult,
          tableCells, OUT_COLS, OutOptions } from "../io/tables";
 import * as fs from "fs";
@@ -10,7 +10,8 @@ import { project, projectCompounds, compoundKey, resolveMolar, setTableOpener, o
          openFolderDialog, newTable, freeTableName, duplicateTable, openPath, projectTableFiles } from "../io/project";
 import { lookupMolar, knownNameFor } from "../io/compound-lookup";
 import { detectReaction } from "../chemistry/reaction-detect";
-import { openPrintView, tableHtml } from "./print-view";
+import { openPrintView, tableHtml, schemeFor, schemeImage, pageHtml, formatDate } from "./print-view";
+import { tableDocx, tableXlsx, tableLatex, TableDoc } from "../io/table-export";
 import { openReactionGraph } from "./reaction-graph";
 import { openTemplatePicker, drawTemplate, templateFromTable, saveTemplate, openTemplatesFolder } from "./reaction-templates";
 import { state } from "../state";
@@ -287,6 +288,7 @@ export function initTablePanel(render: () => void = () => {}) {
             button("Print…", "Ready to print: number, date, scheme, table and procedure – print, save as PDF or copy", () => {
                 if (table && file) openPrintView(table, file, tableCells(table, results, outSettings()));
             }),
+            exportMenu(),
             moreMenu(),
             button("×", "Close the table", close));
         head.append(info, tools);
@@ -480,6 +482,68 @@ export function initTablePanel(render: () => void = () => {}) {
             status.textContent += ` · ${det.arrows} arrows – used the first; select a step to choose`;
     }
 
+    // --- Export: Word, Excel, LaTeX, PDF (Spalten und Optionen wie beim Kopieren) ---
+    async function exportTable(kind: "docx" | "xlsx" | "tex" | "copy-tex" | "pdf") {
+        if (!table || !file) return;
+        const t = table, src = file, o = outSettings(), c = tableCells(t, results, o);
+        const base = (t.title || "Reaction").replace(/[\\/:*?"<>|]/g, "-");
+        try {
+            if (kind === "pdf") {
+                const p = await ipcRenderer.invoke("print-html", pageHtml(t, c, schemeFor(t, src)), "pdf", base);
+                if (p) status.textContent = `Saved ${path.basename(p)} ✓`;
+                return;
+            }
+            const scheme = kind === "docx" ? schemeFor(t, src) : null;
+            const doc: TableDoc = { title: t.title, date: formatDate(t.date), notes: t.notes, cells: c, vertical: o.vertical,
+                                    scheme: scheme ? await schemeImage(scheme) : null };
+            if (kind === "copy-tex") { clipboard.writeText(tableLatex(doc)); status.textContent = "LaTeX copied ✓"; return; }
+            const fmt = { docx: { name: "Word document", title: "Export as Word" }, xlsx: { name: "Excel workbook", title: "Export as Excel" },
+                          tex: { name: "LaTeX", title: "Export as LaTeX" } }[kind];
+            const p: string | null = await ipcRenderer.invoke("dialog-save-as", { title: fmt.title, name: fmt.name, ext: kind,
+                defaultPath: path.join(path.dirname(src), `${base}.${kind}`) });
+            if (!p) return;
+            fs.writeFileSync(p, kind === "docx" ? tableDocx(doc) : kind === "xlsx" ? tableXlsx(doc) : tableLatex(doc));
+            status.textContent = `Saved ${path.basename(p)} ✓`;
+        } catch (e) {
+            alert("Export failed: " + (e as Error).message);
+        }
+    }
+
+    function exportMenu(): HTMLElement {
+        const b = css(document.createElement("button"), "padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px;border:1px solid #ccc;background:#fff;color:#222;");
+        b.textContent = "Export ▾"; b.title = "Save as Word, Excel, LaTeX or PDF (columns and options as for Copy)";
+        b.onclick = () => {
+            const old = document.getElementById("table-export-menu");
+            if (old) { old.remove(); return; }
+            const box = css(document.createElement("div"), "position:fixed;z-index:3000;background:#fff;border:1px solid #ccc;border-radius:8px;" +
+                "box-shadow:0 6px 20px rgba(0,0,0,.2);padding:4px;font-size:12px;display:flex;flex-direction:column;min-width:170px;");
+            box.id = "table-export-menu";
+            const r = b.getBoundingClientRect();
+            box.style.left = Math.max(8, Math.min(r.right - 170, innerWidth - 180)) + "px";
+            box.style.bottom = (innerHeight - r.top + 6) + "px";
+            const off = (e: MouseEvent) => {
+                if (box.contains(e.target as Node) || e.target === b) return;
+                box.remove(); removeEventListener("mousedown", off, true);
+            };
+            const item = (label: string, tip: string, kind: Parameters<typeof exportTable>[0]) => {
+                const it = css(document.createElement("button"), "text-align:left;padding:6px 10px;border:none;background:none;cursor:pointer;border-radius:5px;font-size:12px;");
+                it.textContent = label; it.title = tip;
+                it.onmouseenter = () => it.style.background = "#eef3ff"; it.onmouseleave = () => it.style.background = "none";
+                it.onclick = () => { box.remove(); removeEventListener("mousedown", off, true); exportTable(kind); };
+                return it;
+            };
+            box.append(
+                item("Word (.docx)…", "Title, date, scheme, table and procedure", "docx"),
+                item("Excel (.xlsx)…", "Table and procedure; numbers stay numbers", "xlsx"),
+                item("LaTeX (.tex)…", "Table as tabular, no extra packages needed", "tex"),
+                item("Copy as LaTeX", "Same as LaTeX export, to the clipboard", "copy-tex"),
+                item("PDF…", "The print page as PDF", "pdf"));
+            document.body.appendChild(box);
+            addEventListener("mousedown", off, true);
+        };
+        return b;
+    }
+
     // "More ▾": Duplizieren, als Reaktionsvorlage speichern, Vorlagenordner
     function moreMenu(): HTMLElement {
         const b = css(document.createElement("button"), "padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px;border:1px solid #ccc;background:#fff;color:#222;");
@@ -562,7 +626,7 @@ export function initTablePanel(render: () => void = () => {}) {
         const main = css(document.createElement("button"), "padding:4px 10px;border-radius:6px 0 0 6px;cursor:pointer;font-size:12px;border:1px solid #ccc;background:#fff;color:#222;");
         main.textContent = "Copy"; main.title = "Copy the table (paste into Excel, Word or an ELN)"; main.onclick = copyTable;
         const more = css(document.createElement("button"), "padding:4px 6px;border-radius:0 6px 6px 0;cursor:pointer;font-size:11px;border:1px solid #ccc;border-left:none;background:#fff;color:#444;");
-        more.textContent = "▾"; more.title = "Copy and print settings: columns, empty columns, orientation, decimal comma";
+        more.textContent = "▾"; more.title = "Settings for copy, print and export: columns, empty columns, orientation, decimal comma";
         more.onclick = () => copyMenu(more);
         wrap.append(main, more);
         return wrap;
@@ -585,7 +649,7 @@ export function initTablePanel(render: () => void = () => {}) {
             cb.onchange = () => { set(cb.checked); saveOutSettings(o); };
             l.append(cb, label); return l;
         };
-        box.append(headline("Columns (copy and print)"));
+        box.append(headline("Columns (copy, print, export)"));
         const cols = css(document.createElement("div"), "display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;");
         for (const col of OUT_COLS) cols.append(check(col.label, o.cols[col.key] !== false, v => { o.cols[col.key] = v; }));
         box.append(cols, headline("Options"),

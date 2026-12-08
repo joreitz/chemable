@@ -9,9 +9,10 @@ import { uiState } from "../core/ui-state";
 import { generateSVG } from "../export";
 import { project } from "../io/project";
 import { ReactionTable } from "../io/tables";
+import { pxFor } from "../core/office-clipboard";
 
 export interface Cells { head: string[]; rows: string[][]; numeric: boolean[] }
-interface Scheme { svg: string; w: number; h: number }
+export interface Scheme { svg: string; w: number; h: number }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64");
@@ -35,7 +36,7 @@ export function schemeFor(t: ReactionTable, tableFile: string): Scheme | null {
 // Schriftgröße im Druck etwa 9 pt, unabhängig vom Zoom der Zeichnung
 const schemeScale = () => Math.min(1, 12 / (uiState.currentFontSize || 16));
 
-function formatDate(iso: string): string {
+export function formatDate(iso: string): string {
     const d = new Date(iso + "T00:00");
     return isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { year: "numeric", month: "2-digit", day: "2-digit" });
 }
@@ -90,9 +91,16 @@ async function svgToPng(s: Scheme, scale: number): Promise<string> {
     return cv.toDataURL("image/png");
 }
 
+// Schema als PNG in Druckgröße (für Word-Export)
+export async function schemeImage(s: Scheme): Promise<{ png: Buffer; widthMm: number; heightMm: number }> {
+    const k = schemeScale(), w = s.w * k, h = s.h * k;
+    const url = await svgToPng(s, pxFor(w, h) * k);
+    return { png: Buffer.from(url.split(",")[1], "base64"), widthMm: w * 25.4 / 96, heightMm: h * 25.4 / 96 };
+}
+
 export async function copyPage(t: ReactionTable, c: Cells, scheme: Scheme | null) {
     const k = schemeScale();
-    const img = scheme ? `<p style="text-align:center;"><img src="${await svgToPng(scheme, 4 * k)}" width="${Math.round(scheme.w * k)}" height="${Math.round(scheme.h * k)}"></p>` : "";
+    const img = scheme ? `<p style="text-align:center;"><img src="${await svgToPng(scheme, pxFor(scheme.w * k, scheme.h * k) * k)}" width="${Math.round(scheme.w * k)}" height="${Math.round(scheme.h * k)}"></p>` : "";
     const html = `<html><body><table style="width:100%;border-bottom:1pt solid #000;"><tr><td style="font-size:15pt;font-weight:bold;">${esc(t.title || "Untitled")}</td>` +
         `<td style="text-align:right;">${esc(formatDate(t.date))}</td></tr></table>${img}${tableHtml(c, true)}` +
         (t.notes.trim() ? `<p><b>Procedure</b></p><p style="white-space:pre-wrap;">${esc(t.notes.trim()).replace(/\n/g, "<br>")}</p>` : "") + `</body></html>`;

@@ -82,6 +82,12 @@ app.whenReady().then(() => {
       filters: [{ name: 'Chemable drawing', extensions: ['chem'] }] });
     return r.canceled || !r.filePath ? null : r.filePath;
   });
+  // Speichern unter (Exporte): Titel, Vorschlag, ein Dateityp
+  ipcMain.handle('dialog-save-as', async (e, o: { title: string; defaultPath?: string; name: string; ext: string }) => {
+    const r = await dialog.showSaveDialog(win(e), { title: o.title, defaultPath: o.defaultPath,
+      filters: [{ name: o.name, extensions: [o.ext] }] });
+    return r.canceled || !r.filePath ? null : r.filePath;
+  });
   // Ungespeicherte Änderungen: 0 = speichern, 1 = verwerfen, 2 = abbrechen
   ipcMain.handle('ask-unsaved', async (e, name: string) => {
     const r = await dialog.showMessageBox(win(e), { type: 'question', buttons: ['Save', "Don't save", 'Cancel'],
