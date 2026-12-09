@@ -45,6 +45,8 @@ function buildSvgRichText(text: string, baseFontSize: number): string {
 export interface SvgOptions {
     labels?: boolean; graphics?: boolean;   // false: für Vorschaubilder weglassen
     graphicsList?: Graphic[];               // Grafiken einer anderen (nicht geöffneten) Zeichnung, z. B. für die Druckansicht
+    onBounds?: (b: { minX: number; minY: number; maxX: number; maxY: number }) => void;   // Ausdehnung samt Labels (Weltkoordinaten)
+    padding?: number;                       // Rand um die Atome (Standard 20)
 }
 
 export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set<number>, fontSize: number = 16, opts: SvgOptions = {}): string {
@@ -115,7 +117,7 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
     });
 
     // Grafiken haben schon ihre volle Ausdehnung; Atome bekommen den üblichen Rand
-    const padding = 20;
+    const padding = opts.padding ?? 20;
     if (exportAtoms.length) { minX -= padding; minY -= padding; maxX += padding; maxY += padding; }
     // Ladungs-/Radikal-Badges stehen weiter vom Atom ab als der Rand – sonst werden sie abgeschnitten
     for (const atom of exportAtoms) {
@@ -145,6 +147,7 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
         minX = Math.min(minX, l.x - hw); maxX = Math.max(maxX, l.x + hw); maxY = Math.max(maxY, l.y + hh);
     }
     if (!Number.isFinite(minX)) return "";
+    opts.onBounds?.({ minX, minY, maxX, maxY });
     const width = maxX - minX;
     const height = maxY - minY;
     const offX = -minX;
@@ -160,7 +163,7 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
     let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">\n`;
     svg += `  <style>
     .bond { stroke: #000; stroke-linecap: round; }
-    .atom-text { font-weight: bold; fill: #000; text-anchor: middle; dominant-baseline: central; }
+    .atom-text { font-weight: bold; text-anchor: middle; dominant-baseline: central; }   /* Farbe: fill am Element (CSS würde es überstimmen) */
   </style>\n`;
     if (exportGraphics.some(g => buildPrims(g).some(p => p.shadow))) svg += SHADOW_DEF;
     svg += graphicsSVG(exportGraphics.filter(g => zOf(g) < 0));

@@ -39,6 +39,13 @@ import { initReactionTemplates } from "./ui/reaction-templates";
 import { embedId, initEmbedSession, initOfficeExport } from "./io/embed-session";
 import { openOfficeDialog } from "./ui/office-integration";
 import { initHelpGuide } from "./ui/help-guide";
+import { runScheme } from "./io/scheme-builder";
+import { ipcRenderer } from "electron";
+import * as nodePath from "path";
+
+// Unsichtbares Fenster der Kommandozeile (chemable --scheme …): kein Update-Check, kein Hinweis, Stil nicht zurückschreiben
+const cliMode = new URLSearchParams(location.search).has("cli");
+if (cliMode) (window as any).chemableCli = { runScheme };
 import { initResidues, onResiduesChanged, openResiduesFolder } from "./chemistry/residues";
 import { syncStructures, structureLabels } from "./chemistry/structures";
 import { drawGeometryPreview } from "./chemistry/coordination-tool";
@@ -160,7 +167,7 @@ registerPlugin(analyzerPlugin);
 
 initMoleculeData();
 initRDKit();
-initUpdater();
+if (!cliMode) initUpdater();
 init3DViewer(render);
 initToolbar(render, performUndo);
 initMouseHandler(canvas, render);
@@ -205,4 +212,6 @@ if (embedId) {
     initProject(render);
     initOfficeExport();
 }
-initHelpGuide({ firstStartHint: !embedId });
+initHelpGuide({ firstStartHint: !embedId && !cliMode });
+// Stil zusätzlich als Datei, damit die Kommandozeile ihn auch bei laufendem Chemable lesen kann
+if (!cliMode) ipcRenderer.invoke("get-user-data-path").then((dir: string) => uiState.setStyleMirror(nodePath.join(dir, "style.json"))).catch(() => {});

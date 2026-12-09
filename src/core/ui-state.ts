@@ -48,11 +48,23 @@ class UIState {
         catch { Object.assign(this, STYLE_DEFAULTS); }
     }
     public saveStyle() {
+        localStorage.setItem(STYLE_KEY, JSON.stringify(this.styleObject()));
+        this.writeMirror();
+    }
+    public resetStyle() { Object.assign(this, STYLE_DEFAULTS); localStorage.removeItem(STYLE_KEY); this.writeMirror(); }
+
+    // Kopie des Stils als Datei (<userData>/style.json) für "chemable --scheme"
+    private mirror: string | null = null;
+    public setStyleMirror(file: string) { this.mirror = file; this.writeMirror(); }
+    private styleObject() {
         const s: any = {};
         for (const k of Object.keys(STYLE_DEFAULTS)) s[k] = (this as any)[k];
-        localStorage.setItem(STYLE_KEY, JSON.stringify(s));
+        return s;
     }
-    public resetStyle() { Object.assign(this, STYLE_DEFAULTS); localStorage.removeItem(STYLE_KEY); }
+    private writeMirror() {
+        if (!this.mirror) return;
+        try { require("fs").writeFileSync(this.mirror, JSON.stringify(this.styleObject())); } catch { /* egal */ }
+    }
 }
 
 export const uiState = new UIState();
