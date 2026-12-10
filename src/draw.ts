@@ -1,3 +1,4 @@
+import { crossingBands, visiblePieces, insideBands } from "./core/bond-crossings";
 import { Atom, Bond } from "./types";
 import { wavyPoints } from "./geometry";
 import { radicalCount, pairDots, lonePairDots } from "./chemistry/electrons";
@@ -244,6 +245,7 @@ export function drawScene(
     }
 
     drawables.sort((a, b) => a.z - b.z);
+    const crossings = crossingBands(bonds, atoms, { lineWidth: options.globalLineWidth ?? 2, spacing: options.globalBondSpacing });
 
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -294,6 +296,16 @@ export function drawScene(
                 offset = offset * direction; 
             }
 
+            // Linie mit Lücken, wo eine vordere Bindung kreuzt
+            const bands = crossings.get(bond);
+            const seg = (x1: number, y1: number, x2: number, y2: number) => {
+                if (!bands) { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); return; }
+                for (const [t0, t1] of visiblePieces(x1, y1, x2, y2, bands)) {
+                    ctx.moveTo(x1 + (x2 - x1) * t0, y1 + (y2 - y1) * t0);
+                    ctx.lineTo(x1 + (x2 - x1) * t1, y1 + (y2 - y1) * t1);
+                }
+            };
+
             ctx.beginPath();
             if (bond.type === 1 && bond.bow) {
                 const c = curvedBondPath(a1.x, a1.y, a2.x, a2.y, bond.bow, r1, r2);
@@ -301,12 +313,10 @@ export function drawScene(
                 ctx.quadraticCurveTo(c.cx, c.cy, c.ex, c.ey);
                 ctx.stroke();
             } else if (bond.type === 1) {
-                ctx.moveTo(sx, sy);
-                ctx.lineTo(ex, ey);
+                seg(sx, sy, ex, ey);
                 ctx.stroke(); 
             } else if (bond.type === 7) { // Anknüpfungspunkt: Bindung + Wellenlinie am Ende
-                ctx.moveTo(sx, sy);
-                ctx.lineTo(a2.x, a2.y);
+                seg(sx, sy, a2.x, a2.y);
                 const w = wavyPoints(a2.x, a2.y, ux, uy, len);
                 ctx.moveTo(w[0].x, w[0].y);
                 for (const p of w) ctx.lineTo(p.x, p.y);
@@ -318,29 +328,22 @@ export function drawScene(
 
                 if (isTerminal) {
                     const halfOffset = offset / 2;
-                    ctx.moveTo(sx + nx * halfOffset, sy + ny * halfOffset);
-                    ctx.lineTo(ex + nx * halfOffset, ey + ny * halfOffset);
-                    ctx.moveTo(sx - nx * halfOffset, sy - ny * halfOffset);
-                    ctx.lineTo(ex - nx * halfOffset, ey - ny * halfOffset);
+                    seg(sx + nx * halfOffset, sy + ny * halfOffset, ex + nx * halfOffset, ey + ny * halfOffset);
+                    seg(sx - nx * halfOffset, sy - ny * halfOffset, ex - nx * halfOffset, ey - ny * halfOffset);
                     ctx.stroke();
                 } else {
-                    ctx.moveTo(sx, sy);
-                    ctx.lineTo(ex, ey);
+                    seg(sx, sy, ex, ey);
                     const shiftX = nx * offset;
                     const shiftY = ny * offset;
                     const padding = 3; 
-                    ctx.moveTo(sx + shiftX + ux * padding, sy + shiftY + uy * padding);
-                    ctx.lineTo(ex + shiftX - ux * padding, ey + shiftY - uy * padding);
+                    seg(sx + shiftX + ux * padding, sy + shiftY + uy * padding, ex + shiftX - ux * padding, ey + shiftY - uy * padding);
                     ctx.stroke(); 
                 }
             } else if (bond.type === 3) {
-                ctx.moveTo(sx, sy);
-                ctx.lineTo(ex, ey);
+                seg(sx, sy, ex, ey);
                 const o = 4; 
-                ctx.moveTo(sx + nx * o, sy + ny * o);
-                ctx.lineTo(ex + nx * o, ey + ny * o);
-                ctx.moveTo(sx - nx * o, sy - ny * o);
-                ctx.lineTo(ex - nx * o, ey - ny * o);
+                seg(sx + nx * o, sy + ny * o, ex + nx * o, ey + ny * o);
+                seg(sx - nx * o, sy - ny * o, ex - nx * o, ey - ny * o);
                 ctx.stroke(); 
             } else if (bond.type === 4) { // Reaktionspfeil
                 ctx.moveTo(sx, sy);
@@ -375,6 +378,7 @@ export function drawScene(
                     const cx = sx + (ex - sx) * fraction;
                     const cy = sy + (ey - sy) * fraction;
                     const currentWidth = 1.0 + (4.0 * fraction); 
+                    if (bands && insideBands(cx, cy, bands)) continue;
                     ctx.moveTo(cx + nx * currentWidth, cy + ny * currentWidth);
                     ctx.lineTo(cx - nx * currentWidth, cy - ny * currentWidth);
                 }

@@ -8,8 +8,12 @@ import { ipcRenderer } from "electron";
 import { Atom, Bond } from "../types";
 import { formulaOf, setUserAbbreviations, Counts, ATOMIC_MASS } from "./formula";
 import { ATTACH_BOND } from "../geometry";
+import type { TemplateData } from "../templates";
 
-export interface Residue { names: string[]; file: string; counts: Counts; formula: string; mw: number | null }
+export interface Residue {
+    names: string[]; file: string; counts: Counts; formula: string; mw: number | null;
+    atoms: Atom[]; bonds: Bond[];          // Zeichnung des Rests ohne Anknüpfungsbindung, Anknüpfungsatom zuerst
+}
 
 let dir: string | null = null;
 let residues: Residue[] = [];
@@ -31,7 +35,7 @@ Labels in any drawing that use the name (OTf, CH2OTf, ...) then get the correct 
 Changes are picked up automatically.
 `;
 
-type Analysis = { ok: true; counts: Counts; formula: string; mw: number | null; attach: Atom } | { ok: false; msg: string };
+type Analysis = { ok: true; counts: Counts; formula: string; mw: number | null; attach: Atom; atoms: Atom[]; bonds: Bond[] } | { ok: false; msg: string };
 
 // Rest aus einer Zeichnung bestimmen: Teil, der an der einen Anknüpfungsbindung hängt
 export function analyzeResidue(atoms: Atom[], bonds: Bond[]): Analysis {
@@ -54,7 +58,9 @@ export function analyzeResidue(atoms: Atom[], bonds: Bond[]): Analysis {
     const cb = bonds.filter(b => (seen.has(b.id1) && seen.has(b.id2)) || b === att[0]);
     const fi = formulaOf(comp, cb);
     if (fi.unknown.length) return { ok: false, msg: `Parts without a fixed composition: ${[...new Set(fi.unknown)].join(", ")}` };
-    return { ok: true, counts: fi.counts, formula: fi.formula, mw: fi.mw, attach: atoms.find(a => a.id === start)! };
+    const attach = atoms.find(a => a.id === start)!;
+    return { ok: true, counts: fi.counts, formula: fi.formula, mw: fi.mw, attach,
+             atoms: [attach, ...comp.filter(a => a !== attach)], bonds: cb.filter(b => b !== att[0] && b.type !== 4) };
 }
 
 // "TfO" mit Anknüpfung an O -> auch "OTf" (die Zusammensetzung ist in beiden Richtungen gleich)
@@ -86,7 +92,7 @@ function load() {
             const base = f.replace(/\.chem$/i, "").split(",").map(s => s.trim()).filter(n => n && !validName(n));
             if (!base.length) continue;
             const names = withReversed(base, r.attach.element);
-            list.push({ names, file: path.join(dir, f), counts: r.counts, formula: r.formula, mw: r.mw });
+            list.push({ names, file: path.join(dir, f), counts: r.counts, formula: r.formula, mw: r.mw, atoms: r.atoms, bonds: r.bonds });
             for (const n of names) map[n] = r.counts;
         } catch (e) { console.warn(`Residue ${f}: ${(e as Error).message}`); }
     }
@@ -134,3 +140,23 @@ export function saveResidue(names: string[], atoms: Atom[], bonds: Bond[]): { ok
 }
 
 export const openResiduesFolder = () => { if (dir) ipcRenderer.invoke("open-path", dir); };
+
+// Rest als Vorlage: gezeichnete Struktur, angehängt über das Anknüpfungsatom (erstes Atom)
+export function residueTemplate(r: Residue): TemplateData {
+    const ids = new Map(r.atoms.map((a, i) => [a.id, i + 1] as [number, number]));
+    const lens = r.bonds.map(b => {
+        const p = r.atoms.find(a => a.id === b.id1)!, q = r.atoms.find(a => a.id === b.id2)!;
+        return Math.hypot(p.x - q.x, p.y - q.y);
+    }).filter(l => l > 1).sort((x, y) => x - y);
+    const cx = r.atoms.reduce((t, a) => t + a.x, 0) / r.atoms.length, cy = r.atoms.reduce((t, a) => t + a.y, 0) / r.atoms.length;
+    return {
+        atoms: r.atoms.map(a => ({ id: ids.get(a.id)!, element: a.element, x: a.x - cx, y: a.y - cy,
+                                   charge: a.charge, customLabel: a.customLabel })),
+        bonds: r.bonds.map(b => ({ id1: ids.get(b.id1)!, id2: ids.get(b.id2)!, type: b.type })),
+        refLen: lens.length ? lens[Math.floor(lens.length / 2)] : 60,
+    };
+}
+
+// Rest als Abkürzung: ein beschriftetes Atom (zählt in Summenformel und Molmasse)
+export const labelTemplate = (name: string): TemplateData =>
+    ({ atoms: [{ id: 1, element: "R", x: 0, y: 0, customLabel: name }], bonds: [] });

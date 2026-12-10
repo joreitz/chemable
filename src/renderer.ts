@@ -107,7 +107,12 @@ function render() {
             }
         });
         
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = `${uiState.currentFontSize}px sans-serif`;
         pendingTemplatePreview.atoms.forEach(a => {
+            // Beschriftete Atome (Rest als Label, O, N …) mit Text, sonst ein Punkt
+            const label = a.customLabel || (a.element !== "C" ? a.element : "");
+            if (label) { ctx.fillText(label, a.x + uiState.panX, a.y + uiState.panY); return; }
             ctx.beginPath();
             ctx.arc(a.x + uiState.panX, a.y + uiState.panY, 4, 0, 2*Math.PI);
             ctx.fill();

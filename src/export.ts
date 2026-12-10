@@ -1,4 +1,5 @@
 // src/export.ts
+import { crossingBands, visiblePieces, insideBands } from "./core/bond-crossings";
 import { Atom, Bond } from "./types";
 import { wavyPoints } from "./geometry";
 import { radicalCount, pairDots, lonePairDots } from "./chemistry/electrons";
@@ -195,6 +196,7 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
     });
 
     drawables.sort((a, b) => a.z - b.z);
+    const crossings = crossingBands(exportBonds, exportAtoms, { lineWidth: 2, spacing: uiState ? uiState.globalBondSpacing : 6, offX, offY });
 
     drawables.forEach(item => {
         if (item.type === 'bond') {
@@ -226,15 +228,20 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
             const ey = y2 - (dy / len) * r2;
 
             const offset = bond.spacing || (uiState ? uiState.globalBondSpacing : 6);
+            // Linie mit Lücken, wo eine vordere Bindung kreuzt
+            const bands = crossings.get(bond);
+            const line = (ax: number, ay: number, bx: number, by: number) =>
+                (bands ? visiblePieces(ax, ay, bx, by, bands) : [[0, 1]]).map(([t0, t1]) =>
+                    `  <line class="bond" x1="${ax + (bx - ax) * t0}" y1="${ay + (by - ay) * t0}" x2="${ax + (bx - ax) * t1}" y2="${ay + (by - ay) * t1}" style="${styleObj}" />\n`).join("");
 
             if (bond.type === 1 && bond.bow) {
                 const c = curvedBondPath(x1, y1, x2, y2, bond.bow, r1, r2);
                 svg += `  <path class="bond" d="M ${c.sx} ${c.sy} Q ${c.cx} ${c.cy} ${c.ex} ${c.ey}" fill="none" style="${styleObj}" />\n`;
             } else if (bond.type === 1) {
-                svg += `  <line class="bond" x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" style="${styleObj}" />\n`;
+                svg += line(sx, sy, ex, ey);
             } else if (bond.type === 7) {
                 const w = wavyPoints(x2, y2, dx / len, dy / len, len);
-                svg += `  <line class="bond" x1="${sx}" y1="${sy}" x2="${x2}" y2="${y2}" style="${styleObj}" />\n`;
+                svg += line(sx, sy, x2, y2);
                 svg += `  <polyline points="${w.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(" ")}" fill="none" style="${styleObj}" />\n`;
             } else if (bond.type === 2) {
                 const a1Conns = allBonds.filter(b => b.id1 === a1.id || b.id2 === a1.id).length;
@@ -242,19 +249,19 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
                 
                 if (a1Conns === 1 || a2Conns === 1) {
                     const hOff = offset / 2;
-                    svg += `  <line class="bond" x1="${sx + nx * hOff}" y1="${sy + ny * hOff}" x2="${ex + nx * hOff}" y2="${ey + ny * hOff}" style="${styleObj}" />\n`;
-                    svg += `  <line class="bond" x1="${sx - nx * hOff}" y1="${sy - ny * hOff}" x2="${ex - nx * hOff}" y2="${ey - ny * hOff}" style="${styleObj}" />\n`;
+                    svg += line(sx + nx * hOff, sy + ny * hOff, ex + nx * hOff, ey + ny * hOff);
+                    svg += line(sx - nx * hOff, sy - ny * hOff, ex - nx * hOff, ey - ny * hOff);
                 } else {
                     const dir = calculateBondOffsetDirection(a1, a2, allBonds, allAtoms);
                     const shX = nx * (offset * dir), shY = ny * (offset * dir);
                     const px = (dx / len) * 3, py = (dy / len) * 3; 
-                    svg += `  <line class="bond" x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" style="${styleObj}" />\n`;
-                    svg += `  <line class="bond" x1="${sx + shX + px}" y1="${sy + shY + py}" x2="${ex + shX - px}" y2="${ey + shY - py}" style="${styleObj}" />\n`;
+                    svg += line(sx, sy, ex, ey);
+                    svg += line(sx + shX + px, sy + shY + py, ex + shX - px, ey + shY - py);
                 }
             } else if (bond.type === 3) {
-                svg += `  <line class="bond" x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" style="${styleObj}" />\n`;
-                svg += `  <line class="bond" x1="${sx + nx*offset}" y1="${sy + ny*offset}" x2="${ex + nx*offset}" y2="${ey + ny*offset}" style="${styleObj}" />\n`;
-                svg += `  <line class="bond" x1="${sx - nx*offset}" y1="${sy - ny*offset}" x2="${ex - nx*offset}" y2="${ey - ny*offset}" style="${styleObj}" />\n`;
+                svg += line(sx, sy, ex, ey);
+                svg += line(sx + nx * offset, sy + ny * offset, ex + nx * offset, ey + ny * offset);
+                svg += line(sx - nx * offset, sy - ny * offset, ex - nx * offset, ey - ny * offset);
             } else if (bond.type === 4) { 
                 svg += `  <line class="bond" x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" style="${styleObj}" />\n`;
                 const headlen = 12;
@@ -273,6 +280,7 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
                     const frac = i / 5;
                     const cx = sx + (ex - sx) * frac, cy = sy + (ey - sy) * frac;
                     const cw = 1.0 + (4.0 * frac); 
+                    if (bands && insideBands(cx, cy, bands)) continue;
                     svg += `  <line class="bond" x1="${cx + nx * cw}" y1="${cy + ny * cw}" x2="${cx - nx * cw}" y2="${cy - ny * cw}" style="${styleObj}" />\n`;
                 }
             }

@@ -25,7 +25,12 @@ const angDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a
 
 export function insertTemplate(templateName: string, render: () => void) {
     const t = MOLECULE_TEMPLATES[templateName];
-    if (!t) return;
+    if (t) insertTemplateData(t, render);
+}
+
+// Beliebige Zeichnung als Vorlage platzieren (z. B. einen Rest aus dem Residues-Ordner)
+export function insertTemplateData(t: TemplateData, render: () => void) {
+    if (!t.atoms.length) return;
     pendingTemplate = t;
     templatePhase = "hover"; anchor = null; flipped = false; orientAngle = 0;
     setMode("draw"); state.clearSelection(); render();
@@ -35,14 +40,19 @@ function centroidOf(p: { x: number; y: number }[]) {
     let cx = 0, cy = 0; p.forEach(q => { cx += q.x; cy += q.y; });
     return { x: cx / p.length, y: cy / p.length };
 }
-function refBondLength(t: TemplateData) {
-    const b = t.bonds[0];
+const fuseIndex = (t: TemplateData) => Math.min(t.fuse ?? 0, Math.max(0, t.bonds.length - 1));
+// Gezeichnete Länge der Fusionsbindung (an eine Bindung anlegen) bzw. Bezugslänge der Vorlage
+function fuseLength(t: TemplateData) {
+    const b = t.bonds[fuseIndex(t)];
+    if (!b) return 60;
     const a1 = t.atoms.find(a => a.id === b.id1)!, a2 = t.atoms.find(a => a.id === b.id2)!;
     return Math.hypot(a2.x - a1.x, a2.y - a1.y) || 60;
 }
+const refBondLength = (t: TemplateData) => t.refLen ?? fuseLength(t);
+// Tiefe (z) bestimmt nur die Reihenfolge der Bindungen – die Zeichnung selbst bleibt flach
 function cloneScaled(t: TemplateData, k: number) {
     return {
-        atoms: t.atoms.map(a => ({ ...a, x: a.x * k, y: a.y * k })) as Atom[],
+        atoms: t.atoms.map(({ z: _z, ...a }) => ({ ...a, x: a.x * k, y: a.y * k })) as Atom[],
         bonds: t.bonds.map(b => ({ ...b })) as Bond[]
     };
 }
@@ -70,7 +80,7 @@ function resolveAnchor(x: number, y: number): Anchor {
     const hitAtom = findAtomNearPosition(x, y, atoms, 20);
     if (hitAtom && hitAtom.element !== "TEXT" && hitAtom.element !== "DUMMY")
         return { kind: "atom", atomId: hitAtom.id };
-    const hitBond = getBondAtCoords(x, y, bonds, atoms);
+    const hitBond = pendingTemplate?.bonds.length ? getBondAtCoords(x, y, bonds, atoms) : null;
     if (hitBond && hitBond.type !== 4) return { kind: "bond", bond: hitBond };
     return { kind: "free", x, y };
 }
@@ -104,16 +114,17 @@ function buildPreview(mx: number, my: number) {
     const atoms = state.getAtoms();
     templateTargetAtom = null; templateTargetBond = null;
     const refLen = refBondLength(pendingTemplate);
+    const fi = fuseIndex(pendingTemplate);
 
     if (anc.kind === "bond") {
         const a1 = atoms.find(a => a.id === anc.bond.id1), a2 = atoms.find(a => a.id === anc.bond.id2);
         if (!a1 || !a2) return null;
         const tgtLen = Math.hypot(a2.x - a1.x, a2.y - a1.y) || uiState.currentBondLength;
-        const { atoms: tA, bonds: tB } = cloneScaled(pendingTemplate, tgtLen / refLen);
-        if (isSimpleRing(pendingTemplate)) alignFusionTypes(tB, anc.bond.type);
+        const { atoms: tA, bonds: tB } = cloneScaled(pendingTemplate, tgtLen / fuseLength(pendingTemplate));
+        if (fi === 0 && isSimpleRing(pendingTemplate)) alignFusionTypes(tB, anc.bond.type);
         templateTargetBond = anc.bond;
 
-        const p1 = tA.find(a => a.id === tB[0].id1)!, p2 = tA.find(a => a.id === tB[0].id2)!;
+        const p1 = tA.find(a => a.id === tB[fi].id1)!, p2 = tA.find(a => a.id === tB[fi].id2)!;
         const c = centroidOf(tA);
         // Seite: Ring landet dort, wo die Maus ist (gilt in hover UND orient)
         const mouseCross = (a2.x - a1.x) * (my - a1.y) - (a2.y - a1.y) * (mx - a1.x);
@@ -229,9 +240,9 @@ export function placeTemplate(render: () => void) {
     state.saveState();
     const idMap = new Map<number, number>();
     const skip = new Set<number>();
-    const fuse = pendingTemplatePreview.bonds[0];
+    const fuse = pendingTemplatePreview.bonds[pendingTemplate ? fuseIndex(pendingTemplate) : 0];
 
-    if (templateTargetBond) {
+    if (templateTargetBond && fuse) {
         idMap.set(fuse.id1, templateTargetBond.id1);
         idMap.set(fuse.id2, templateTargetBond.id2);
         skip.add(fuse.id1); skip.add(fuse.id2);

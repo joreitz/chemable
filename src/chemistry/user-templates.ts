@@ -17,14 +17,14 @@ export function deleteUserTemplate(name: string) {
 }
 
 export function saveSelectionAsTemplate(name: string, targetLen = 60): { ok: boolean; msg: string } {
-    if (!name.trim()) return { ok: false, msg: "Name fehlt." };
+    if (!name.trim()) return { ok: false, msg: "Enter a name." };
     const atoms = state.getAtoms(), bonds = state.getBonds(), sel = state.getSelectedAtomIds();
     const picked = atoms.filter(a => sel.has(a.id) && a.element !== "TEXT" && a.element !== "DUMMY");
-    if (picked.length < 2) return { ok: false, msg: "Mindestens 2 Atome markieren." };
+    if (picked.length < 2) return { ok: false, msg: "Select at least 2 atoms." };
 
     const ids = new Set(picked.map(a => a.id));
     const inner = bonds.filter(b => ids.has(b.id1) && ids.has(b.id2) && b.type !== 4);
-    if (!inner.length) return { ok: false, msg: "Auswahl enthält keine Bindung." };
+    if (!inner.length) return { ok: false, msg: "The selection has no bond." };
 
     const anchorBond = inner[0];                                  // = spätere Fusionsbindung
     const order = [anchorBond.id1, anchorBond.id2,
@@ -48,12 +48,14 @@ export function saveSelectionAsTemplate(name: string, targetLen = 60): { ok: boo
                      x: (a.x - cx) * k, y: (a.y - cy) * k,
                      charge: a.charge, customLabel: a.customLabel };
         }),
-        bonds: [anchorBond, ...inner.filter(b => b !== anchorBond)]
-            .map(b => ({ id1: idMap.get(b.id1)!, id2: idMap.get(b.id2)!, type: b.type }))
+        // Reihenfolge bleibt (spätere Bindung liegt bei Kreuzungen vorn), Fusionsbindung per Index
+        bonds: inner.map(b => ({ id1: idMap.get(b.id1)!, id2: idMap.get(b.id2)!, type: b.type })),
+        fuse: 0,
+        refLen: targetLen,
     };
 
     const store = loadUserTemplates();
     store[name] = tpl; persist(store);
     MOLECULE_TEMPLATES[name] = tpl;
-    return { ok: true, msg: `Template "${name}" gespeichert (${tpl.atoms.length} Atome).` };
+    return { ok: true, msg: `Template "${name}" saved (${tpl.atoms.length} atoms).` };
 }

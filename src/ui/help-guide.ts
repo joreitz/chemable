@@ -63,12 +63,16 @@ const SECTIONS: Section[] = [
         img: "shapes.webp",
     },
     {
-        id: "templates", title: "Templates and residues", where: "Templates menu · right-click → Save as template / residue",
+        id: "templates", title: "Templates and residues", where: "Templates menu · Ctrl+T searches · right-click → Save as template / residue",
         body: `<ul>
-            <li><b>Templates</b> inserts rings and your own templates. Save one: select a structure, right-click → <b>Save as template</b>.</li>
+            <li><b>Templates</b> ${k("Ctrl+T")}: type to search, ${k("Enter")} takes the first hit. <b>Rings</b>, <b>3D</b> drawings in perspective
+                (chair with axial and equatorial H, boat, decalin, adamantane, norbornane, cubane, glucose …) and your own templates.</li>
+            <li>Point at an atom to attach, at a bond to fuse, or at empty space; click, turn with the mouse, click again.</li>
+            <li>Where bonds cross, the bond in front leaves a small gap in the one behind. The bond drawn last is in front.</li>
+            <li>Save your own: select a structure, right-click → <b>Save as template</b>.</li>
             <li><b>Residues</b> like OTf or CO<sub>2</sub>Me: draw the group with an <b>Attach</b> bond, select it,
-                right-click → <b>Save as residue</b>. Then type its label as text; it counts in formula and molar mass.
-                <b>File → Residues folder</b> holds them.</li></ul>`,
+                right-click → <b>Save as residue</b>. Its label counts in formula and molar mass. Residues are listed under
+                Templates too: click for the structure, <b>Label</b> for the abbreviation. <b>File → Residues folder</b> holds them.</li></ul>`,
         img: "templates.webp",
     },
     {

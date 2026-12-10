@@ -11,6 +11,7 @@ import { getBondAtCoords, isAttachStub } from "../geometry";
 import { calculateNewAtomPosition, replaceElement } from "../chemistry";
 import { deleteSelection } from "../ui/context-menu";
 import { cleanUp } from "../chemistry/layout";
+import { focusTemplateSearch } from "../ui/template-menu";
 import { Atom, Bond } from "../types";
 
 // Element-Tasten über einem Atom (wie in ChemDraw). Groß/klein zählt: Shift+C = Cl.
@@ -114,6 +115,7 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
         else if (isCtrl && key === hotkeys.cut) { cutSelection(render); event.preventDefault(); }
         else if (isCtrl && key === hotkeys.undo) { performUndo(); event.preventDefault(); }
         else if (isCtrl && event.shiftKey && key === "k") { cleanUp(render); event.preventDefault(); }
+        else if (isCtrl && !event.shiftKey && key === "t") { focusTemplateSearch(); event.preventDefault(); }
         
         else if (!isCtrl) {
             if (key === hotkeys.draw) { uiState.currentBondType = 1; setMode("draw"); }
