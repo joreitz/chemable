@@ -56,7 +56,7 @@ export const TEMPLATES_3D: { name: string; aliases: string[]; data: TemplateData
         name: "Adamantane", aliases: ["Adamantan", "adamantyl", "diamondoid"],
         data: { fuse: 3, refLen: 60,
             atoms: [{ id: 1, element: "C", x: 54, y: -43.9, z: -18 }, { id: 2, element: "C", x: -40.7, y: -57.4, z: 0 }, { id: 3, element: "C", x: 12, y: -87.2, z: -18 }, { id: 4, element: "C", x: -70.4, y: -5.6, z: 12 }, { id: 5, element: "C", x: -26.4, y: 36.5, z: 12 }, { id: 6, element: "C", x: 16.5, y: 41.4, z: 36 }, { id: 7, element: "C", x: -11.3, y: 95.7, z: 36 }, { id: 8, element: "C", x: 68.3, y: 14, z: 12 }, { id: 9, element: "C", x: -27.6, y: -0.2, z: 48 }, { id: 10, element: "C", x: 25.5, y: 6.7, z: -48 }],
-            bonds: [{ id1: 1, id2: 10, type: 1 }, { id1: 10, id2: 5, type: 1 }, { id1: 3, id2: 1, type: 1 }, { id1: 2, id2: 3, type: 1 }, { id1: 1, id2: 8, type: 1 }, { id1: 2, id2: 4, type: 1 }, { id1: 4, id2: 5, type: 1 }, { id1: 5, id2: 7, type: 1 }, { id1: 8, id2: 6, type: 1 }, { id1: 7, id2: 6, type: 1 }, { id1: 2, id2: 9, type: 5 }, { id1: 9, id2: 6, type: 5 }] },
+            bonds: [{ id1: 1, id2: 10, type: 1 }, { id1: 10, id2: 5, type: 1 }, { id1: 3, id2: 1, type: 1 }, { id1: 2, id2: 3, type: 1 }, { id1: 1, id2: 8, type: 1 }, { id1: 2, id2: 4, type: 1 }, { id1: 4, id2: 5, type: 1 }, { id1: 5, id2: 7, type: 1 }, { id1: 8, id2: 6, type: 1 }, { id1: 7, id2: 6, type: 1 }, { id1: 2, id2: 9, type: 5 }, { id1: 6, id2: 9, type: 5 }] },
     },
     {
         name: "β-D-Glucopyranose (chair)", aliases: ["glucose", "Glucose", "sugar", "Zucker", "pyranose"],

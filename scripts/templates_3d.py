@@ -142,13 +142,14 @@ m, P = embed('C12C3C4C1C5C2C3C45')
 atoms, bonds = project(m, frame_cube(m, P), (20, 25))
 emit('Cubane', ['Cuban', 'cube'], atoms, bonds, fuse=(0, 1), root=0)
 
-# Adamantan: Lehrbuchzeichnung (gleich lange Bindungen, vordere Brücke als Keile, hintere Bindung unterbrochen)
+# Adamantan: Lehrbuchzeichnung (gleich lange Bindungen, vordere Brücke als Keile, beide breit an der vorderen CH2,
+# hintere Bindung unterbrochen)
 pts = {1: (378, 195), 2: (507, 122), 3: (610, 228), 4: (305, 322), 5: (413, 425), 6: (518, 437),
        7: (450, 570), 8: (645, 370), 9: (410, 335), 10: (540, 352)}
 depth = {1: 0, 2: -0.3, 3: -0.3, 4: 0.2, 5: 0.2, 6: 0.6, 7: 0.6, 8: 0.2, 9: 0.8, 10: -0.8}
 s = 1 / 147.0; cx = sum(p[0] for p in pts.values()) / 10; cy = sum(p[1] for p in pts.values()) / 10
 atomsA = [('C', (pts[i][0] - cx) * s, (pts[i][1] - cy) * s, depth[i]) for i in range(1, 11)]
-bA = [(1, 2, 1), (2, 3, 1), (1, 4, 1), (4, 5, 1), (3, 10, 1), (10, 5, 1), (5, 7, 1), (7, 6, 1), (3, 8, 1), (8, 6, 1), (1, 9, 5), (9, 6, 5)]
+bA = [(1, 2, 1), (2, 3, 1), (1, 4, 1), (4, 5, 1), (3, 10, 1), (10, 5, 1), (5, 7, 1), (7, 6, 1), (3, 8, 1), (8, 6, 1), (1, 9, 5), (6, 9, 5)]
 emit('Adamantane', ['Adamantan', 'adamantyl', 'diamondoid'], atomsA, [(i - 1, j - 1, t) for i, j, t in bA], fuse=(0, 1), root=2)
 
 # beta-D-Glucopyranose (4C1): C4 links oben, C1 rechts unten, Ring-O hinten rechts
