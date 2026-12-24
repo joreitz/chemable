@@ -9,6 +9,7 @@ original files, so other tools (or an analytics library) can read and write it.
 <project>/
   analytics/
     overview.json             columns and ★ compounds of the overview table (shared by everyone using the folder)
+    _rxn_<table>/             reaction control files of a reaction table (listed in the table under "control")
     <compound name>/          one folder per compound (name as in Chemable, e.g. "2" or "ethyl benzoate")
       data.json               the entries (format below)
       ethylbenzoate-11/       attached files, copied in: TopSpin experiment folders, .jdx, .pdf, .png, .mnova …

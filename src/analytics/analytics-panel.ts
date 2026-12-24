@@ -441,6 +441,9 @@ function drawMain(main: HTMLElement, onCount: () => void, focusId?: string) {
 // Platzhalter berechneter Felder (Formel, Masse) für die Anzeige
 function resolvedAuto(m: MethodDef, e: DataEntry) { return resolvedValues(m, e, { formula: currentInfo?.formula }); }
 
+// Großansicht eines Bildes (auch für die Reaktionskontrolle in der Ansatztabelle)
+export function showPicture(p: string, caption: string) { zoom(p, caption); }
+
 // Großansicht; mit pick: Klick ins Spektrum übernimmt den nächsten Peak in die Tabelle
 type Pick = { s: import("./spectra").Spectrum1D; add: (x: number) => void; method: MethodDef };
 function zoom(p: string, caption: string, pick?: Pick) {

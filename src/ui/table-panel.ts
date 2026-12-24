@@ -21,6 +21,11 @@ import { askText } from "./prompt";
 import { onStructuresChanged, getRecords, renameStructure, onStructureRenamed } from "../chemistry/structures";
 import { REAGENTS } from "../chemistry/reagents";
 import { goToCompound } from "./structure-menu";
+import { importPath } from "../analytics/importers";
+import { emptyData } from "../analytics/model";
+import { filePath, removeFile } from "../analytics/store";
+import { showPicture } from "../analytics/analytics-panel";
+import { webUtils } from "electron";
 
 const css = (el: HTMLElement, s: string) => { el.style.cssText = s; return el; };
 const KEY = "chemable-table-panel";
@@ -417,8 +422,65 @@ export function initTablePanel(render: () => void = () => {}) {
             "background:#f6f7f9;border-radius:6px;padding:4px 6px;display:none;");
         preview.title = "Procedure as printed";
 
-        root.append(grip, head, scroller, notes, preview);
+        root.append(grip, head, scroller, notes, preview, controlStrip(t));
         recompute();
+    }
+
+    // --- Reaktionskontrolle: Roh-NMR, DC-Foto o. Ä. zur Tabelle (eine Zeile, Dateien im Projekt) ---
+    function controlStrip(t: ReactionTable): HTMLElement {
+        const strip = css(document.createElement("div"),
+            "margin:-4px 12px 8px;flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;color:#666;min-height:22px;");
+        const holder = () => emptyData(t.controlDir ?? "_rxn_" + path.basename(file ?? "table").replace(/\.[^.]+$/, ""));
+        const attach = async (paths: string[]) => {
+            t.controlDir = holder().compound;
+            const d = holder();
+            for (const p of paths) {
+                try {
+                    const r = await importPath(d, p);
+                    (t.control ??= []).push({ file: r.file.file, original: r.file.original, kind: r.file.kind, preview: r.file.preview });
+                } catch (e) { alert("Could not attach the file: " + (e as Error).message); }
+            }
+            scheduleSave(); strip.replaceWith(controlStrip(t));
+        };
+        const lab = css(document.createElement("span"), "font-weight:600;color:#555;");
+        lab.textContent = "Reaction control";
+        lab.title = "Crude NMR, TLC photo or another spectrum to check the reaction – drop a file here";
+        strip.appendChild(lab);
+        const d = holder();
+        for (const f of t.control ?? []) {
+            const chip = css(document.createElement("span"), "display:inline-flex;align-items:center;gap:5px;border:1px solid #e1e4ea;border-radius:6px;padding:1px 6px 1px 2px;background:#fff;");
+            if (f.preview) {
+                const img = css(document.createElement("img"), "height:20px;max-width:46px;object-fit:contain;cursor:zoom-in;") as HTMLImageElement;
+                img.src = "file://" + filePath(d, f.preview).split(path.sep).map(encodeURIComponent).join("/");
+                img.title = "Enlarge";
+                img.onclick = () => showPicture(filePath(d, f.preview!), `Reaction control · ${t.title}`);
+                chip.appendChild(img);
+            }
+            const a = css(document.createElement("a"), "color:#2a62d4;cursor:pointer;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;");
+            a.textContent = f.file; a.title = `Open with the default program\nfrom ${f.original}`;
+            a.onclick = () => ipcRenderer.invoke("open-path", filePath(d, f.file));
+            const x = css(document.createElement("a"), "color:#b42318;cursor:pointer;");
+            x.textContent = "×"; x.title = "Remove";
+            x.onclick = () => {
+                removeFile(d, f.file); if (f.preview && f.preview !== f.file) removeFile(d, f.preview);
+                t.control = (t.control ?? []).filter(q => q !== f); scheduleSave(); strip.replaceWith(controlStrip(t));
+            };
+            chip.append(a, x);
+            strip.appendChild(chip);
+        }
+        const add = css(document.createElement("a"), "color:#2a62d4;cursor:pointer;");
+        add.textContent = t.control?.length ? "+ Add" : "+ Add spectrum";
+        add.title = "NMR (TopSpin folder via drop), JCAMP-DX, PDF, picture";
+        add.onclick = async () => { const ps: string[] | null = await ipcRenderer.invoke("dialog-open-analytics", false); if (ps?.length) await attach(ps); };
+        strip.appendChild(add);
+        strip.ondragover = e => { e.preventDefault(); strip.style.background = "#eef2fc"; };
+        strip.ondragleave = () => { strip.style.background = ""; };
+        strip.ondrop = e => {
+            e.preventDefault(); e.stopPropagation(); strip.style.background = "";
+            const ps = [...(e.dataTransfer?.files ?? [])].map(f => webUtils?.getPathForFile ? webUtils.getPathForFile(f) : (f as any).path).filter(Boolean) as string[];
+            if (ps.length) attach(ps);
+        };
+        return strip;
     }
 
     function addRows(rows: TableRow[]) {

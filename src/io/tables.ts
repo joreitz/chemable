@@ -30,6 +30,9 @@ export interface ReactionTable {
     reference: string | null;    // Bezugssubstanz (1 equiv)
     rows: TableRow[];
     drawing?: string;            // Zeichnung, zu der die Tabelle gehört (relativ zum Tabellenordner)
+    // Reaktionskontrolle (Roh-NMR, DC-Foto …): Dateien in <Projekt>/analytics/_rxn_<Tabelle>/
+    control?: { file: string; original: string; kind: string; preview?: string; caption?: string }[];
+    controlDir?: string;         // Ordnername unter analytics/ (bleibt beim Umbenennen der Tabelle gleich)
 }
 
 export const newRowId = () => "r" + Math.random().toString(36).slice(2, 9);

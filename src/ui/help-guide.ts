@@ -111,7 +111,9 @@ const SECTIONS: Section[] = [
             <li>Enter the mass of the product for the yield. Notes and the procedure go below the table.</li>
             <li>Placeholders in the procedure are filled in for print, export and copy: <code>{SM}</code> / <code>{P}</code>
                 starting material / product, <code>{SM.m}</code> mg, <code>{SM.n}</code> mmol, <code>{MeOH.V}</code> mL,
-                <code>{NaBH4.equiv}</code>, <code>{P.yield}</code> %. A grey preview shows the result.</li></ul>`,
+                <code>{NaBH4.equiv}</code>, <code>{P.yield}</code> %. A grey preview shows the result.</li>
+            <li><b>Reaction control</b> under the notes: attach the crude NMR, a TLC photo or another spectrum (or drop it there).
+                The file is copied into the project.</li></ul>`,
         img: "table.webp",
     },
     {
