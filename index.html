@@ -422,7 +422,7 @@
         </div>
         <div style="font-size: 13px; font-weight: 600; margin-bottom: 4px;">Mouse over an atom or bond</div>
         <div style="display: grid; grid-template-columns: 70px 1fr; gap: 3px 10px; font-size: 12.5px; color: #444; margin-bottom: 8px;">
-            <b>letters</b><span>set the element (atom)</span>
+            <b>letters</b><span>set the element (atom) · capitals: groups like Ph, TMS (see below)</span>
             <b>1 2 3</b><span>atom: add a C with a single/double/triple bond · bond: set the order</span>
             <b>Del</b><span>delete the selection, else the atom or bond</span>
             <b>Ctrl+A</b><span>select everything on the canvas</span>
@@ -432,7 +432,12 @@
         </div>
         <label style="font-size: 12.5px; display: block; margin-bottom: 3px;">Element keys (Shift = capital letter)</label>
         <input type="text" id="hk-elements" style="width: 100%; box-sizing: border-box; font-family: monospace; font-size: 12px; margin-bottom: 4px;">
-        <div style="font-size: 11.5px; color: #888; margin-bottom: 15px;">Mode keys (d, m, e, l, a, t) take priority.</div>
+        <label style="font-size: 12.5px; display: block; margin-bottom: 3px;">Group keys: abbreviation or SMILES</label>
+        <input type="text" id="hk-groups" style="width: 100%; box-sizing: border-box; font-family: monospace; font-size: 12px; margin-bottom: 4px;">
+        <div style="font-size: 11.5px; color: #888; margin-bottom: 15px; line-height: 1.4;">
+            e.g. <code>P=Ph T=TMS 4={C1CCC1}</code>. An end atom becomes the group, otherwise it is attached;
+            a SMILES binds with its first atom. Group keys also override 1/2/3.
+            Over an atom these keys come first; elsewhere d, m, e, l, a, t switch the tool.</div>
         <button id="hk-btn-save" class="btn-primary">Save</button>
         <button id="hk-btn-close" class="btn-secondary">Cancel</button>
     </div>

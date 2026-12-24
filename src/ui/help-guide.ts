@@ -46,6 +46,8 @@ const SECTIONS: Section[] = [
         id: "hotkeys", title: "Hotkeys", where: "Edit → Change hotkeys",
         body: `<p>Point at an atom or bond and type:</p><ul>
             <li>a letter sets the element (${k("Shift")} for the capital letter, e.g. Cl)</li>
+            <li>capitals add groups: ${k("P")} Ph, ${k("M")} Me, ${k("E")} Et, ${k("O")} OMe, ${k("A")} Ac, ${k("T")} TMS.
+                Set your own in the dialog, also as SMILES, e.g. <code>4={C1CCC1}</code></li>
             <li>${k("1")} ${k("2")} ${k("3")} add a carbon with a single, double or triple bond; on a bond they set its order</li>
             <li>${k("+")} ${k("−")} ${k("*")} ${k(":")} charge, radical, lone pair; ${k("Del")} deletes</li></ul>
             <p>${k("Ctrl+Z")} undo, ${k("Ctrl+S")} save, ${k("Ctrl+C")} copy for Word and other Office programs.</p>`,

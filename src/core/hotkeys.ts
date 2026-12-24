@@ -13,6 +13,7 @@ import { deleteSelection } from "../ui/context-menu";
 import { cleanUp } from "../chemistry/layout";
 import { focusTemplateSearch } from "../ui/template-menu";
 import { selectAll } from "./selection";
+import { parseGroupKeys, applyGroupKey, DEFAULT_GROUP_KEYS } from "../chemistry/group-keys";
 import { px, zoomAt, resetZoom } from "./view";
 import { Atom, Bond } from "../types";
 
@@ -54,6 +55,9 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
     function hoverKey(k: string): boolean {
         const h = hovered();
         if (!h.atom && !h.bond) return false;
+        // Eigene Gruppen-Tasten (Abkürzung oder SMILES) gehen vor Elementen und 1/2/3
+        const grp = h.atom ? parseGroupKeys(hotkeys.groups ?? DEFAULT_GROUP_KEYS).get(k) : undefined;
+        if (h.atom && grp) return applyGroupKey(h.atom, grp, render);
         const elKeys = parseElementKeys(hotkeys.elements || DEFAULT_ELEMENT_KEYS);
         if (h.atom && elKeys.has(k)) {
             const el = elKeys.get(k)!;
@@ -130,13 +134,13 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
         }
         
         else if (!isCtrl) {
-            if (key === hotkeys.draw) { uiState.currentBondType = 1; setMode("draw"); }
+            // Über einem Atom oder einer Bindung zuerst die belegten Element-/Gruppen-Tasten, sonst die Werkzeuge
+            if (event.key !== hotkeys.text && !event.altKey && hoverKey(event.key)) { event.preventDefault(); }
+            else if (key === hotkeys.draw) { uiState.currentBondType = 1; setMode("draw"); }
             else if (key === hotkeys.move) { setMode("move"); }
             else if (key === hotkeys.erase) { setMode("erase"); }
             else if (key === hotkeys.select) { setMode("select"); }
             else if (key === hotkeys.arrow) { setMode("arrow"); }
-            
-            else if (key !== hotkeys.text && !isTypingTarget(event.target) && hoverKey(event.key)) { event.preventDefault(); }
             else if (key === hotkeys.text) {
                 const atoms = state.getAtoms();
                 const hoveredAtom = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, px(20));
@@ -190,6 +194,7 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
         (document.getElementById('hk-undo') as HTMLInputElement).value = hotkeys.undo || 'z';
         (document.getElementById('hk-text') as HTMLInputElement).value = hotkeys.text || 't';
         (document.getElementById('hk-elements') as HTMLInputElement).value = hotkeys.elements || DEFAULT_ELEMENT_KEYS;
+        (document.getElementById('hk-groups') as HTMLInputElement).value = hotkeys.groups ?? DEFAULT_GROUP_KEYS;
         if (hotkeyDialog) hotkeyDialog.style.display = 'block';
     });
 
@@ -205,6 +210,7 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
         hotkeys.text = (document.getElementById('hk-text') as HTMLInputElement).value.toLowerCase() || 't';
         const el = (document.getElementById('hk-elements') as HTMLInputElement).value.trim();
         hotkeys.elements = el && parseElementKeys(el).size ? el : DEFAULT_ELEMENT_KEYS;
+        hotkeys.groups = (document.getElementById('hk-groups') as HTMLInputElement).value.trim();   // leer = keine
         
         localStorage.setItem('chemable-hotkeys', JSON.stringify(hotkeys));
         if (hotkeyDialog) hotkeyDialog.style.display = 'none';
