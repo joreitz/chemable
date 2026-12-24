@@ -1,0 +1,116 @@
+# Chemable analytics: data format and plugin interface
+
+Chemable stores analytical data per compound inside the project folder. Everything is plain JSON plus the
+original files, so other tools (or an analytics library) can read and write it.
+
+## Folder layout
+
+```
+<project>/
+  analytics/
+    <compound name>/          one folder per compound (name as in Chemable, e.g. "2" or "ethyl benzoate")
+      data.json               the entries (format below)
+      ethylbenzoate-11/       attached files, copied in: TopSpin experiment folders, .jdx, .pdf, .png, .mnova …
+      11.preview.svg          preview pictures made by Chemable (spectrum plots, PDF page 1 as PNG)
+```
+
+If a compound is renamed, Chemable finds its folder again by `key` (a hash of the canonical SMILES) and renames it.
+
+## data.json
+
+```json
+{
+  "type": "chemable-analytics",
+  "version": 1,
+  "compound": "2",
+  "key": "47e1358e0da3",
+  "smiles": "CCOC(=O)c1ccccc1",
+  "formula": "C₉H₁₀O₂",
+  "entries": [
+    {
+      "id": "k3j2h1",
+      "method": "nmr-1h",
+      "values": {
+        "freq": "400",
+        "solvent": "CDCl3",
+        "peaks": [["8.05", "d", "7.6", "2", ""], ["4.38", "q", "7.1", "2", "OCH2"]]
+      },
+      "files": [
+        { "file": "spec.pdf", "original": "/home/…/spec.pdf", "kind": "pdf", "preview": "spec.preview.png" }
+      ],
+      "created": 1766600000000,
+      "hidden": false
+    }
+  ]
+}
+```
+
+- `values`: one string per field; table fields are rows × columns in the order of the method's `columns`.
+- `files[].kind`: `image`, `pdf`, `svg`, `jcamp`, `bruker`, `mnova`, `csv`, `epr`, `other`.
+- `hidden: true` keeps the entry out of the SI.
+
+## Methods
+
+A method describes the fields of a measurement and the SI line. Built-in ids: `nmr-1h`, `nmr-13c`, `nmr-x`,
+`nmr-2d`, `ir`, `hrms`, `ms`, `uvvis`, `fluor`, `cd`, `epr`, `mp`, `rf`, `rotation`, `ea`, `xray`, `other`.
+Your own methods are JSON files in `<user data>/analytics-methods/` (Analytics → Methods… → Open folder) and
+replace built-in methods with the same id.
+
+```json
+{
+  "id": "my-dsc",
+  "label": "DSC",
+  "group": "Thermal",
+  "fields": [
+    { "key": "rate", "label": "Heating rate", "type": "number", "unit": "K/min" },
+    { "key": "tg", "label": "Tg", "type": "text" },
+    { "key": "events", "label": "Events", "type": "table",
+      "columns": [{ "key": "t", "label": "T (°C)" }, { "key": "kind", "label": "Event", "options": ["endo", "exo"] }],
+      "row": "{t}[ ({kind})]", "join": ", " },
+    { "key": "trace", "label": "Thermogram", "type": "image" }
+  ],
+  "line": "DSC ({rate} K/min) <i>T</i><sub>g</sub> = {tg} °C[, {events}]"
+}
+```
+
+Field types: `text`, `number`, `choice` (with `options`), `table` (with `columns`, `row`, `join`), `image`.
+Optional: `unit`, `placeholder`, `format` (`solvent`, `formula`, `ion`, `nucleus`) and `auto`
+(`formula`, `ms-formula`, `ms-calcd`, `ea-calcd` – calculated from the structure when left empty).
+
+SI line template: `{key}` inserts a value, `[ … ]` is left out when a value directly inside is empty,
+`<i> <b> <sup> <sub>` are kept as formatting, `\[` and `\]` give square brackets.
+
+## Plugin interface
+
+Plugins get a context with `analytics`:
+
+```ts
+onLoad(ctx) {
+  ctx.analytics.registerMethod({ id: "gpc", label: "GPC", fields: [...], line: "GPC (THF) M<sub>n</sub> = {mn}" });
+  ctx.analytics.registerImporter({
+    id: "my-raman", label: "Raman (.spc)",
+    test: p => p.toLowerCase().endsWith(".spc"),
+    run: async (p, io) => {
+      const file = io.copy(p);                                   // copy into the compound folder
+      const preview = io.write("raman.preview.svg", svgText);    // optional preview picture
+      return { method: "raman", values: { laser: "785" }, file: { file, kind: "other", preview } };
+    },
+  });
+}
+```
+
+Importers run before the built-in ones, so a plugin can take over a format (e.g. better peak picking for
+JCAMP files).
+
+## What Chemable reads itself
+
+| Source | Read |
+| --- | --- |
+| Pasted SI text, MestReNova multiplet report | 1H/13C/other nuclei NMR, 2D correlations, IR, HRMS, MS, UV/Vis, mp, Rf, [α], EA |
+| Bruker TopSpin experiment folder | nucleus, frequency, solvent, temperature, 1D spectrum (1r), 2D spectrum (2rr), peaklist.xml, 2D type from the pulse program |
+| JCAMP-DX (.jdx/.dx) | XYDATA (AFFN, ASDF compressed), XYPOINTS, PEAK TABLE; IR band picking, 13C peak picking, MS peaks |
+| Bruker EPR (.DSC + .DTA) | field axis, microwave frequency, temperature, g at the zero crossing |
+| CSV/TXT (two columns) | spectrum preview |
+| PDF | page 1 as preview picture |
+| PNG/JPG/SVG | as picture |
+| MestReNova .mnova | attached only (closed format) |

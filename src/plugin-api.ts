@@ -8,6 +8,11 @@ export interface ChemableContext {
     render: () => void;        // Neu: Damit Plugins das Canvas aktualisieren können
     showMessage: (msg: string) => void;
     drawOverlay: (data: any) => void; 
+    // Analytik (docs/analytics-format.md): eigene Messmethoden und Datei-Importer anmelden
+    analytics?: {
+        registerMethod: (m: import("./analytics/model").MethodDef) => void;
+        registerImporter: (i: import("./analytics/importers").Importer) => void;
+    };
 }
 
 export interface ChemablePlugin {

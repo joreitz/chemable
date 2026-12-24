@@ -124,6 +124,17 @@ const SECTIONS: Section[] = [
         img: "export.webp",
     },
     {
+        id: "analytics", title: "Analytics and SI", where: "Toolbar → Data → Analytics · right-click a structure → Analytics…",
+        body: `<ul>
+            <li>Per named compound: NMR (all nuclei, 2D), IR, HRMS, MS, UV/Vis, CD, EPR, mp, Rf, [α], elemental analysis and more.
+                Each entry gives the finished SI line; HRMS and EA values are calculated from the structure.</li>
+            <li><b>Paste SI text</b> reads the lines from MestReNova (multiplet report), TopSpin or an SI.
+                <b>Import</b> or drop files: TopSpin folders, JCAMP-DX, EPR (.DSC/.DTA), CSV, PDF, pictures. They are copied into the project.</li>
+            <li><b>Methods…</b>: build your own format – fields and table columns with <b>+</b>, an example picture and the SI line.</li>
+            <li><b>SI layout…</b> arranges once where heading, structure, procedure, data lines and spectra go.
+                <b>SI document…</b> lays out all compounds: print, PDF or copy to Word.</li></ul>`,
+    },
+    {
         id: "reactions", title: "Reaction templates and graph", where: "Toolbar → Data → Apply reaction template, Reaction graph",
         body: `<ul>
             <li>Save a table as a reaction type: <b>More ▾ → Save as reaction template</b>. The procedure comes along:

@@ -8,6 +8,17 @@ import { copyForWord, copyAsSvg } from "../core/office-clipboard";
 import { moleculesOf, autoNumber, clearNumbers, numberable, startRenumber, finishRenumber, renumbering, setRenumberListener } from "../chemistry/atom-numbers";
 import { findAtomNearPosition } from "../geometry";
 import { toWorld, px } from "../core/view";
+import { openAnalytics } from "../analytics/analytics-panel";
+import { getLive, getRecords } from "../chemistry/structures";
+import type { Atom } from "../types";
+
+// Name der Struktur (markiert oder unter dem Mauszeiger) für die Analytik
+function analyticsName(mols: Atom[][], under: Atom | null | undefined): string | null {
+    const ids = new Set((mols[0] ?? (under ? [under] : [])).map(a => a.id));
+    const live = getLive().find(s => s.atomIds.some(id => ids.has(id)));
+    const name = live ? getRecords().get(live.id)?.name.trim() : "";
+    return name || null;
+}
 
 let menuEl: HTMLDivElement | null = null;
 let dlgEl: HTMLDivElement | null = null;
@@ -80,6 +91,7 @@ export function openContextMenu(clientX: number, clientY: number) {
         { label: n ? "Copy as SVG (vector)" : "Copy all as SVG (vector)", off: false, run: () => { copyAsSvg(); } },
         { label: "Clean up structure", off: n < 1, run: () => { cleanUp(renderFn); } },
         ...numberItems,
+        { label: "Analytics…", off: false, run: () => { openAnalytics(analyticsName(mols, under) ?? undefined); } },
         { label: "Apply reaction template…", off: n < 1, run: applyReactionTemplate },
         { label: "Duplicate", off: n < 1, run: duplicateSelection },
         { label: "Delete", off: n < 1, run: deleteSelection },

@@ -1,5 +1,7 @@
 import { ChemablePlugin, ChemableContext } from "./plugin-api";
 import { state } from "./state";
+import { registerMethod } from "./analytics/methods";
+import { registerImporter } from "./analytics/importers";
 
 const activePlugins: ChemablePlugin[] = [];
 
@@ -11,6 +13,7 @@ const context: ChemableContext = {
     showMessage: (msg: string) => {
         alert(msg); 
     },
+    analytics: { registerMethod, registerImporter },
     drawOverlay: (data: any) => {
         console.log("Plugin möchte Overlay zeichnen:", data);
     }
