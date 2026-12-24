@@ -2,7 +2,7 @@
 // Explorer links (wie in VS Code): Dateien des Projektordners, aktuelle Datei hervorgehoben,
 // neue Zeichnung anlegen, Klick öffnet die Datei.
 import * as path from "path";
-import { project, onProjectChanged, getTree, TreeNode, openPath, openFolderDialog, setProjectDir, rescan, newDrawing, newTable, openTable, onFolderOpened } from "../io/project";
+import { project, onProjectChanged, getTree, TreeNode, openPath, openFolderDialog, setProjectDir, rescan, newDrawing, newTable, openTable, onFolderOpened, tableDrawing } from "../io/project";
 import { showProjectIntro } from "./project-intro";
 
 const KEY = "chemable-explorer";
@@ -35,10 +35,16 @@ export function initProjectSidebar() {
         return b;
     }
 
-    function fileRow(n: TreeNode, depth: number): HTMLElement {
+    function fileRow(n: TreeNode, depth: number, child = false): HTMLElement {
         const row = css(document.createElement("div"),
             `display:flex;align-items:center;gap:6px;padding:3px 8px 3px ${10 + depth * 14}px;cursor:pointer;border-radius:5px;margin:0 4px;` +
             "white-space:nowrap;overflow:hidden;");
+        if (child) {
+            // Tabelle unter ihrer Zeichnung
+            const hook = css(document.createElement("span"), "color:#bbb;flex:none;margin-right:-2px;");
+            hook.textContent = "└";
+            row.appendChild(hook);
+        }
         row.title = n.path;
         if (n.dir) {
             const open = !collapsed.has(n.path);
@@ -119,9 +125,24 @@ export function initProjectSidebar() {
             setTimeout(() => inp.focus(), 0);
         }
 
+        // Tabellen erscheinen eingerückt unter der Zeichnung, zu der sie gehören (wenn es die im Projekt gibt)
+        const files: TreeNode[] = [];
+        const collect = (nodes: TreeNode[]) => nodes.forEach(n => n.dir ? collect(n.children ?? []) : files.push(n));
+        collect(getTree());
+        const drawings = new Set(files.filter(f => !f.name.toLowerCase().endsWith(".chemtable")).map(f => path.resolve(f.path)));
+        const under = new Map<string, TreeNode[]>(), nested = new Set<string>();
+        for (const f of files) {
+            if (!f.name.toLowerCase().endsWith(".chemtable")) continue;
+            const d = tableDrawing(f.path);
+            if (!d || !drawings.has(d)) continue;
+            (under.get(d) ?? under.set(d, []).get(d)!).push(f);
+            nested.add(f.path);
+        }
         const walk = (nodes: TreeNode[], depth: number) => nodes.forEach(n => {
+            if (nested.has(n.path)) return;
             body.appendChild(fileRow(n, depth));
             if (n.dir && !collapsed.has(n.path)) walk(n.children ?? [], depth + 1);
+            for (const t of under.get(path.resolve(n.path)) ?? []) body.appendChild(fileRow(t, depth + 1, true));
         });
         walk(getTree(), 0);
         if (!getTree().length && !creating) {

@@ -10,6 +10,7 @@ import { project, projectCompounds, compoundKey, resolveMolar, setTableOpener, o
          openFolderDialog, newTable, freeTableName, duplicateTable, openPath, projectTableFiles } from "../io/project";
 import { lookupMolar, knownNameFor } from "../io/compound-lookup";
 import { detectReaction } from "../chemistry/reaction-detect";
+import { sameCompoundName } from "../chemistry/compound-match";
 import { openPrintView, tableHtml, schemeFor, schemeImage, pageHtml, formatDate } from "./print-view";
 import { tableDocx, tableXlsx, tableLatex, TableDoc } from "../io/table-export";
 import { openReactionGraph } from "./reaction-graph";
@@ -414,8 +415,11 @@ export function initTablePanel(render: () => void = () => {}) {
         if (!table || !file) return;
         const t = table, tFile = file;
         const linked = t.drawing ? path.resolve(path.dirname(tFile), t.drawing) : null;
-        if (linked && project.file && linked !== project.file &&
-            !confirm(`This table belongs to ${path.basename(linked)}, but ${path.basename(project.file)} is open. Fill it from the open drawing anyway?`)) return;
+        // Die Tabelle gehört zu einer anderen Zeichnung: diese öffnen (die offene wird im Projekt automatisch gespeichert)
+        if (linked && linked !== project.file) {
+            if (fs.existsSync(linked)) { if (!(await openPath(linked))) return; }
+            else if (project.file && !confirm(`This table belongs to ${path.basename(linked)}, which no longer exists. Fill it from ${path.basename(project.file)}?`)) return;
+        }
         const det = detectReaction();
         if (det.ambiguous) {
             alert(`The drawing has ${det.arrows} reaction arrows. Select one step first: draw a lasso around its arrow ` +
@@ -427,15 +431,20 @@ export function initTablePanel(render: () => void = () => {}) {
             return;
         }
         status.textContent = "Detecting…";
-        // Unbenannte Strukturen bekommen einen Namen (gleicher Name = gleiche Verbindung):
-        // aus der KnowItAll-Datenbank, sonst die nächste freie Nummer im Projekt
+        // Unbenannte Strukturen bekommen einen Namen (gleicher Name = gleiche Verbindung): den Namen bzw. die
+        // Nummer derselben Struktur an anderer Stelle im Projekt, sonst aus der KnowItAll-Datenbank,
+        // sonst die nächste freie Nummer im Projekt
         const recs = getRecords(), atoms = state.getAtoms(), bonds = state.getBonds();
         const used = new Set([...projectCompounds().map(c => c.key), ...[...recs.values()].map(r => compoundKey(r.name))]);
         const named: string[] = [];
         for (const { s } of det.structures) {
-            if (recs.get(s.id)?.name.trim()) continue;
+            const rec = recs.get(s.id);
+            if (rec?.name.trim()) continue;
             const ids = new Set(s.atomIds);
-            let name = await knownNameFor(generateSmiles(atoms.filter(a => ids.has(a.id)), bonds.filter(b => ids.has(b.id1) && ids.has(b.id2) && b.type !== 4)));
+            const smi = generateSmiles(atoms.filter(a => ids.has(a.id)), bonds.filter(b => ids.has(b.id1) && ids.has(b.id2) && b.type !== 4));
+            const same = await sameCompoundName(smi, rec?.formula ?? "", projectCompounds());
+            if (same) { renameStructure(s.id, same); named.push(same); continue; }
+            let name = await knownNameFor(smi);
             if (!name || used.has(compoundKey(name))) { let i = 1; while (used.has(compoundKey(String(i)))) i++; name = String(i); }
             used.add(compoundKey(name));
             renameStructure(s.id, name);

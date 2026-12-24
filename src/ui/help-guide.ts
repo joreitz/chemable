@@ -88,16 +88,19 @@ const SECTIONS: Section[] = [
     {
         id: "project", title: "Project folder", where: "File → Open Folder · explorer on the left",
         body: `<ul>
-            <li>The explorer shows the drawings, ChemDraw files (.cdxml) and tables of the folder.
-                <b>＋</b> new drawing, <b>▦</b> new table, <b>?</b> how projects work.</li>
-            <li>${k("Ctrl+S")} saves the drawing. Tables save automatically.</li>
+            <li>The explorer shows the drawings, ChemDraw files (.cdxml) and tables of the folder. Each table sits
+                under the drawing it belongs to. <b>＋</b> new drawing, <b>▦</b> new table, <b>?</b> how projects work.</li>
+            <li>Switching drawings saves the open one, together with its undo history. ${k("Ctrl+S")} saves anytime.
+                Tables save automatically. Files outside the folder still ask before closing.</li>
             <li><b>File → Project explorer</b> shows or hides it.</li></ul>`,
         img: "project.webp",
     },
     {
         id: "table", title: "Reaction tables", where: "Toolbar → Data → Reaction table · ▦ in the explorer",
         body: `<ul>
-            <li><b>Fill from drawing</b> adds the compounds of the scheme with their molar masses, reagents and solvents from the arrow text.</li>
+            <li><b>Fill from drawing</b> adds the compounds of the scheme with their molar masses, reagents and solvents from the arrow text.
+                Unnamed structures get the name or number they already have elsewhere in the project, else the next free number.
+                With several arrows, select one step first.</li>
             <li>Pick the reference (<b>Ref</b>) and enter its mass or amount; set equivalents. n, m and V of the others follow,
                 densities and concentrations included.</li>
             <li>Enter the mass of the product for the yield. Notes and the procedure go below the table.</li></ul>`,

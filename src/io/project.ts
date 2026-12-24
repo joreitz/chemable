@@ -53,7 +53,7 @@ function scanDir(dir: string, depth: number): TreeNode[] {
 const flatFiles = (nodes: TreeNode[]): string[] => nodes.flatMap(n => n.dir ? flatFiles(n.children ?? []) : [n.path]);
 
 // ---------------------------------------------------------------- Strukturindex
-export interface Occurrence { file: string; id: string; name: string; formula: string; mw: number | null; atoms: Atom[]; bonds: Bond[] }
+export interface Occurrence { file: string; id: string; name: string; formula: string; mw: number | null; smiles?: string; atoms: Atom[]; bonds: Bond[] }
 const index = new Map<string, { mtime: number; occ: Occurrence[] }>();
 
 function indexFile(p: string) {
@@ -69,7 +69,7 @@ function indexFile(p: string) {
             const mine = atoms.filter(a => a.mol === r.id);
             if (!mine.length) continue;                       // nur Strukturen, die in der Zeichnung stehen
             const ids = new Set(mine.map(a => a.id));
-            occ.push({ file: p, id: r.id, name: r.name.trim(), formula: r.formula, mw: r.mw, atoms: mine,
+            occ.push({ file: p, id: r.id, name: r.name.trim(), formula: r.formula, mw: r.mw, smiles: r.smiles, atoms: mine,
                        bonds: bonds.filter(b => b.type !== 4 && ids.has(b.id1) && ids.has(b.id2)) });
         }
     } catch { /* keine gültige Chemable-Datei */ }
@@ -77,7 +77,7 @@ function indexFile(p: string) {
 }
 
 // Ansatztabellen: welche Namen kommen in welcher Tabelle vor (für Querverweise)
-const tableIndex = new Map<string, { mtime: number; title: string; keys: string[] }>();
+const tableIndex = new Map<string, { mtime: number; title: string; keys: string[]; drawing: string | null }>();
 function indexTable(p: string) {
     let mtime: number;
     try { mtime = fs.statSync(p).mtimeMs; } catch { tableIndex.delete(p); return; }
@@ -85,9 +85,12 @@ function indexTable(p: string) {
     try {
         const t = JSON.parse(fs.readFileSync(p, "utf8")) as ReactionTable;
         tableIndex.set(p, { mtime, title: t.title || path.basename(p, ".chemtable"),
-                            keys: (t.rows ?? []).map(r => compoundKey(r.name ?? "")).filter(Boolean) });
-    } catch { tableIndex.set(p, { mtime, title: path.basename(p), keys: [] }); }
+                            keys: (t.rows ?? []).map(r => compoundKey(r.name ?? "")).filter(Boolean),
+                            drawing: t.drawing ? path.resolve(path.dirname(p), t.drawing) : null });
+    } catch { tableIndex.set(p, { mtime, title: path.basename(p), keys: [], drawing: null }); }
 }
+// Zeichnung, zu der eine Tabelle gehört (absoluter Pfad), für die Einrückung im Explorer
+export const tableDrawing = (p: string) => tableIndex.get(p)?.drawing ?? null;
 export const projectTableFiles = () => [...tableIndex.keys()];
 export function tablesUsing(name: string): { file: string; title: string }[] {
     const k = compoundKey(name);
@@ -189,7 +192,7 @@ export function projectCompounds(): Compound[] {
         const r = recs.get(s.id);
         if (!r?.name.trim()) continue;
         const ids = new Set(s.atomIds);
-        add({ file: project.file ?? "", id: s.id, name: r.name.trim(), formula: r.formula, mw: r.mw,
+        add({ file: project.file ?? "", id: s.id, name: r.name.trim(), formula: r.formula, mw: r.mw, smiles: r.smiles,
               atoms: atoms.filter(a => ids.has(a.id)), bonds: bonds.filter(b => b.type !== 4 && ids.has(b.id1) && ids.has(b.id2)) });
     }
     return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -289,11 +292,26 @@ export function applyDrawing(content: string, fileName: string): boolean {
     return true;
 }
 
+// Zeichnungen im Projektordner werden beim Wechsel automatisch gespeichert (das Projekt ist ein Block);
+// Dateien außerhalb und neue, unbenannte Zeichnungen fragen weiter nach. Der Undo-Verlauf bleibt pro Datei.
+const histories = new Map<string, ReturnType<typeof state.takeHistory>>();
+export const inProject = (p: string | null) => !!(p && project.dir && path.resolve(p).startsWith(path.resolve(project.dir) + path.sep));
+export async function leaveCurrent(): Promise<boolean> {
+    if (project.dirty) {
+        if (inProject(project.file) && /\.chem$/i.test(project.file!)) { if (!(await save())) return false; }
+        else if (!(await confirmDiscard())) return false;
+    }
+    if (project.file) histories.set(project.file, state.takeHistory());
+    return true;
+}
+
 export async function openPath(p: string, opts: { skipConfirm?: boolean } = {}): Promise<boolean> {
-    if (!opts.skipConfirm && !(await confirmDiscard())) return false;
+    if (!opts.skipConfirm && !(await leaveCurrent())) return false;
     let content: string;
     try { content = fs.readFileSync(p, "utf8"); } catch (e) { alert("Could not read the file: " + (e as Error).message); return false; }
     if (!applyDrawing(content, p)) return false;
+    const h = histories.get(p);
+    if (h) state.setHistory(h);
     const isChem = /\.chem$/i.test(p);
     project.file = isChem ? p : null;
     project.suggested = isChem ? null : p.replace(/\.(cdxml|svg)$/i, ".chem");
@@ -335,7 +353,7 @@ export async function newDrawing(name: string): Promise<boolean> {
     if (!clean) return false;
     const p = path.join(project.dir, /\.chem$/i.test(clean) ? clean : clean + ".chem");
     if (fs.existsSync(p)) { alert(`"${path.basename(p)}" already exists.`); return false; }
-    if (!(await confirmDiscard())) return false;
+    if (!(await leaveCurrent())) return false;
     fs.writeFileSync(p, JSON.stringify({ version: 2, atoms: [], bonds: [], graphics: [], structures: [] }), "utf8");
     return openPath(p, { skipConfirm: true });
 }

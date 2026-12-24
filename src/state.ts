@@ -104,6 +104,9 @@ export const state = {
 
     // Nach dem Öffnen einer Datei: kein Undo zurück in die vorherige Datei
     resetHistory: () => { historyState = []; },
+    // Undo-Verlauf einer Zeichnung beim Wechsel im Projekt aufheben und wiederherstellen
+    takeHistory: (): EditorState[] => historyState,
+    setHistory: (h: EditorState[]) => { historyState = h; },
 
     get is3DMode() { return is3DMode; },
     set3DMode: (val: boolean) => { is3DMode = val; },
