@@ -39,7 +39,8 @@ const SECTIONS: Section[] = [
             <li><b>Pan</b> moves the view. Anytime: the mouse wheel, hold ${k("Space")} and drag, or use the middle mouse button.</li>
             <li><b>Chosen atom</b>: four element slots for drawing. <b>Open PSE</b> for any other element.</li>
             <li><b>Length</b> in the menu bar sets the bond length. <b>Edit → Clean up structure</b> ${k("Ctrl+Shift+K")}
-                tidies lengths, angles and rings.</li></ul>`,
+                tidies lengths, angles and rings. Macrocycles drawn as a chain with a long closing bond become round;
+                stereocentres and E/Z stay as drawn.</li></ul>`,
         img: "draw.webp",
     },
     {

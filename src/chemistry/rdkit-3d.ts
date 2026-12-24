@@ -54,7 +54,7 @@ function bundledEngine(): string | null {
     try { return fs.existsSync(p) ? p : null; } catch { return null; }
 }
 
-async function runEngine(smiles: string, mode: "2d" | "3d" | "info"): Promise<string> {
+async function runEngine(smiles: string, mode: "2d" | "2dmol" | "3d" | "info"): Promise<string> {
     const cleanSmiles = smiles.trim().replace(/^SMILES=/i, "");
     const bundled = bundledEngine();
 
@@ -78,6 +78,16 @@ export async function generate2DModelPython(smiles: string): Promise<string> {
     } catch (err: any) {
         throw new Error(`Python 2D Fehler: ${err.message}`);
     }
+}
+
+// Neues 2D-Layout für eine gezeichnete Struktur (MOL-Block): Stereozentren aus den Keilen und E/Z aus der Geometrie
+// bleiben erhalten. Der Block geht über eine temporäre Datei (Windows begrenzt die Länge der Kommandozeile).
+export async function relayout2DFromMolBlock(molBlock: string): Promise<string> {
+    const os = require("os") as typeof import("os");
+    const file = path.join(os.tmpdir(), `chemable-layout-${process.pid}-${Date.now()}.mol`);
+    fs.writeFileSync(file, molBlock, "utf8");
+    try { return await runEngine(file, "2dmol"); }
+    finally { try { fs.unlinkSync(file); } catch { /* egal */ } }
 }
 
 export async function generate3DModelPython(smiles: string): Promise<string> {
