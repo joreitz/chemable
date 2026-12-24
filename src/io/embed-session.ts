@@ -9,6 +9,7 @@ import { uiState } from "../core/ui-state";
 import { renderForOffice } from "../core/office-clipboard";
 import { applyStyle } from "../core/embed-data";
 import { applyDrawing, setTitleOverride } from "./project";
+import { compoundEntries } from "./compound-list";
 
 export const embedId = new URLSearchParams(location.search).get("embed");
 
@@ -20,6 +21,13 @@ export function initOfficeExport() {
             const r = await renderForOffice();
             if (r?.payload) reply = { data: r.payload, png: r.png.toString("base64"), svg: r.svg, widthMm: r.widthMm, heightMm: r.heightMm };
         } catch (e) { console.warn("Export for Office failed:", e); }
+        ipcRenderer.send("office-export-reply", reqId, reply);
+    });
+    // Verbindungsnummern für das Word-Add-in
+    ipcRenderer.on("office-compounds", async (_e, reqId: number) => {
+        let reply: any = [];
+        try { reply = (await compoundEntries()).map(c => ({ key: c.key, name: c.name, formula: c.formula })); }
+        catch (e) { console.warn("Compound list failed:", e); }
         ipcRenderer.send("office-export-reply", reqId, reply);
     });
 }

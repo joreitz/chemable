@@ -95,7 +95,7 @@ ${notes}
 }
 
 // SVG → PNG (für Word, das eingebettete SVG-Daten oft nicht annimmt)
-async function svgToPng(s: Scheme, scale: number): Promise<string> {
+export async function svgToPng(s: Scheme, scale: number): Promise<string> {
     const im = new Image();
     im.src = "data:image/svg+xml;base64," + b64(s.svg);
     await im.decode();

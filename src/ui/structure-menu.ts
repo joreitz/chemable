@@ -11,6 +11,7 @@ import { getRecords, getLive, isLive, onStructuresChanged, renameStructure, dele
 import { project, projectCompounds, compoundKey, onProjectChanged, openPath, Compound, Occurrence, tablesUsing, openTable } from "../io/project";
 import { Atom, Bond } from "../types";
 import * as path from "path";
+import { copyCompoundList } from "../io/compound-list";
 
 const css = (el: HTMLElement, s: string) => { el.style.cssText = s; return el; };
 const fileLabel = (f: string) => f ? path.basename(f).replace(/\.chem$/i, "") : "this drawing";
@@ -105,7 +106,19 @@ export function initStructureMenu(render: () => void) {
     const orphList = css(document.createElement("div"), "display:flex;flex-direction:column;gap:6px;");
     const projHead = css(document.createElement("div"),
         "font-size:11px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#666;margin:14px 0 4px;");
-    projHead.textContent = "In this project";
+    projHead.style.cssText += "display:flex;align-items:center;";
+    projHead.append(document.createTextNode("In this project"));
+    const copyList = <HTMLButtonElement>css(document.createElement("button"),
+        "margin-left:auto;padding:2px 8px;font-size:11px;font-weight:400;letter-spacing:0;text-transform:none;border:1px solid #ccc;border-radius:6px;background:#fff;color:#333;cursor:pointer;");
+    copyList.textContent = "Copy list";
+    copyList.title = "Copy all named compounds (name, structure, formula, M) as a table for Word or Excel";
+    copyList.onclick = async () => {
+        copyList.disabled = true;
+        try { const n = await copyCompoundList(); copyList.textContent = `Copied ${n} ✓`; }
+        catch (e) { alert("Copying the list failed: " + (e as Error).message); }
+        finally { copyList.disabled = false; setTimeout(() => { copyList.textContent = "Copy list"; }, 1800); }
+    };
+    projHead.appendChild(copyList);
     const projHint = css(document.createElement("div"), "font-size:11px;color:#888;margin-bottom:6px;");
     const projList = css(document.createElement("div"), "display:flex;flex-direction:column;gap:5px;");
     const names = document.createElement("datalist"); names.id = "chem-compound-names";
@@ -241,7 +254,7 @@ export function initStructureMenu(render: () => void) {
         // --- Projektübersicht: Verbindungen, die (auch) in anderen Dateien vorkommen ---
         projList.innerHTML = "";
         const elsewhere = compounds.filter(c => c.occurrences.some(o => o.file && o.file !== project.file));
-        projHead.style.display = projHint.style.display = "";
+        projHead.style.display = "flex"; projHint.style.display = "";
         projHint.textContent = !project.dir ? "Open a project folder (File → Open Folder…) to see and link structures from all drawings."
             : elsewhere.length ? "Named structures from the other drawings in this folder. Same name = same compound."
             : "No named structures in the other drawings of this folder yet.";

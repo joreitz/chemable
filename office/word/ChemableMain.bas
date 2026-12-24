@@ -312,3 +312,118 @@ Private Function JsonValue(ByVal s As String, ByVal key As String) As String
         JsonValue = Mid$(s, i, j - i)
     End If
 End Function
+
+' --- Experimental: compound numbers as fields ---
+' A content control tagged "ChemableCmp:<key>" holds the number. The key comes from the structure
+' (canonical SMILES), so renaming the compound in Chemable and Update numbers changes the text here.
+Public Sub RibbonInsertNumber(control As Object)
+    InsertCompoundNumber
+End Sub
+
+Public Sub RibbonUpdateNumbers(control As Object)
+    UpdateCompoundNumbers
+End Sub
+
+Private Function CompoundList() As String
+    If Not Reachable() Then
+        MsgBox "Start Chemable and open the project folder first.", vbInformation, "Chemable"
+        Exit Function
+    End If
+    CompoundList = Http("GET", "/word/compounds", "")
+    If Left$(CompoundList, 6) = "error=" Then
+        MsgBox "Chemable did not answer (" & Mid$(CompoundList, 7) & ").", vbExclamation, "Chemable"
+        CompoundList = ""
+    End If
+End Function
+
+' Lines "key<TAB>name<TAB>formula"; returns the key for a name (case-insensitive) or ""
+Private Function KeyForName(ByVal list As String, ByVal nm As String) As String
+    Dim lines() As String, parts() As String, i As Long
+    lines = Split(list, vbLf)
+    For i = 0 To UBound(lines)
+        parts = Split(lines(i), vbTab)
+        If UBound(parts) >= 1 Then
+            If LCase$(Trim$(parts(1))) = LCase$(Trim$(nm)) Then KeyForName = parts(0): Exit Function
+        End If
+    Next
+End Function
+
+Private Function NameForKey(ByVal list As String, ByVal key As String) As String
+    Dim lines() As String, parts() As String, i As Long
+    lines = Split(list, vbLf)
+    For i = 0 To UBound(lines)
+        parts = Split(lines(i), vbTab)
+        If UBound(parts) >= 1 Then
+            If parts(0) = key Then NameForKey = parts(1): Exit Function
+        End If
+    Next
+End Function
+
+Public Sub InsertCompoundNumber()
+    On Error GoTo Fail
+    Dim list As String, nm As String, key As String, prompt As String
+    Dim lines() As String, parts() As String, i As Long, n As Long
+    Dim r As Range, cc As ContentControl
+    list = CompoundList()
+    If list = "" Then Exit Sub
+    ' selected text that is a compound name: link it directly
+    nm = Trim$(Selection.Range.Text)
+    If Len(nm) > 0 And Len(nm) < 60 Then key = KeyForName(list, nm)
+    If key = "" Then
+        lines = Split(list, vbLf)
+        prompt = "Compound (name or number):" & vbLf
+        For i = 0 To UBound(lines)
+            parts = Split(lines(i), vbTab)
+            If UBound(parts) >= 2 Then
+                If n < 14 Then prompt = prompt & vbLf & parts(1) & "   " & parts(2)
+                n = n + 1
+            End If
+        Next
+        If n = 0 Then MsgBox "No named structures in the open Chemable project.", vbInformation, "Chemable": Exit Sub
+        If n > 14 Then prompt = prompt & vbLf & "..."
+        nm = Trim$(InputBox(prompt, "Insert compound number"))
+        If nm = "" Then Exit Sub
+        key = KeyForName(list, nm)
+        If key = "" Then MsgBox "No compound named """ & nm & """ in Chemable.", vbExclamation, "Chemable": Exit Sub
+    End If
+    nm = NameForKey(list, key)
+    Set r = Selection.Range
+    r.Text = nm
+    Set cc = ActiveDocument.ContentControls.Add(1, r)
+    ' 1 = wdContentControlText
+    cc.Tag = "ChemableCmp:" & key
+    cc.Title = "Compound " & nm
+    cc.Range.Font.Bold = True
+    Selection.SetRange cc.Range.End + 1, cc.Range.End + 1
+    Exit Sub
+Fail:
+    MsgBox "Could not insert the number: " & Err.Description, vbExclamation, "Chemable"
+End Sub
+
+Public Sub UpdateCompoundNumbers()
+    On Error GoTo Fail
+    Dim list As String, cc As ContentControl, key As String, nm As String, changed As Long, missing As Long
+    list = CompoundList()
+    If list = "" Then Exit Sub
+    For Each cc In ActiveDocument.ContentControls
+        If Left$(cc.Tag, 12) = "ChemableCmp:" Then
+            key = Mid$(cc.Tag, 13)
+            nm = NameForKey(list, key)
+            If nm = "" Then
+                missing = missing + 1
+            ElseIf cc.Range.Text <> nm Then
+                cc.Range.Text = nm
+                cc.Title = "Compound " & nm
+                changed = changed + 1
+            End If
+        End If
+    Next
+    If missing > 0 Then
+        MsgBox changed & " numbers updated. " & missing & " not found in the open project (structure changed or other project).", vbInformation, "Chemable"
+    Else
+        Application.StatusBar = "Chemable: " & changed & " compound numbers updated"
+    End If
+    Exit Sub
+Fail:
+    MsgBox "Could not update the numbers: " & Err.Description, vbExclamation, "Chemable"
+End Sub

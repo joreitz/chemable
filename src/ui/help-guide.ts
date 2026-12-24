@@ -148,7 +148,10 @@ const SECTIONS: Section[] = [
         id: "office", title: "Word, LibreOffice, ONLYOFFICE", where: "File → Office integration…",
         body: `<p>Install the add-in once. Then copy a structure (${k("Ctrl+C")} or <b>Edit → Copy for Word</b>),
                paste it with ${k("Ctrl+V")} and double-click it later to edit it in Chemable. ${k("Ctrl+S")} updates the document.</p>
-               <p><b>Edit → Copy as SVG</b> gives a vector graphic for Office 365, LibreOffice or Inkscape.</p>`,
+               <p><b>Edit → Copy as SVG</b> gives a vector graphic for Office 365, LibreOffice or Inkscape.</p>
+               <p><b>Compound numbers:</b> Structures → <b>Copy list</b> copies all named compounds with structure, formula and M.
+               Experimental in Word: the <b>Chemable</b> tab inserts a compound number as a field; <b>Update numbers</b> sets
+               all of them to the current names, also after renaming in Chemable.</p>`,
         img: "office.webp",
     },
     {

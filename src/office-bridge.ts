@@ -79,14 +79,15 @@ function openEditWindow(opts: BridgeOptions, s: Session) {
 // Auswahl (sonst alles) aus dem Hauptfenster holen
 let exportSeq = 0;
 const exportWaiters = new Map<number, (p: any) => void>();
-function exportFromMain(): Promise<any> {
+// channel: "office-export" (Auswahl als Bild + Daten) oder "office-compounds" (benannte Verbindungen)
+function exportFromMain(channel = "office-export"): Promise<any> {
     const w = mainWindow();
     if (!w) return Promise.resolve(null);
     const id = ++exportSeq;
     return new Promise(res => {
         const t = setTimeout(() => { exportWaiters.delete(id); res(null); }, 15000);
         exportWaiters.set(id, p => { clearTimeout(t); res(p); });
-        w.webContents.send("office-export", id);
+        w.webContents.send(channel, id);
     });
 }
 
@@ -261,6 +262,12 @@ export function startOfficeBridge(opts: BridgeOptions) {
                 let data = bytes ? payloadJsonFromImage(bytes) : null;
                 try { if (data && !Array.isArray(JSON.parse(data).atoms)) data = null; } catch { data = null; }
                 return send(res, 200, { data });
+            }
+            // Verbindungsnummern für Word (experimentell): Zeilen "key<TAB>Name<TAB>Formel"
+            if (req.method === "GET" && url.pathname === "/word/compounds") {
+                const list: { key: string; name: string; formula: string }[] | null = await exportFromMain("office-compounds");
+                if (!list) return text(res, 503, "error=no answer");
+                return text(res, 200, list.map(c => [c.key, c.name, c.formula].map(v => v.replace(/[\t\r\n]/g, " ")).join("\t")).join("\n"));
             }
             if (req.method === "GET" && url.pathname === "/selection") {
                 const p = await exportFromMain();

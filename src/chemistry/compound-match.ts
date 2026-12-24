@@ -6,7 +6,7 @@ import { moleculeInfo } from "./rdkit-3d";
 import type { Compound } from "../io/project";
 
 const cache = new Map<string, Promise<string | null>>();
-function canonical(smiles: string): Promise<string | null> {
+export function canonical(smiles: string): Promise<string | null> {
     let p = cache.get(smiles);
     if (!p) { p = moleculeInfo(smiles).then(i => i.smiles, () => null); cache.set(smiles, p); }
     return p;
