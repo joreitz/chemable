@@ -79,11 +79,14 @@ function duplicateSelection() {
     renderFn();
 }
 
+// Markierte Atome (mit ihren Bindungen) und markierte Grafiken in einem Undo-Schritt löschen
 export function deleteSelection() {
-    const sel = state.getSelectedAtomIds();
+    const sel = state.getSelectedAtomIds(), gsel = state.getSelectedGraphicIds();
     state.saveState();
     state.setBonds(state.getBonds().filter(b => !sel.has(b.id1) && !sel.has(b.id2)));
     state.setAtoms(state.getAtoms().filter(a => !sel.has(a.id)));
+    if (gsel.size) state.removeGraphics(new Set(gsel));
     state.clearSelection();
+    state.clearGraphicSelection();
     renderFn();
 }

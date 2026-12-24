@@ -14,6 +14,7 @@ export interface Detection {
     items: ParsedItem[];             // aus dem Text am Pfeil
     conditions: string[];            // Temperatur, Zeit, Atmosphäre …
     arrows: number;                  // gefundene Reaktionspfeile
+    ambiguous?: boolean;             // mehrere Pfeile, keiner markiert: nicht raten
 }
 
 interface Seg { x1: number; y1: number; x2: number; y2: number; selected: boolean }
@@ -57,15 +58,17 @@ export function detectReaction(): Detection {
         return out;
     }
 
-    // Welcher Pfeil: ausgewählter > der nächste zur Auswahl > der erste in Leserichtung
+    // Welcher Pfeil: ausgewählter > der nächste zur Auswahl. Mehrere Pfeile ohne Auswahl: nicht raten,
+    // sonst landen Strukturen anderer Stufen in der Tabelle
     const mid = (a: Seg) => ({ x: (a.x1 + a.x2) / 2, y: (a.y1 + a.y2) / 2 });
     let arrow = arrows.find(a => a.selected);
+    if (!arrow && !hasSel && arrows.length > 1) { out.ambiguous = true; return out; }
     if (!arrow && hasSel && structs.length) {
         const cx = structs.reduce((v, s) => v + (s.minX + s.maxX) / 2, 0) / structs.length;
         const cy = structs.reduce((v, s) => v + (s.minY + s.maxY) / 2, 0) / structs.length;
         arrow = [...arrows].sort((a, b) => Math.hypot(mid(a).x - cx, mid(a).y - cy) - Math.hypot(mid(b).x - cx, mid(b).y - cy))[0];
     }
-    arrow ??= [...arrows].sort((a, b) => Math.abs(mid(a).y - mid(b).y) > 60 ? mid(a).y - mid(b).y : mid(a).x - mid(b).x)[0];
+    arrow ??= arrows[0];
     const f = frame(arrow);
     const others = arrows.filter(a => a !== arrow).map(a => f.at(mid(a).x, mid(a).y));
 

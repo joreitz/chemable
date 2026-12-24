@@ -4,7 +4,8 @@ import { findAtomNearPosition, getBondAtCoords, centerOfPoints, rotatePoint, ang
 import { setMode } from "../ui/toolbar";
 import { calculateNewAtomPosition, replaceElement } from "../chemistry";
 import { MOLECULE_TEMPLATES, TemplateData } from "../templates";
-import { graphicsMouseDown, graphicsMouseMove, graphicsMouseUp, eraseGraphicAt } from "../graphics/graphics-tool";
+import { graphicsMouseDown, graphicsMouseMove, graphicsMouseUp, eraseGraphicAt, graphicAt } from "../graphics/graphics-tool";
+import { clearAll, toggleAtoms, toggleGraphic, inLasso, addToSelection, movableSelectedGraphics, moleculeOf } from "./selection";
 import { geometryMouseDown, geometryMouseMove, geometryMouseUp } from "../chemistry/coordination-tool";
 import { Atom, Bond } from "../types";
 // src/core/mouse-interactions.ts  — Import-Zeile 8 ersetzen
@@ -16,6 +17,7 @@ import { initContextMenu, openContextMenu, closeContextMenu } from "../ui/contex
 import { textAtomAt, openTextPopover } from "../ui/text-popover";
 import { cycleRadical, toggleLonePair } from "../chemistry/electrons";
 let rotationSaved = false;
+let lassoAdds = false;                    // Strg+Lasso: zur Auswahl hinzufügen
 let movingAtom: Atom | null = null;
 let bowingBond: Bond | null = null;      // Move-Modus: Mitte einer Einfachbindung ziehen = krümmen
 let lastPanMouseX = 0;
@@ -23,7 +25,8 @@ let lastPanMouseY = 0;
 let isRotating = false;
 let rotationcenter: {x: number, y: number};
 let initialAtomPosition = new Map<number, { x: number, y: number }>();
-let initialOrbitalAxis = new Map<number, { x: number, y: number }>();   // eingerastete Orbitale beim Drehen der Auswahl
+let initialOrbitalAxis = new Map<number, { x: number, y: number }>();
+let initialGraphicPts = new Map<number, { x1: number; y1: number; x2: number; y2: number }>();   // markierte Pfeile/Formen beim Drehen   // eingerastete Orbitale beim Drehen der Auswahl
 let atomToEdit: Atom | null = null;
 const textEditorDiv = document.getElementById('custom-text-editor')!;
 //const textEditorInput = document.getElementById('custom-text-input') as HTMLInputElement;
@@ -190,7 +193,8 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
             // Rechtsklick auf einen Text (der nicht zur Auswahl gehört): kopieren / Link öffnen
             const txt = textAtomAt(x, y);
             if (txt && !selectedIDs.has(txt.id)) { openTextPopover(txt, e.clientX, e.clientY, canvas); return; }
-            if (selectedIDs.size > 0) {
+            const movG = movableSelectedGraphics();
+            if (selectedIDs.size > 0 || movG.length) {
                 isRotating = true;
                 uiState.dragStartX = x; 
                 uiState.dragStartY = y;
@@ -198,12 +202,15 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
                 const selectedAtoms = atoms.filter(atom => selectedIDs.has(atom.id));
                 initialAtomPosition.clear();
                 initialOrbitalAxis.clear();
+                initialGraphicPts.clear();
                 for (const g of state.getGraphics())
                     if (g.anchor != null && selectedIDs.has(g.anchor)) initialOrbitalAxis.set(g.id, { x: g.x2 - g.x1, y: g.y2 - g.y1 });
+                for (const g of movG) initialGraphicPts.set(g.id, { x1: g.x1, y1: g.y1, x2: g.x2, y2: g.y2 });
                 selectedAtoms.forEach(atom => {
                     initialAtomPosition.set(atom.id, {x: atom.x, y: atom.y});
                 });
-                rotationcenter = centerOfPoints(selectedAtoms.map(a => ({x: a.x, y: a.y})));
+                rotationcenter = centerOfPoints([...selectedAtoms.map(a => ({x: a.x, y: a.y})),
+                    ...movG.flatMap(g => [{ x: g.x1, y: g.y1 }, { x: g.x2, y: g.y2 }])]);
                 rotationSaved = false;     // Undo-Schritt erst beim ersten Ziehen
             }
             return;
@@ -254,14 +261,27 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
                 }
             } else if (uiState.editMode === "select") {
                 const clickedAtom = findAtomNearPosition(x, y, atoms, 20);
+                const clickedBond = clickedAtom ? null : getBondAtCoords(x, y, bonds, atoms);
+                const clickedGraphic = clickedAtom || clickedBond ? null : graphicAt(x, y);
                 const selectedIDs = state.getSelectedAtomIds();
-                
-                if (clickedAtom && selectedIDs.has(clickedAtom.id)) {
+                const ctrl = e.ctrlKey || e.metaKey;
+
+                if (ctrl) {
+                    // Strg: Auswahl ergänzen – Klick schaltet um, Lasso fügt hinzu (wie bei Text)
+                    if (clickedAtom) toggleAtoms([clickedAtom.id]);
+                    else if (clickedBond) toggleAtoms([clickedBond.id1, clickedBond.id2]);
+                    else if (clickedGraphic) toggleGraphic(clickedGraphic.id);
+                    else { lassoAdds = true; uiState.lassoPath = [{ x, y }]; }
+                }
+                else if ((clickedAtom && selectedIDs.has(clickedAtom.id)) ||
+                         (clickedBond && selectedIDs.has(clickedBond.id1) && selectedIDs.has(clickedBond.id2)) ||
+                         (clickedGraphic && state.getSelectedGraphicIds().has(clickedGraphic.id))) {
                     uiState.isDraggingSelection = true;
                     state.saveState();
-                } 
+                }
                 else {
-                    state.clearSelection();
+                    clearAll();
+                    lassoAdds = false;
                     uiState.lassoPath = [{ x, y }];
                 }
             }
@@ -361,6 +381,12 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
                 }
             });
             for (const g of state.getGraphics()) {
+                const p = initialGraphicPts.get(g.id);
+                if (p) {
+                    const q1 = rotatePoint({ x: p.x1, y: p.y1 }, rotationcenter, angleDelta), q2 = rotatePoint({ x: p.x2, y: p.y2 }, rotationcenter, angleDelta);
+                    g.x1 = q1.x; g.y1 = q1.y; g.x2 = q2.x; g.y2 = q2.y;
+                    continue;
+                }
                 const ax = initialOrbitalAxis.get(g.id); if (!ax) continue;
                 const c = Math.cos(angleDelta), s = Math.sin(angleDelta);
                 g.x2 = g.x1 + ax.x * c - ax.y * s; g.y2 = g.y1 + ax.x * s + ax.y * c;
@@ -420,7 +446,8 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
                         atom.y += dy;
                     }
                 });
-    
+                for (const g of movableSelectedGraphics()) { g.x1 += dx; g.y1 += dy; g.x2 += dx; g.y2 += dy; }
+
                 uiState.dragStartX = uiState.currentMouseX;
                 uiState.dragStartY = uiState.currentMouseY;
                 render();
@@ -508,16 +535,12 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
                 uiState.isDraggingSelection = false;
             } 
             else if (uiState.lassoPath.length > 0) {
-                uiState.lassoPath.push({x: uiState.lassoPath[0].x, y: uiState.lassoPath[0].y}); 
-                const atoms = state.getAtoms();
-                const newSelection: number[] = [];
-                for (const atom of atoms) {
-                    if (isPointInPolygon({x: atom.x, y: atom.y}, uiState.lassoPath)) {
-                        newSelection.push(atom.id);
-                    }
-                }
-                state.selectAtoms(newSelection);
-                uiState.lassoPath = []; 
+                uiState.lassoPath.push({x: uiState.lassoPath[0].x, y: uiState.lassoPath[0].y});
+                const hit = inLasso(uiState.lassoPath);
+                if (lassoAdds) addToSelection(hit.atoms, hit.graphics);
+                else { state.selectAtoms(hit.atoms); state.selectGraphics(hit.graphics); }
+                lassoAdds = false;
+                uiState.lassoPath = [];
                 render();
             }
             return; 
@@ -610,6 +633,23 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
         }
         render();
     });
+    // Doppelklick auf ein Atom oder eine Bindung: das ganze Molekül markieren (Strg: zur Auswahl hinzu)
+    canvas.addEventListener('dblclick', (e) => {
+        if (uiState.editMode !== "select" && uiState.editMode !== "move") return;
+        const rect = canvas.getBoundingClientRect();
+        const x = (e.clientX - rect.left) - uiState.panX, y = (e.clientY - rect.top) - uiState.panY;
+        const atoms = state.getAtoms(), bonds = state.getBonds();
+        const a = findAtomNearPosition(x, y, atoms, 20);
+        const b = a ? null : getBondAtCoords(x, y, bonds, atoms);
+        const start = a && a.element !== "TEXT" ? a.id : b && b.type !== 4 ? b.id1 : null;
+        if (start == null) return;
+        uiState.lassoPath = [];
+        if (uiState.editMode !== "select") setMode("select");
+        if (e.ctrlKey || e.metaKey) addToSelection(moleculeOf(start), []);
+        else { clearAll(); state.selectAtoms(moleculeOf(start)); }
+        render();
+    });
+
     canvas.addEventListener('contextmenu', e => e.preventDefault());
     canvas.addEventListener('mousedown', () => closeContextMenu(), true);
     initContextMenu(render);

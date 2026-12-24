@@ -417,6 +417,11 @@ export function initTablePanel(render: () => void = () => {}) {
         if (linked && project.file && linked !== project.file &&
             !confirm(`This table belongs to ${path.basename(linked)}, but ${path.basename(project.file)} is open. Fill it from the open drawing anyway?`)) return;
         const det = detectReaction();
+        if (det.ambiguous) {
+            alert(`The drawing has ${det.arrows} reaction arrows. Select one step first: draw a lasso around its arrow ` +
+                  `(and its structures), or click the arrow with the Select tool. Then fill again.`);
+            return;
+        }
         if (!det.structures.length && !det.items.length) {
             alert("Nothing found. Draw the structures and a reaction arrow first (or select one reaction step).");
             return;

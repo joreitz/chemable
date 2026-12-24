@@ -1,7 +1,10 @@
 // src/plugins/knowitall.ts
 import { ChemablePlugin, ChemableContext } from "../plugin-api";
 import { generateSmiles } from "../smiles";
-import { applySdfToCanvas } from "../chemistry/optimize-3d";
+import { fragFromMol, smilesForName } from "../io/scheme-builder";
+import { state } from "../state";
+import { uiState } from "../core/ui-state";
+import { viewCenter } from "../core/view";
 import { generate2DModelPython } from "../chemistry/rdkit-3d";
 import { project, projectCompounds, compoundKey } from "../io/project";
 import { insertCompoundCopy } from "../ui/structure-menu";
@@ -169,16 +172,26 @@ function bindUI(ctx: ChemableContext) {
     });
 }
 
+// SMILES -> RDKit-2D-Layout -> Zeichnung, mit Keilen/Strichen, Ladungen und Radikalen aus RDKit,
+// Maßstab = eingestellte Bindungslänge. Platz: rechts neben der Zeichnung, sonst Mitte der Ansicht.
 async function importSmilesDirectly(smiles: string, ctx: ChemableContext) {
     try {
         document.body.style.cursor = "wait";
-        
-        const sdf = await generate2DModelPython(smiles);
-        
-        applySdfToCanvas(sdf, ctx.render, true);
-        
+        const mol = await generate2DModelPython(smiles);
+        const frag = fragFromMol(mol, uiState.currentBondLength, uiState.currentFontSize);
+        const old = state.getAtoms();
+        const c = viewCenter();
+        let dx = c.x - (frag.minX + frag.maxX) / 2;
+        const dy = c.y - (frag.minY + frag.maxY) / 2;
+        if (old.length) dx = Math.max(dx, Math.max(...old.map(a => a.x)) + uiState.currentBondLength * 2 - frag.minX);
+        for (const a of frag.atoms) { a.x += dx; a.y += dy; }
+        state.saveState();
+        state.setAtoms([...old, ...frag.atoms]);
+        state.setBonds([...state.getBonds(), ...frag.bonds]);
+        state.selectAtoms(frag.atoms.map(a => a.id));
+        ctx.render();
     } catch (e) {
-        ctx.showMessage(`Fehler beim SMILES Import: ${(e as Error).message}`);
+        ctx.showMessage(`SMILES import failed: ${(e as Error).message}`);
     } finally {
         document.body.style.cursor = "default";
     }
@@ -187,16 +200,12 @@ async function importSmilesDirectly(smiles: string, ctx: ChemableContext) {
 async function importByName(query: string, ctx: ChemableContext) {
     try {
         document.body.style.cursor = "wait";
-        
-        const res = await fetch(`https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(query)}/property/CanonicalSMILES/TXT`);
-        if (!res.ok) throw new Error("Molekül auf PubChem nicht gefunden.");
-        
-        const smiles = (await res.text()).trim();
-        
+        // KnowItAll-Datenbank, sonst PubChem – mit Stereoinformation (isomerer SMILES)
+        const { smiles } = await smilesForName(query);
         await importSmilesDirectly(smiles, ctx);
 
-    } catch (e) { 
-        ctx.showMessage(`Fehler bei der Namenssuche: ${(e as Error).message}`); 
+    } catch (e) {
+        ctx.showMessage(`Name lookup failed: ${(e as Error).message}`);
     } finally { 
         document.body.style.cursor = "default"; 
     }

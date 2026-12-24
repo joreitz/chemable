@@ -1,4 +1,5 @@
 // src/export.ts
+import { wedgeHalfWidth, hashMarks } from "./core/stereo-geometry";
 import { crossingBands, visiblePieces, insideBands } from "./core/bond-crossings";
 import { Atom, Bond } from "./types";
 import { wavyPoints } from "./geometry";
@@ -273,13 +274,11 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
                 svg += `  <line class="bond" x1="${ex}" y1="${ey}" x2="${h1x}" y2="${h1y}" style="${styleObj}" />\n`;
                 svg += `  <line class="bond" x1="${ex}" y1="${ey}" x2="${h2x}" y2="${h2y}" style="${styleObj}" />\n`;
             } else if (bond.type === 5) { 
-                const sw = 1.0, ew = Math.min(8, Math.max(3.0, 5.0 + (item.z * 0.05))); 
+                const ew = wedgeHalfWidth(len, 2, item.z), sw = Math.min(1.0, ew * 0.3);
                 svg += `  <polygon points="${sx + nx * sw},${sy + ny * sw} ${sx - nx * sw},${sy - ny * sw} ${ex - nx * ew},${ey - ny * ew} ${ex + nx * ew},${ey + ny * ew}" fill="${bond.color || '#000'}" />\n`;
             } else if (bond.type === 6) { 
-                for (let i = 0; i < 6; i++) {
-                    const frac = i / 5;
+                for (const { t: frac, half: cw } of hashMarks(len, Math.hypot(ex - sx, ey - sy), 2, item.z)) {
                     const cx = sx + (ex - sx) * frac, cy = sy + (ey - sy) * frac;
-                    const cw = 1.0 + (4.0 * frac); 
                     if (bands && insideBands(cx, cy, bands)) continue;
                     svg += `  <line class="bond" x1="${cx + nx * cw}" y1="${cy + ny * cw}" x2="${cx - nx * cw}" y2="${cy - ny * cw}" style="${styleObj}" />\n`;
                 }

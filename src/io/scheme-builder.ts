@@ -36,7 +36,7 @@ const lines = (v: Lines) => (Array.isArray(v) ? v : v ? String(v).split("\n") : 
 interface Frag { atoms: Atom[]; bonds: Bond[]; minX: number; maxX: number; minY: number; maxY: number; parts: number }
 
 // --- MOL-Block (V2000) von RDKit -> Atome und Bindungen in Chemable-Maßstab, Mittelpunkt (0, 0)
-function fragFromMol(mol: string, bondLength: number, fontSize: number): Frag {
+export function fragFromMol(mol: string, bondLength: number, fontSize: number): Frag {
     const L = mol.split(/\r?\n/);
     const ci = L.findIndex(l => l.includes("V2000"));
     if (ci < 0) throw new Error("RDKit returned no V2000 block");
@@ -123,7 +123,7 @@ function boundsOf(atoms: Atom[], bonds: Bond[], fontSize: number) {
     return b;
 }
 
-async function smilesForName(name: string): Promise<{ smiles: string; source: string }> {
+export async function smilesForName(name: string): Promise<{ smiles: string; source: string }> {
     await loadKnowItAll();
     const local = kiaSmilesFor(name);
     if (local) return { smiles: local, source: "knowitall" };

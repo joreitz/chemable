@@ -86,6 +86,12 @@ export function graphicsMouseDown(x: number, y: number, e: MouseEvent, render: (
     let hit = graphicAt(x, y);
     // Atome haben Vorrang vor Grafiken, die hinter dem Molekül liegen
     if (hit && zOf(hit) < 0 && findAtomNearPosition(x, y, state.getAtoms(), 20)) hit = null;
+    // Auswahlwerkzeug: Strg+Klick ergänzt die Auswahl, Ziehen an einem Teil einer gemischten Auswahl
+    // verschiebt alles – beides erledigt die Auswahl-Logik in mouse-interactions
+    if (uiState.editMode === "select") {
+        if (e.ctrlKey || e.metaKey || !hit) return false;
+        if (state.getSelectedGraphicIds().has(hit.id) && (state.getSelectedAtomIds().size || state.getSelectedGraphicIds().size > 1)) return false;
+    }
     if (!hit) {
         if (state.getSelectedGraphicIds().size) { state.clearGraphicSelection(); selectListener?.(null); }
         return false;

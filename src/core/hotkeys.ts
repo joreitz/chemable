@@ -12,6 +12,7 @@ import { calculateNewAtomPosition, replaceElement } from "../chemistry";
 import { deleteSelection } from "../ui/context-menu";
 import { cleanUp } from "../chemistry/layout";
 import { focusTemplateSearch } from "../ui/template-menu";
+import { selectAll } from "./selection";
 import { Atom, Bond } from "../types";
 
 // Element-Tasten über einem Atom (wie in ChemDraw). Groß/klein zählt: Shift+C = Cl.
@@ -90,10 +91,9 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
         }
 
         if (key === "delete" || key === "backspace") {
-            if (deleteSelectedGraphics(render)) { event.preventDefault(); return; }
-            if (isTypingTarget(event.target)) return;
-            // Auswahl löschen, sonst das Atom bzw. die Bindung unter der Maus
+            // Auswahl (Atome und Grafiken) löschen, sonst das Atom bzw. die Bindung unter der Maus
             if (state.getSelectedAtomIds().size) { deleteSelection(); event.preventDefault(); return; }
+            if (deleteSelectedGraphics(render)) { event.preventDefault(); return; }
             const h = hovered();
             if (h.atom) {
                 const a = h.atom, nb = state.getBonds().filter(b => b.id1 === a.id || b.id2 === a.id).map(b => b.id1 === a.id ? b.id2 : b.id1);
@@ -116,6 +116,13 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
         else if (isCtrl && key === hotkeys.undo) { performUndo(); event.preventDefault(); }
         else if (isCtrl && event.shiftKey && key === "k") { cleanUp(render); event.preventDefault(); }
         else if (isCtrl && !event.shiftKey && key === "t") { focusTemplateSearch(); event.preventDefault(); }
+        // Strg+A: alles auf der Zeichenfläche markieren (nicht den Text der Seite)
+        else if (isCtrl && !event.shiftKey && key === "a") {
+            event.preventDefault();
+            window.getSelection()?.removeAllRanges();
+            if (uiState.editMode !== "select") setMode("select");
+            selectAll(); render();
+        }
         
         else if (!isCtrl) {
             if (key === hotkeys.draw) { uiState.currentBondType = 1; setMode("draw"); }

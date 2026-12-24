@@ -3,6 +3,7 @@
 // unterbricht die hintere mit einer kleinen Lücke, wie in ChemDraw.
 // Vorn ist die Bindung mit größerer Tiefe z (3D-Ansicht), sonst die später gezeichnete.
 import { Atom, Bond } from "../types";
+import { wedgeHalfWidth } from "./stereo-geometry";
 
 // Streifen um die vordere Bindung: Linie durch (px, py) mit Normale (nx, ny), halbe Breite h
 export interface Band { px: number; py: number; nx: number; ny: number; h: number }
@@ -46,7 +47,7 @@ export function crossingBands(bonds: Bond[], atoms: Atom[], o: { lineWidth: numb
             if (!CUTTABLE.has(back.b.type)) continue;
             const fl = bFront ? l2 : l1;
             const fx = (front.x2 - front.x1) / fl, fy = (front.y2 - front.y1) / fl;
-            const band: Band = { px: front.x1, py: front.y1, nx: -fy, ny: fx, h: halfWidth(front.b, uf, o) + margin };
+            const band: Band = { px: front.x1, py: front.y1, nx: -fy, ny: fx, h: halfWidth(front.b, uf, o, wedgeHalfWidth(fl, o.lineWidth, front.z)) + margin };
             const list = out.get(back.b);
             if (list) list.push(band); else out.set(back.b, [band]);
         }
@@ -55,11 +56,11 @@ export function crossingBands(bonds: Bond[], atoms: Atom[], o: { lineWidth: numb
 }
 
 // Halbe Breite der vorderen Bindung an der Kreuzungsstelle (u = 0 … 1 entlang der Bindung)
-function halfWidth(b: Bond, u: number, o: { lineWidth: number; spacing: number }): number {
+function halfWidth(b: Bond, u: number, o: { lineWidth: number; spacing: number }, w: number): number {
     const lw = o.lineWidth / 2, sp = b.spacing || o.spacing;
     if (b.type === 2) return sp + lw;
     if (b.type === 3) return Math.max(sp, 4) + lw;
-    if (b.type === 5 || b.type === 6) return 1 + 4 * u + lw;
+    if (b.type === 5 || b.type === 6) return Math.min(1, w * 0.3) + (w - Math.min(1, w * 0.3)) * u + lw;
     return lw;
 }
 

@@ -1,3 +1,4 @@
+import { wedgeHalfWidth, hashMarks } from "./core/stereo-geometry";
 import { crossingBands, visiblePieces, insideBands } from "./core/bond-crossings";
 import { Atom, Bond } from "./types";
 import { wavyPoints } from "./geometry";
@@ -358,8 +359,8 @@ export function drawScene(
                 ctx.lineTo(ex - headlen * Math.cos(angle + Math.PI / 6), ey - headlen * Math.sin(angle + Math.PI / 6));
                 ctx.stroke();
             } else if (bond.type === 5) { // Keil
-                const startWidth = 1.0; 
-                const endWidth = Math.min(8, Math.max(3.0, 5.0 + (item.z * 0.05))); 
+                const endWidth = wedgeHalfWidth(len, lw, item.z);
+                const startWidth = Math.min(1.0, endWidth * 0.3);
                 ctx.fillStyle = bond.color || options.globalColor;
                 ctx.lineJoin = "round"; 
                 ctx.beginPath();
@@ -370,14 +371,12 @@ export function drawScene(
                 ctx.closePath();
                 ctx.fill();
             } else if (bond.type === 6) { // Gestrichelt
-                const hashes = 6; 
                 ctx.fillStyle = bond.color || options.globalColor; 
+                ctx.lineCap = "butt";
                 ctx.beginPath();
-                for (let i = 0; i < hashes; i++) {
-                    const fraction = i / (hashes - 1);
-                    const cx = sx + (ex - sx) * fraction;
-                    const cy = sy + (ey - sy) * fraction;
-                    const currentWidth = 1.0 + (4.0 * fraction); 
+                for (const { t, half: currentWidth } of hashMarks(len, Math.hypot(ex - sx, ey - sy), lw, item.z)) {
+                    const cx = sx + (ex - sx) * t;
+                    const cy = sy + (ey - sy) * t;
                     if (bands && insideBands(cx, cy, bands)) continue;
                     ctx.moveTo(cx + nx * currentWidth, cy + ny * currentWidth);
                     ctx.lineTo(cx - nx * currentWidth, cy - ny * currentWidth);
