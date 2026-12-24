@@ -1,5 +1,6 @@
 import { state } from "../state";
 import { uiState } from "../core/ui-state";
+import { px } from "../core/view";
 import { Graphic } from "../types";
 import { SHAPES, buildPrims, zOf } from "./shapes";
 import { findAtomNearPosition } from "../geometry";
@@ -32,12 +33,12 @@ export function graphicAt(x: number, y: number, tol = 7, opts: { anchored?: bool
         if (gs[i].atomRefs && !opts.anchored) continue;
         // Fläche zählt nur im Vordergrund; hinter dem Molekül trifft nur die Kontur (sonst kein Lasso darüber möglich)
         if (!opts.outlineOnly && SHAPES[gs[i].kind]?.hitFilled && zOf(gs[i]) >= 0 && insidePolylines(flatten(buildPrims(gs[i])), x, y)) return gs[i];
-        if (hitDist(gs[i], x, y) <= tol + (gs[i].lineWidth ?? uiState.globalLineWidth)) return gs[i];
+        if (hitDist(gs[i], x, y) <= px(tol) + (gs[i].lineWidth ?? uiState.globalLineWidth)) return gs[i];
     }
     return null;
 }
 function handleAt(g: Graphic, x: number, y: number) {
-    return handlePoints(g).find(h => Math.hypot(h.x - x, h.y - y) <= 8) ?? null;
+    return handlePoints(g).find(h => Math.hypot(h.x - x, h.y - y) <= px(8)) ?? null;
 }
 
 // Orbitale (zentrierte Formen) rasten mit ihrem Mittelpunkt an einem nahen Atom ein
@@ -85,7 +86,7 @@ export function graphicsMouseDown(x: number, y: number, e: MouseEvent, render: (
     }
     let hit = graphicAt(x, y);
     // Atome haben Vorrang vor Grafiken, die hinter dem Molekül liegen
-    if (hit && zOf(hit) < 0 && findAtomNearPosition(x, y, state.getAtoms(), 20)) hit = null;
+    if (hit && zOf(hit) < 0 && findAtomNearPosition(x, y, state.getAtoms(), px(20))) hit = null;
     // Auswahlwerkzeug: Strg+Klick ergänzt die Auswahl, Ziehen an einem Teil einer gemischten Auswahl
     // verschiebt alles – beides erledigt die Auswahl-Logik in mouse-interactions
     if (uiState.editMode === "select") {

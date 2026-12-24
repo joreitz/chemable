@@ -1,4 +1,5 @@
 import { state } from "../state";
+import { px } from "../core/view";
 import { uiState } from "../core/ui-state";
 import { MOLECULE_TEMPLATES, TemplateData } from "../templates";
 import { Atom, Bond } from "../types";
@@ -77,10 +78,10 @@ function alignFusionTypes(bonds: Bond[], targetType: number) {
 
 function resolveAnchor(x: number, y: number): Anchor {
     const atoms = state.getAtoms(), bonds = state.getBonds();
-    const hitAtom = findAtomNearPosition(x, y, atoms, 20);
+    const hitAtom = findAtomNearPosition(x, y, atoms, px(20));
     if (hitAtom && hitAtom.element !== "TEXT" && hitAtom.element !== "DUMMY")
         return { kind: "atom", atomId: hitAtom.id };
-    const hitBond = pendingTemplate?.bonds.length ? getBondAtCoords(x, y, bonds, atoms) : null;
+    const hitBond = pendingTemplate?.bonds.length ? getBondAtCoords(x, y, bonds, atoms, px(10)) : null;
     if (hitBond && hitBond.type !== 4) return { kind: "bond", bond: hitBond };
     return { kind: "free", x, y };
 }

@@ -91,6 +91,7 @@ export interface DrawOptions {
     showGrid: boolean;
     panX: number; 
     panY: number; 
+    zoom?: number;                      // Ansicht, Standard 1
     showValenceWarnings: boolean;
     selectedAtomId: number | null;
     dragStartAtom: Atom | null;
@@ -123,7 +124,9 @@ export function drawScene(
     ctx.clearRect(0, 0, width, height);
     
     ctx.save(); 
+    const zoom = options.zoom ?? 1;
     ctx.translate(options.panX, options.panY);
+    if (zoom !== 1) ctx.scale(zoom, zoom);
     if (options.graphics) options = { ...options, graphics: liveGraphics(options.graphics, atoms, (options.fontSize || 16) * 0.55) };
     
     if (options.graphics) for (const g of options.graphics.filter(q => zOf(q) < 0)) {
@@ -138,10 +141,10 @@ export function drawScene(
         ctx.setLineDash([2, 4]); 
         const gridSize = 30; 
         
-        const left = -options.panX;
-        const right = width - options.panX;
-        const top = -options.panY;
-        const bottom = height - options.panY;
+        const left = -options.panX / zoom;
+        const right = (width - options.panX) / zoom;
+        const top = -options.panY / zoom;
+        const bottom = (height - options.panY) / zoom;
 
         ctx.beginPath();
         const startX = Math.floor(left / gridSize) * gridSize;

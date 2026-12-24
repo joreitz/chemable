@@ -3,6 +3,7 @@
 // Ansatztabellen (.chemtable). Chemable merkt sich Ordner und Datei, speichert echt (Save / Save As)
 // und indiziert alle benannten Strukturen des Projekts. Gleicher Name = gleiche Verbindung.
 import * as fs from "fs";
+import { resetZoom, placeAt as placeView } from "../core/view";
 import * as path from "path";
 import { ipcRenderer } from "electron";
 import { state } from "../state";
@@ -283,7 +284,8 @@ export function applyDrawing(content: string, fileName: string): boolean {
     // (rechts neben dem Explorer, falls der offen ist)
     const side = document.getElementById("project-sidebar");
     const left = side && side.style.display !== "none" ? side.getBoundingClientRect().right + 50 : 80;
-    if (xs.length) { uiState.panX = left - Math.min(...xs); uiState.panY = 90 - Math.min(...ys); }
+    resetZoom();
+    if (xs.length) placeView(Math.min(...xs), Math.min(...ys), left, 90);
     return true;
 }
 

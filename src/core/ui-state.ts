@@ -30,6 +30,7 @@ class UIState {
     // Panning & Canvas Navigation
     public panX = 0;
     public panY = 0;
+    public zoom = 1;                   // Ansicht: Bildschirm = Zeichnung * zoom + pan (siehe core/view.ts)
     public isPanning = false;
 
     public setMode(mode: EditMode) {

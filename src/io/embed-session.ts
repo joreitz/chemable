@@ -3,6 +3,7 @@
 // Daten zurück ins Dokument, statt eine Datei zu speichern. Das Hauptfenster beantwortet außerdem
 // "Aus Chemable einfügen" (Auswahl, sonst alles).
 import { ipcRenderer } from "electron";
+import { centerOn, resetZoom } from "../core/view";
 import { state } from "../state";
 import { uiState } from "../core/ui-state";
 import { renderForOffice } from "../core/office-clipboard";
@@ -105,7 +106,7 @@ export async function initEmbedSession(render: () => void) {
         const xs = state.getAtoms().map(a => a.x).concat(state.getGraphics().flatMap((g: any) => [g.x1, g.x2]));
         const ys = state.getAtoms().map(a => a.y).concat(state.getGraphics().flatMap((g: any) => [g.y1, g.y2]));
         if (!xs.length) return;
-        uiState.panX = innerWidth / 2 - (Math.min(...xs) + Math.max(...xs)) / 2;
-        uiState.panY = innerHeight / 2 - (Math.min(...ys) + Math.max(...ys)) / 2;
+        resetZoom();
+        centerOn((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2);
     }
 }

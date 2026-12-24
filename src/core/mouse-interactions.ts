@@ -5,6 +5,7 @@ import { setMode } from "../ui/toolbar";
 import { calculateNewAtomPosition, replaceElement } from "../chemistry";
 import { MOLECULE_TEMPLATES, TemplateData } from "../templates";
 import { graphicsMouseDown, graphicsMouseMove, graphicsMouseUp, eraseGraphicAt, graphicAt } from "../graphics/graphics-tool";
+import { toWorld, toClient, px, zoomAt } from "./view";
 import { clearAll, toggleAtoms, toggleGraphic, inLasso, addToSelection, movableSelectedGraphics, moleculeOf } from "./selection";
 import { geometryMouseDown, geometryMouseMove, geometryMouseUp } from "../chemistry/coordination-tool";
 import { Atom, Bond } from "../types";
@@ -75,7 +76,8 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
 
         if (uiState.editMode === "geometry") {
             const rect = canvas.getBoundingClientRect();
-            geometryMouseDown((e.clientX - rect.left) - uiState.panX, (e.clientY - rect.top) - uiState.panY, e, render);
+            const w = toWorld(e.clientX, e.clientY, canvas);
+            geometryMouseDown(w.x, w.y, e, render);
             return;
         }
 
@@ -87,10 +89,9 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
         if (uiState.editMode === "align_3d" && e.button === 0) {
             const atoms = state.getAtoms();
             const rect = canvas.getBoundingClientRect();
-            const x = (e.clientX - rect.left) - uiState.panX;
-            const y = (e.clientY - rect.top) - uiState.panY;
+            const { x, y } = toWorld(e.clientX, e.clientY, canvas);
 
-            const clickedAtom = findAtomNearPosition(x, y, atoms, 20);
+            const clickedAtom = findAtomNearPosition(x, y, atoms, px(20));
             if (clickedAtom) {
                 if (!alignSelection.some(a => a.id === clickedAtom.id)) {
                     alignSelection.push(clickedAtom);
@@ -143,7 +144,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
 
         if (uiState.editMode === "lone_pair") {
             const atoms = state.getAtoms();
-            const a = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, 20);
+            const a = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, px(20));
             if (a && a.element !== "TEXT") {
                 state.saveState();
                 const dx = uiState.currentMouseX - a.x, dy = uiState.currentMouseY - a.y;
@@ -158,7 +159,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
 
         if (uiState.editMode === "charge_plus" || uiState.editMode === "charge_minus" || uiState.editMode === "radical") {
             const atoms = state.getAtoms();
-            const clickedAtom = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, 20);
+            const clickedAtom = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, px(20));
             
             if (clickedAtom) {
                 state.saveState();
@@ -181,8 +182,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
         }
 
         const rect = canvas.getBoundingClientRect();
-        const x = (e.clientX - rect.left) - uiState.panX;
-        const y = (e.clientY - rect.top) - uiState.panY;
+        const { x, y } = toWorld(e.clientX, e.clientY, canvas);
         const atoms = state.getAtoms();
         const bonds = state.getBonds();
         
@@ -233,35 +233,35 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
                 return;
             } 
             else if (uiState.editMode === "draw") {
-                uiState.dragStartAtom = findAtomNearPosition(x, y, atoms, 20);
+                uiState.dragStartAtom = findAtomNearPosition(x, y, atoms, px(20));
                 
                 if (uiState.dragStartAtom && uiState.dragStartAtom.element === "TEXT") {
                     uiState.dragStartAtom = null;
                 }
             }
             else if (uiState.editMode === "move") {
-                movingAtom = findAtomNearPosition(x, y, atoms, 20);
+                movingAtom = findAtomNearPosition(x, y, atoms, px(20));
                 if (!movingAtom) {
-                    const b = getBondAtCoords(x, y, bonds, atoms);
+                    const b = getBondAtCoords(x, y, bonds, atoms, px(10));
                     if (b && b.type === 1) { state.saveState(); bowingBond = b; }
                 }
             } 
             else if (uiState.editMode === "erase") {
-                const atomHit = findAtomNearPosition(x, y, atoms, 20);
+                const atomHit = findAtomNearPosition(x, y, atoms, px(20));
                 if (atomHit) {
                     state.saveState(); 
                     state.setAtoms(atoms.filter(a => a.id !== atomHit.id));
                     state.setBonds(bonds.filter(b => b.id1 !== atomHit.id && b.id2 !== atomHit.id));
                 } else {
-                    const bondHit = getBondAtCoords(x, y, bonds, atoms);
+                    const bondHit = getBondAtCoords(x, y, bonds, atoms, px(10));
                     if (bondHit) {
                         state.saveState(); 
                         state.setBonds(bonds.filter(b => b !== bondHit));
                     } else eraseGraphicAt(x, y);       // Kanten, Pfeile, Kästen, Orbital-Konturen
                 }
             } else if (uiState.editMode === "select") {
-                const clickedAtom = findAtomNearPosition(x, y, atoms, 20);
-                const clickedBond = clickedAtom ? null : getBondAtCoords(x, y, bonds, atoms);
+                const clickedAtom = findAtomNearPosition(x, y, atoms, px(20));
+                const clickedBond = clickedAtom ? null : getBondAtCoords(x, y, bonds, atoms, px(10));
                 const clickedGraphic = clickedAtom || clickedBond ? null : graphicAt(x, y);
                 const selectedIDs = state.getSelectedAtomIds();
                 const ctrl = e.ctrlKey || e.metaKey;
@@ -292,8 +292,9 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
     canvas.addEventListener('mousemove', (e) => {
         
         const rect = canvas.getBoundingClientRect();
-        uiState.currentMouseX = (e.clientX - rect.left) - uiState.panX;
-        uiState.currentMouseY = (e.clientY - rect.top) - uiState.panY;
+        const wm = toWorld(e.clientX, e.clientY, canvas);
+        uiState.currentMouseX = wm.x;
+        uiState.currentMouseY = wm.y;
         if (graphicsMouseMove(uiState.currentMouseX, uiState.currentMouseY, e, render)) return;
 
         if (isRotating3D) {
@@ -316,8 +317,9 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
             
             if (textEditorDiv.style.display === 'block' && atomToEdit) {
                 const rect = canvas.getBoundingClientRect();
-                textEditorDiv.style.left = (atomToEdit.x + uiState.panX + rect.left) + 'px';
-                textEditorDiv.style.top = (atomToEdit.y + uiState.panY + rect.top - 50) + 'px';
+                const sc = toClient(atomToEdit.x, atomToEdit.y, canvas);
+                textEditorDiv.style.left = sc.x + 'px';
+                textEditorDiv.style.top = (sc.y - 50) + 'px';
             }
             
             render();
@@ -492,8 +494,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
         }
 
         const rect = canvas.getBoundingClientRect();
-        let x = e.clientX - rect.left - uiState.panX;
-        let y = e.clientY - rect.top - uiState.panY;
+        let { x, y } = toWorld(e.clientX, e.clientY, canvas);
         if (graphicsMouseUp(x, y, e, render)) return;
         if (geometryMouseUp(render)) return;
 
@@ -570,7 +571,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
                     return;
                 }
     
-                let dragEndAtom = findAtomNearPosition(x, y, atoms, 20);
+                let dragEndAtom = findAtomNearPosition(x, y, atoms, px(20));
     
                 if (dragEndAtom && dragEndAtom.element === "TEXT") {
                     dragEndAtom = null;
@@ -609,7 +610,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
                 }
                 uiState.dragStartAtom = null; // Reset
             } else if (uiState.editMode === "draw") {
-                const clickedBond = getBondAtCoords(x, y, bonds, atoms);
+                const clickedBond = getBondAtCoords(x, y, bonds, atoms, px(10));
                 
                 if (clickedBond && !wasDragging) {
                     state.saveState();
@@ -633,14 +634,34 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
         }
         render();
     });
+    // Mausrad: Strg (oder Touchpad-Pinch) zoomt zum Mauszeiger, sonst Ansicht verschieben (Shift: waagrecht).
+    // Im Geometry-Modus dreht das Rad ohne Strg die Geometrie (geometry-menu).
+    canvas.addEventListener('wheel', (e) => {
+        const r = canvas.getBoundingClientRect();
+        const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
+        if (e.ctrlKey || e.metaKey) {
+            e.preventDefault();
+            const d = Math.max(-150, Math.min(150, e.deltaY * unit));
+            zoomAt(Math.exp(-d * 0.0015), e.clientX - r.left, e.clientY - r.top);
+        } else {
+            if (uiState.editMode === "geometry") return;
+            e.preventDefault();
+            uiState.panX -= (e.shiftKey ? e.deltaY : e.deltaX) * unit;
+            uiState.panY -= (e.shiftKey ? 0 : e.deltaY) * unit;
+        }
+        const w = toWorld(e.clientX, e.clientY, canvas);
+        uiState.currentMouseX = w.x; uiState.currentMouseY = w.y;
+        render();
+    }, { passive: false });
+
     // Doppelklick auf ein Atom oder eine Bindung: das ganze Molekül markieren (Strg: zur Auswahl hinzu)
     canvas.addEventListener('dblclick', (e) => {
         if (uiState.editMode !== "select" && uiState.editMode !== "move") return;
         const rect = canvas.getBoundingClientRect();
-        const x = (e.clientX - rect.left) - uiState.panX, y = (e.clientY - rect.top) - uiState.panY;
+        const { x, y } = toWorld(e.clientX, e.clientY, canvas);
         const atoms = state.getAtoms(), bonds = state.getBonds();
-        const a = findAtomNearPosition(x, y, atoms, 20);
-        const b = a ? null : getBondAtCoords(x, y, bonds, atoms);
+        const a = findAtomNearPosition(x, y, atoms, px(20));
+        const b = a ? null : getBondAtCoords(x, y, bonds, atoms, px(10));
         const start = a && a.element !== "TEXT" ? a.id : b && b.type !== 4 ? b.id1 : null;
         if (start == null) return;
         uiState.lassoPath = [];

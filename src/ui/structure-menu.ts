@@ -3,6 +3,7 @@
 // Klick aufs Bild wählt die Struktur aus und holt sie in die Mitte; gelöschte, benannte Strukturen
 // bleiben unter "Not in drawing" und lassen sich wieder einfügen.
 import { state } from "../state";
+import { centerOn, viewCenter } from "../core/view";
 import { uiState } from "../core/ui-state";
 import { generateSVG } from "../export";
 import { getRecords, getLive, isLive, onStructuresChanged, renameStructure, deleteRecord, selectStructure,
@@ -19,9 +20,7 @@ let renderRef: () => void = () => {};
 export function focusStructure(id: string) {
     const s = selectStructure(id);
     if (s) {
-        const cv = document.getElementById("chemBoard") as HTMLCanvasElement;
-        uiState.panX = cv.width / 2 - (s.minX + s.maxX) / 2;
-        uiState.panY = cv.height / 2 - (s.minY + s.maxY) / 2;
+        centerOn((s.minX + s.maxX) / 2, (s.minY + s.maxY) / 2);
     }
     renderRef();
 }
@@ -34,8 +33,7 @@ async function goTo(o: Occurrence) {
 export function insertCompoundCopy(c: Compound) {
     const o = c.occurrences.find(q => q.atoms.length) ?? c.occurrences[0];
     if (!o?.atoms.length) return;
-    const canvas = document.getElementById("chemBoard") as HTMLCanvasElement | null;
-    const cx = (canvas ? canvas.clientWidth / 2 : 400) - uiState.panX, cy = (canvas ? canvas.clientHeight / 2 : 300) - uiState.panY;
+    const { x: cx, y: cy } = viewCenter();
     const mx = o.atoms.reduce((s, a) => s + a.x, 0) / o.atoms.length, my = o.atoms.reduce((s, a) => s + a.y, 0) / o.atoms.length;
     state.saveState();
     const map = new Map<number, number>();
@@ -152,9 +150,9 @@ export function initStructureMenu(render: () => void) {
                 b.textContent = t; b.onclick = fn; actions.appendChild(b);
             };
             btn("Insert", () => {
-                const cv = document.getElementById("chemBoard") as HTMLCanvasElement;
+                const c = viewCenter();
                 const w = r.snapshot ? Math.max(...r.snapshot.atoms.map(a => a.x)) : 0, h = r.snapshot ? Math.max(...r.snapshot.atoms.map(a => a.y)) : 0;
-                insertRecord(r.id, cv.width / 2 - uiState.panX - w / 2, cv.height / 2 - uiState.panY - h / 2);
+                insertRecord(r.id, c.x - w / 2, c.y - h / 2);
                 render();
             });
             btn("Forget", () => { deleteRecord(r.id); render(); });

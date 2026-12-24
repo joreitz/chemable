@@ -13,6 +13,7 @@ import { deleteSelection } from "../ui/context-menu";
 import { cleanUp } from "../chemistry/layout";
 import { focusTemplateSearch } from "../ui/template-menu";
 import { selectAll } from "./selection";
+import { px, zoomAt, resetZoom } from "./view";
 import { Atom, Bond } from "../types";
 
 // Element-Tasten über einem Atom (wie in ChemDraw). Groß/klein zählt: Shift+C = Cl.
@@ -32,9 +33,9 @@ const isTypingTarget = (t: EventTarget | null) =>
 // Atom/Bindung unter der Maus (ohne Text, Pfeil-Enden und Platzhalter)
 function hovered(): { atom: Atom | null; bond: Bond | null } {
     const atoms = state.getAtoms(), bonds = state.getBonds();
-    const a = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, 14);
+    const a = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, px(14));
     if (a && a.element !== "TEXT" && a.element !== "DUMMY" && !isAttachStub(a.id, bonds)) return { atom: a, bond: null };
-    const b = getBondAtCoords(uiState.currentMouseX, uiState.currentMouseY, bonds, atoms);
+    const b = getBondAtCoords(uiState.currentMouseX, uiState.currentMouseY, bonds, atoms, px(10));
     return { atom: null, bond: b && b.type !== 4 ? b : null };
 }
 
@@ -116,6 +117,10 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
         else if (isCtrl && key === hotkeys.undo) { performUndo(); event.preventDefault(); }
         else if (isCtrl && event.shiftKey && key === "k") { cleanUp(render); event.preventDefault(); }
         else if (isCtrl && !event.shiftKey && key === "t") { focusTemplateSearch(); event.preventDefault(); }
+        // Zoom der Zeichenfläche (statt Seitenzoom der ganzen Oberfläche): Strg+Plus/Minus/0
+        else if (isCtrl && (key === "+" || key === "=" || event.code === "NumpadAdd")) { event.preventDefault(); zoomAt(1.25); render(); }
+        else if (isCtrl && (key === "-" || key === "_" || event.code === "NumpadSubtract")) { event.preventDefault(); zoomAt(0.8); render(); }
+        else if (isCtrl && (key === "0" || event.code === "Numpad0")) { event.preventDefault(); resetZoom(); render(); }
         // Strg+A: alles auf der Zeichenfläche markieren (nicht den Text der Seite)
         else if (isCtrl && !event.shiftKey && key === "a") {
             event.preventDefault();
@@ -134,7 +139,7 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
             else if (key !== hotkeys.text && !isTypingTarget(event.target) && hoverKey(event.key)) { event.preventDefault(); }
             else if (key === hotkeys.text) {
                 const atoms = state.getAtoms();
-                const hoveredAtom = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, 20);
+                const hoveredAtom = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, px(20));
                 if (hoveredAtom) {
                     openTextEditor(hoveredAtom, canvas);
                     event.preventDefault();
@@ -148,7 +153,7 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
         if (key === ':') {
             // Freies Elektronenpaar an die freieste Stelle; ab 4 Paaren wieder alle weg
             const atoms = state.getAtoms();
-            const a = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, 20);
+            const a = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, px(20));
             if (a && a.element !== "TEXT") {
                 state.saveState();
                 if ((a.lonePairs?.length ?? 0) >= 4) a.lonePairs = undefined;
@@ -159,7 +164,7 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
 
         if (key === '+' || key === '-' || key === '*') {
             const atoms = state.getAtoms();
-            const hoveredAtom = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, 20);
+            const hoveredAtom = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, px(20));
             if (hoveredAtom) {
                 state.saveState(); 
                 if (key === '+') {

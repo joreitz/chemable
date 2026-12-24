@@ -31,6 +31,7 @@ import { initMoleculeData } from "./moldata/ui";
 import { initShapeMenu } from "./ui/shape-menu";
 import { initOrbitalMenu } from "./ui/orbital-menu";
 import { initGeometryMenu } from "./ui/geometry-menu";
+import { initZoomBadge } from "./ui/zoom-badge";
 import { initStructureMenu } from "./ui/structure-menu";
 import { initProjectSidebar } from "./ui/project-sidebar";
 import { initProject } from "./io/project";
@@ -63,6 +64,7 @@ function render() {
         showGrid: uiState.showGrid,
         panX: uiState.panX,
         panY: uiState.panY,
+        zoom: uiState.zoom,
         selectedAtomId: null, 
         dragStartAtom: uiState.dragStartAtom,
         mousePos: { x: uiState.currentMouseX, y: uiState.currentMouseY },
@@ -84,6 +86,7 @@ function render() {
 
     if (pendingTemplatePreview) {
         ctx.save();
+        ctx.setTransform(uiState.zoom, 0, 0, uiState.zoom, uiState.panX, uiState.panY);
         ctx.globalAlpha = 0.4; 
         ctx.strokeStyle = "#007bff";
         ctx.fillStyle = "#007bff";
@@ -91,8 +94,8 @@ function render() {
         
         if (templateTargetAtom) {
             ctx.beginPath();
-            ctx.moveTo(templateTargetAtom.x + uiState.panX, templateTargetAtom.y + uiState.panY);
-            ctx.lineTo(pendingTemplatePreview.atoms[0].x + uiState.panX, pendingTemplatePreview.atoms[0].y + uiState.panY);
+            ctx.moveTo(templateTargetAtom.x, templateTargetAtom.y);
+            ctx.lineTo(pendingTemplatePreview.atoms[0].x, pendingTemplatePreview.atoms[0].y);
             ctx.stroke();
         }
         
@@ -101,8 +104,8 @@ function render() {
             const a2 = pendingTemplatePreview!.atoms.find(a => a.id === b.id2);
             if(a1 && a2) {
                 ctx.beginPath();
-                ctx.moveTo(a1.x + uiState.panX, a1.y + uiState.panY);
-                ctx.lineTo(a2.x + uiState.panX, a2.y + uiState.panY);
+                ctx.moveTo(a1.x, a1.y);
+                ctx.lineTo(a2.x, a2.y);
                 ctx.stroke();
             }
         });
@@ -112,9 +115,9 @@ function render() {
         pendingTemplatePreview.atoms.forEach(a => {
             // Beschriftete Atome (Rest als Label, O, N …) mit Text, sonst ein Punkt
             const label = a.customLabel || (a.element !== "C" ? a.element : "");
-            if (label) { ctx.fillText(label, a.x + uiState.panX, a.y + uiState.panY); return; }
+            if (label) { ctx.fillText(label, a.x, a.y); return; }
             ctx.beginPath();
-            ctx.arc(a.x + uiState.panX, a.y + uiState.panY, 4, 0, 2*Math.PI);
+            ctx.arc(a.x, a.y, 4, 0, 2*Math.PI);
             ctx.fill();
         });
         ctx.restore();
@@ -186,6 +189,7 @@ initCubeViewer(render);
 initShapeMenu(render);
 initOrbitalMenu(render);
 initGeometryMenu(render);
+initZoomBadge(render);
 initStructureMenu(render);
 // Eigene Reste laden (Labels wie OTf bekommen dann die richtige Masse) und bei Änderungen neu zeichnen
 onResiduesChanged(render);

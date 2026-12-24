@@ -1,4 +1,5 @@
 import { state } from "../state";
+import { toClient } from "../core/view";
 import { Atom } from "../types";
 import { uiState } from "../core/ui-state";
 import { parseLabel, hill, massOf, ATOMIC_MASS } from "../chemistry/formula";
@@ -28,8 +29,9 @@ export function openTextEditor(atom: Atom, canvas: HTMLCanvasElement) {
 
     atomToEdit = atom;
     const rect = canvas.getBoundingClientRect();
-    textEditorDiv.style.left = (atom.x + uiState.panX + rect.left) + 'px';
-    textEditorDiv.style.top = (atom.y + uiState.panY + rect.top - 50) + 'px';
+    const sc = toClient(atom.x, atom.y, canvas);
+    textEditorDiv.style.left = sc.x + 'px';
+    textEditorDiv.style.top = (sc.y - 50) + 'px';
     textEditorDiv.style.display = 'block';
     textEditorInput.value = atom.customLabel || "";
     textEditorFlip.checked = atom.autoFlip || false;

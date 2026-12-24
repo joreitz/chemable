@@ -3,6 +3,7 @@
 // Klick: Standardausrichtung, Ziehen: Drehung in der Ebene (15°-Raster, Strg = frei).
 // Klick auf ein bestehendes Atom macht es zum Zentralatom.
 import { state } from "../state";
+import { px } from "../core/view";
 import { uiState } from "../core/ui-state";
 import { Atom, Graphic } from "../types";
 import { findAtomNearPosition } from "../geometry";
@@ -34,7 +35,7 @@ function compute(l: Layout): Computed {
 }
 
 function anchorAt(x: number, y: number): Atom | null {
-    const a = findAtomNearPosition(x, y, state.getAtoms(), 20);
+    const a = findAtomNearPosition(x, y, state.getAtoms(), px(20));
     return a && a.element !== "TEXT" && a.element !== "DUMMY" ? a : null;
 }
 
@@ -148,6 +149,7 @@ export function drawGeometryPreview(ctx: CanvasRenderingContext2D) {
     if (!p || uiState.editMode !== "geometry") return;
     ctx.save();
     ctx.translate(uiState.panX, uiState.panY);
+    ctx.scale(uiState.zoom, uiState.zoom);
     ctx.globalAlpha = 0.55; ctx.strokeStyle = "#007bff"; ctx.fillStyle = "#007bff"; ctx.lineCap = "round";
     ctx.lineWidth = 1;
     p.edges.forEach(e => {

@@ -145,8 +145,9 @@ export function initGeometryMenu(render: () => void) {
     // Mausrad im Geometry-Modus: um die Symmetrieachse drehen (ein Undo-Schritt pro Dreh-Serie)
     let lastWheel = 0;
     document.getElementById("chemBoard")?.addEventListener("wheel", e => {
-        if (uiState.editMode !== "geometry") return;
+        if (uiState.editMode !== "geometry" || e.ctrlKey || e.metaKey) return;   // Strg+Rad zoomt
         e.preventDefault();
+        e.stopImmediatePropagation();
         const now = Date.now(); if (now - lastWheel > 700) rearm(); lastWheel = now;
         const step = (e.shiftKey ? 5 : 15) * Math.sign(e.deltaY || e.deltaX);
         let spin = Math.round(geometrySettings.spin + step);

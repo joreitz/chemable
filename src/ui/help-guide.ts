@@ -31,9 +31,12 @@ const SECTIONS: Section[] = [
         body: `<ul>
             <li><b>Draw</b> ${k("D")}: drag from an atom or the empty canvas for a bond. Click a bond again for double and triple.
                 Below it: <b>Wedge</b>, <b>Dash</b> and <b>Attach</b> bonds.</li>
-            <li><b>Lasso</b> ${k("L")} selects, <b>Move</b> ${k("M")} moves atoms (drag the middle of a single bond to curve it),
-                <b>Eraser</b> ${k("E")}, <b>Text</b> ${k("T")}.</li>
-            <li><b>Pan</b> moves the view. Anytime: hold ${k("Space")} and drag, or use the middle mouse button.</li>
+            <li><b>Lasso</b> ${k("L")} selects atoms, arrows and shapes. ${k("Ctrl")}+click or ${k("Ctrl")}+lasso adds to the selection,
+                double-click selects a whole molecule, ${k("Ctrl+A")} selects everything.</li>
+            <li><b>Move</b> ${k("M")} moves atoms (drag the middle of a single bond to curve it), <b>Eraser</b> ${k("E")}, <b>Text</b> ${k("T")}.</li>
+            <li><b>Zoom</b>: ${k("Ctrl")}+mouse wheel zooms to the pointer, ${k("Ctrl++")} ${k("Ctrl+−")}, ${k("Ctrl+0")} back to 100 %.
+                Double-click the percentage at the bottom right to fit the drawing.</li>
+            <li><b>Pan</b> moves the view. Anytime: the mouse wheel, hold ${k("Space")} and drag, or use the middle mouse button.</li>
             <li><b>Chosen atom</b>: four element slots for drawing. <b>Open PSE</b> for any other element.</li>
             <li><b>Length</b> in the menu bar sets the bond length. <b>Edit → Clean up structure</b> ${k("Ctrl+Shift+K")}
                 tidies lengths, angles and rings.</li></ul>`,

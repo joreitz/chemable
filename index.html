@@ -36,6 +36,14 @@
             z-index: 1;
         }
 
+        #zoom-badge {
+            position: fixed; right: 12px; bottom: 12px; z-index: 5;
+            font-size: 11.5px; color: #4b5563; background: rgba(255,255,255,0.85);
+            border: 1px solid #e5e7eb; border-radius: 6px; padding: 2px 7px;
+            cursor: pointer; user-select: none; font-variant-numeric: tabular-nums;
+        }
+        #zoom-badge:hover { background: #fff; color: #111827; }
+
         /* --- GLASSMORPHISM PANELS --- */
         .glass-panel {
             position: absolute;
@@ -386,6 +394,7 @@
     </div>
 
     <canvas id="chemBoard" width="800" height="600"></canvas>
+    <div id="zoom-badge" title="Zoom (Ctrl+mouse wheel, Ctrl+plus/minus). Click: 100 %, double-click: fit drawing"></div>
 
     <div id="custom-text-editor" class="modal" style="display:none; position:absolute; z-index:1000; padding:12px; width: 220px;">
         <input type="text" id="custom-text-input" placeholder="e.g., OPO_(3)^(2-)" style="margin-bottom: 10px;">
@@ -416,6 +425,8 @@
             <b>letters</b><span>set the element (atom)</span>
             <b>1 2 3</b><span>atom: add a C with a single/double/triple bond · bond: set the order</span>
             <b>Del</b><span>delete the selection, else the atom or bond</span>
+            <b>Ctrl+A</b><span>select everything on the canvas</span>
+            <b>Ctrl+wheel</b><span>zoom to the pointer · Ctrl+0: 100 %</span>
             <b>+ − * :</b><span>charge, radical, lone pair</span>
             <b>Space</b><span>hold and drag to move the view</span>
         </div>

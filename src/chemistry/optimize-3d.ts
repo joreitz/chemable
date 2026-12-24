@@ -1,5 +1,6 @@
 // src/chemistry/optimize-3d.ts
 import { state } from "../state";
+import { viewCenter } from "../core/view";
 import { Atom, Bond } from "../types";
 
 export function applySdfToCanvas(sdfString: string, render: () => void, merge: boolean = false, keepHydrogens: boolean = false) {
@@ -62,9 +63,7 @@ export function applySdfToCanvas(sdfString: string, render: () => void, merge: b
         const newBonds: Bond[] = [];
         const idMap = new Map<number, number>();
         
-        const canvas = document.getElementById('chemBoard') as HTMLCanvasElement;
-        const centerX = canvas ? canvas.width / 2 : 400;
-        const centerY = canvas ? canvas.height / 2 : 300;
+        const { x: centerX, y: centerY } = viewCenter();
 
         let shiftX = 0;
         if (merge && oldAtoms.length > 0) {
