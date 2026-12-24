@@ -204,7 +204,7 @@ const SECTIONS: Section[] = [
                <ul><li>Works while Chemable is open and uses your saved style.</li>
                <li>AI assistants with a terminal: ask them to read <b>chemable --scheme-help</b> first; it describes the format and
                    reports formula and molar mass of each compound, so mistakes in SMILES show up.</li>
-               <li>Call the program file itself: on Linux the AppImage (e.g. ~/Applications/Chemable-1.3.1.AppImage),
+               <li>Call the program file itself: on Linux the AppImage (e.g. ~/Applications/Chemable-1.3.2.AppImage),
                    on Windows Chemable.exe in the install folder.</li></ul>`,
     },
 ];
