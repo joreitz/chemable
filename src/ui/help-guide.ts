@@ -124,14 +124,18 @@ const SECTIONS: Section[] = [
         img: "export.webp",
     },
     {
-        id: "analytics", title: "Analytics and SI", where: "Toolbar → Data → Analytics · right-click a structure → Analytics…",
+        id: "analytics", title: "Analytics and SI", where: "Toolbar → Data → Analytics · Structures → Analytics · right-click a structure",
         body: `<ul>
-            <li>Per named compound: NMR (all nuclei, 2D), IR, HRMS, MS, UV/Vis, CD, EPR, mp, Rf, [α], elemental analysis and more.
-                Each entry gives the finished SI line; HRMS and EA values are calculated from the structure.</li>
-            <li><b>Paste SI text</b> reads the lines from MestReNova (multiplet report), TopSpin or an SI.
-                <b>Import</b> or drop files: TopSpin folders, JCAMP-DX, EPR (.DSC/.DTA), CSV, PDF, pictures. They are copied into the project.</li>
-            <li><b>Methods…</b>: build your own format – fields and table columns with <b>+</b>, an example picture and the SI line.</li>
-            <li><b>SI layout…</b> arranges once where heading, structure, procedure, data lines and spectra go.
+            <li><b>Overview</b>: one row per compound, one column per method. Rf, mp and [α] are typed into the cell;
+                click a cell to mark a measurement as done (○), double-click to enter the data. ★ marks important compounds.</li>
+            <li><b>Compound</b>: NMR (all nuclei, 2D), IR, HRMS, MS, UV/Vis, CD, EPR, mp, Rf, [α], elemental analysis and more.
+                The spectrum is on the left, the peak list on the right; <b>Pick peaks</b> takes peaks from the spectrum by clicking.
+                HRMS and EA values are calculated from the structure.</li>
+            <li><b>Import ▾</b>: TopSpin folders, JCAMP-DX, EPR (.DSC/.DTA), CSV, PDF, pictures (or drop them), and SI text from
+                MestReNova or TopSpin. Files are copied into the project.</li>
+            <li><b>Style…</b>: presets (international or German thesis), decimals, NMR heading, order of the methods and
+                the layout of each compound. <b>Copy ▾ → Block</b> copies one compound in this form.</li>
+            <li><b>Methods…</b>: your own formats – fields and columns with <b>+</b>, units, an example picture and the SI line.
                 <b>SI document…</b> lays out all compounds: print, PDF or copy to Word.</li></ul>`,
     },
     {

@@ -12,6 +12,9 @@ import { project, projectCompounds, compoundKey, onProjectChanged, openPath, Com
 import { Atom, Bond } from "../types";
 import * as path from "path";
 import { copyCompoundList } from "../io/compound-list";
+import { cachedData, onDataSaved } from "../analytics/store";
+import { summaryOf } from "../analytics/overview";
+import { openAnalytics } from "../analytics/analytics-panel";
 
 const css = (el: HTMLElement, s: string) => { el.style.cssText = s; return el; };
 const fileLabel = (f: string) => f ? path.basename(f).replace(/\.chem$/i, "") : "this drawing";
@@ -62,6 +65,16 @@ export function goToCompound(name: string) {
 function svgThumb(atoms: Atom[], bonds: Bond[]): string {
     const svg = generateSVG(atoms, bonds, new Set(atoms.map(a => a.id)), uiState.currentFontSize, { labels: false, graphics: false });
     return svg ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg) : "";
+}
+// Zeile "Analytics: ¹H, ¹³C, HRMS" (bzw. "Add analytics") – öffnet die Daten der Verbindung
+function analyticsLine(name: string, data: Map<string, import("../analytics/model").CompoundData>): HTMLElement | null {
+    if (!project.dir || !name.trim()) return null;
+    const s = summaryOf(data.get(compoundKey(name)));
+    const line = document.createElement("div");
+    if (!s.label) { line.appendChild(link("+ Analytics", `Enter analytical data for ${name}`, () => openAnalytics(name))); return line; }
+    line.append(document.createTextNode("Analytics: "),
+        link(s.label, `${s.done} with data${s.measured ? `, ${s.measured} measured only` : ""} – open`, () => openAnalytics(name)));
+    return line;
 }
 function link(text: string, title: string, fn: () => void) {
     const a = css(document.createElement("a"), "color:#2a62d4;cursor:pointer;text-decoration:none;");
@@ -220,9 +233,12 @@ export function initStructureMenu(render: () => void) {
             names.dataset.key = nameKey; names.innerHTML = "";
             compounds.forEach(c => { const o = document.createElement("option"); o.value = c.name; names.appendChild(o); });
         }
+        const anaData = new Map(cachedData().map(d => [compoundKey(d.compound), d] as [string, import("../analytics/model").CompoundData]));
         for (const r of ordered) {
             const row = rows.get(r.id)!;
             row.links.innerHTML = "";
+            const ana = analyticsLine(r.name, anaData);
+            if (ana) row.links.append(ana);
             const tabs = r.name.trim() ? tablesUsing(r.name) : [];
             if (tabs.length) {
                 const line = document.createElement("div");
@@ -283,6 +299,8 @@ export function initStructureMenu(render: () => void) {
                 where.append(link(fileLabel(o.file === project.file ? "" : o.file), o.file || "Current drawing", () => goTo(o)));
             });
             txt.append(nm, fo, where);
+            const ana = analyticsLine(c.name, anaData);
+            if (ana) txt.appendChild(ana);
             const tabs = tablesUsing(c.name);
             if (tabs.length) {
                 const tl = css(document.createElement("div"), "color:#666;");
@@ -302,6 +320,7 @@ export function initStructureMenu(render: () => void) {
     // Zeichnung geändert -> Liste nachziehen (gebündelt, nicht bei jedem Mausereignis)
     let pending = false;
     onProjectChanged(() => { if (isOpen()) { pending = false; refresh(); } });
+    onDataSaved(() => { if (isOpen()) setTimeout(() => refresh(), 0); });
     onStructuresChanged(() => {
         if (!isOpen() || pending) return;
         pending = true;

@@ -8,6 +8,7 @@ original files, so other tools (or an analytics library) can read and write it.
 ```
 <project>/
   analytics/
+    overview.json             columns and ★ compounds of the overview table (shared by everyone using the folder)
     <compound name>/          one folder per compound (name as in Chemable, e.g. "2" or "ethyl benzoate")
       data.json               the entries (format below)
       ethylbenzoate-11/       attached files, copied in: TopSpin experiment folders, .jdx, .pdf, .png, .mnova …
@@ -48,6 +49,29 @@ If a compound is renamed, Chemable finds its folder again by `key` (a hash of th
 - `values`: one string per field; table fields are rows × columns in the order of the method's `columns`.
 - `files[].kind`: `image`, `pdf`, `svg`, `jcamp`, `bruker`, `mnova`, `csv`, `epr`, `other`.
 - `hidden: true` keeps the entry out of the SI.
+- An entry with no values and no files means "measured, not entered yet" (○ in the overview). It gives no SI line.
+
+`overview.json`:
+
+```json
+{ "columns": ["nmr-1h", "nmr-13c", "hrms", "ir", "rf", "mp"], "starred": ["2", "3a"], "onlyStarred": false }
+```
+
+`starred` holds compound keys (name, lower case, spaces trimmed).
+
+## Style
+
+The look of the SI lines is set once in Analytics → Style… and stored with the layout in `<userData>/si-layout.json`
+under `style`:
+
+```json
+{ "decimal": ",", "nmrHyphen": true, "deltaEq": true, "colon": true, "assignments": true, "sep": "<br>",
+  "order": ["nmr-1h", "nmr-13c", "ir", "hrms", "mp", "rf"] }
+```
+
+It is applied after a method's `line` template: decimal comma (number lists then use ";"), "¹H-NMR", "δ =",
+a colon after the bracket, assignments from table columns `assign`/`note` on or off, the separator between methods
+and their order. Method templates therefore stay in the international form.
 
 ## Methods
 

@@ -1,23 +1,25 @@
 // src/analytics/analytics-panel.ts
-// Fenster "Analytics": links die Verbindungen des Projekts, rechts die Messdaten der gewählten Verbindung.
-// Jeder Eintrag: Felder der Methode, Signaltabelle, angehängte Dateien mit Vorschau und die fertige SI-Zeile.
-// Dateien lassen sich hineinziehen; eingefügter SI-Text (MestReNova-Report) wird in Einträge zerlegt.
+// Fenster "Analytics". Reiter "Overview": Tabelle Verbindung × Methode (was ist da, was fehlt).
+// Reiter "Compound": links die Verbindungen, rechts die Messdaten der gewählten Verbindung – je Eintrag
+// links die Datei (Spektrum, Klick ins Spektrum übernimmt Peaks), rechts Felder und Signaltabelle,
+// darunter die fertige SI-Zeile. Dateien lassen sich hineinziehen; SI-Text wird in Einträge zerlegt.
 import * as fs from "fs";
 import * as path from "path";
 import { ipcRenderer, clipboard, webUtils } from "electron";
-import { project, projectCompounds, compoundKey, Compound } from "../io/project";
+import { project, compoundKey } from "../io/project";
 import { compoundEntries } from "../io/compound-list";
 import { generateSVG } from "../export";
 import { uiState } from "../core/ui-state";
 import { askText } from "../ui/prompt";
 import { CompoundData, DataEntry, MethodDef, FieldDef, newId, AttachedFile } from "./model";
 import { allMethods, methodById, onMethodsChanged } from "./methods";
-import { lineHtml, htmlToText, resolvedValues } from "./format";
+import { lineHtml, htmlToText, dataParagraph, resolvedValues } from "./format";
 import { parseSiText } from "./parse-text";
-import { importPath } from "./importers";
-import { listData, loadData, saveData, filePath, removeFile, analyticsRoot } from "./store";
+import { importPath, spectrumFor } from "./importers";
+import { listData, loadData, saveData, filePath, removeFile, hasContent } from "./store";
 import { openMethodEditor } from "./method-editor";
-import { openLayoutEditor, openSiDocument } from "./si-document";
+import { openLayoutEditor, openSiDocument, copyCompoundBlock } from "./si-document";
+import { drawOverview, CompoundInfo } from "./overview";
 
 const ROOT_ID = "chem-analytics";
 const css = <T extends HTMLElement>(el: T, s: string) => { el.style.cssText = s; return el; };
@@ -27,9 +29,8 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, style = "", text = "")
 const BTN = "padding:4px 10px;border:1px solid #ccc;border-radius:6px;background:#fff;color:#222;cursor:pointer;font-size:12px;white-space:nowrap;";
 const BTN_P = "padding:4px 11px;border:1px solid #3d6be0;border-radius:6px;background:#3d6be0;color:#fff;cursor:pointer;font-size:12px;white-space:nowrap;";
 const INP = "padding:3px 6px;border:1px solid #d5d5d5;border-radius:5px;font-size:12px;box-sizing:border-box;min-width:0;";
+const LINK = "color:#2a62d4;cursor:pointer;";
 const fileUrl = (p: string) => "file://" + p.split(path.sep).map(encodeURIComponent).join("/") + "?t=" + Date.now();
-
-interface CompoundInfo { name: string; formula: string; mw: number | null; key?: string; compound?: Compound }
 
 let current: CompoundData | null = null;
 let currentInfo: CompoundInfo | null = null;
@@ -47,27 +48,73 @@ const hasFolder = (d: CompoundData) => { try { return fs.existsSync(filePath(d, 
 // Für Plugins und andere Module: Daten einer Verbindung (Name)
 export function analyticsFor(name: string): CompoundData { return loadData(name); }
 
-export async function openAnalytics(name?: string) {
+// Menü unter einem Knopf: Gruppen mit Einträgen
+type MenuItem = { label: string; title?: string; fn: () => void };
+function popMenu(anchor: HTMLElement, groups: { title?: string; items: MenuItem[] }[], alignRight = false) {
+    document.getElementById("chem-ana-menu")?.remove();
+    const r = anchor.getBoundingClientRect();
+    const pos = alignRight ? `right:${Math.max(8, innerWidth - r.right)}px;` : `left:${r.left}px;`;
+    const menu = h("div", `position:fixed;${pos}top:${r.bottom + 4}px;z-index:2800;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.18);padding:5px;max-height:70vh;overflow:auto;min-width:180px;font-size:13px;`);
+    menu.id = "chem-ana-menu";
+    for (const g of groups) {
+        if (g.title) menu.appendChild(h("div", "font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#888;padding:6px 8px 2px;", g.title));
+        for (const it of g.items) {
+            const el = h("div", "padding:4px 10px;border-radius:5px;cursor:pointer;white-space:nowrap;", it.label);
+            if (it.title) el.title = it.title;
+            el.onmouseenter = () => el.style.background = "#eef2fc"; el.onmouseleave = () => el.style.background = "";
+            el.onclick = () => { close(); it.fn(); };
+            menu.appendChild(el);
+        }
+    }
+    document.body.appendChild(menu);
+    const close = () => { menu.remove(); removeEventListener("mousedown", off, true); };
+    const off = (ev: MouseEvent) => { if (!menu.contains(ev.target as Node)) close(); };
+    setTimeout(() => addEventListener("mousedown", off, true), 0);
+}
+function methodGroups(pick: (m: MethodDef) => void) {
+    const groups = new Map<string, MethodDef[]>();
+    for (const m of allMethods()) { const g = m.custom ? "Your methods" : m.group ?? "Other"; groups.set(g, [...(groups.get(g) ?? []), m]); }
+    return [...groups].map(([title, ms]) => ({ title, items: ms.map(m => ({ label: m.label, fn: () => pick(m) })) }));
+}
+
+let view: "overview" | "compound" = "overview";
+
+// name: Verbindung direkt öffnen; method: zu diesem Eintrag springen (wird angelegt, wenn es keinen gibt)
+export async function openAnalytics(name?: string, method?: string) {
     if (!project.dir) { alert("Analytics are stored in the project folder. Open a folder first (File → Open Folder)."); return; }
     document.getElementById(ROOT_ID)?.remove();
     const back = h("div", "position:fixed;inset:0;z-index:2500;background:rgba(30,34,42,0.45);display:flex;align-items:stretch;justify-content:center;padding:28px;box-sizing:border-box;");
     back.id = ROOT_ID;
     const win = h("div", "flex:1;max-width:1320px;display:flex;flex-direction:column;background:#f6f7f9;border-radius:12px;overflow:hidden;box-shadow:0 14px 50px rgba(0,0,0,0.3);font:13px 'Segoe UI',Arial,sans-serif;color:#222;");
     const top = h("div", "display:flex;align-items:center;gap:8px;padding:10px 14px;background:#fff;border-bottom:1px solid #e3e3e3;");
-    const title = h("div", "font-size:15px;font-weight:700;margin-right:auto;", "Analytics");
+    const title = h("div", "font-size:15px;font-weight:700;margin-right:10px;", "Analytics");
     const close = () => { flush(); back.remove(); removeEventListener("keydown", onKey, true); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.getElementById("chem-prompt")) { e.stopPropagation(); close(); } };
+    const onKey = (e: KeyboardEvent) => {
+        if (e.key !== "Escape" || document.getElementById("chem-prompt")) return;
+        // Esc in einem Feld: nur das Feld verlassen
+        const a = document.activeElement as HTMLElement | null;
+        if (a && back.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { e.stopPropagation(); a.blur(); return; }
+        if (document.getElementById("chem-ana-zoom")) return;
+        e.stopPropagation(); close();
+    };
     addEventListener("keydown", onKey, true);
+    // Reiter
+    const tabs = h("div", "display:flex;background:#eef0f4;border-radius:7px;padding:2px;margin-right:auto;");
+    const tab = (label: string, v: typeof view) => {
+        const t = h("button", "padding:4px 14px;border:none;border-radius:5px;font-size:12.5px;cursor:pointer;", label);
+        t.onclick = () => { flush(); view = v; draw(); };
+        tabs.appendChild(t);
+        return t;
+    };
+    const tOv = tab("Overview", "overview"), tCp = tab("Compound", "compound");
+    tOv.title = "Which analytics are there for which compound";
     const b = (label: string, tip: string, fn: () => void, primary = false) => { const x = h("button", primary ? BTN_P : BTN, label); x.title = tip; x.onclick = fn; return x; };
-    top.append(title,
+    top.append(title, tabs,
         b("Methods…", "Built-in methods and your own: fields, columns, pictures and the SI line", () => openMethodEditor()),
-        b("SI layout…", "Arrange once where each part (name, structure, data lines, spectra …) goes in the SI", () => openLayoutEditor()),
+        b("Style…", "How the data lines look (presets, decimals, order) and the layout of the SI", () => openLayoutEditor()),
         b("SI document…", "All compounds with data, laid out for the SI – print, PDF or copy to Word", () => { flush(); openSiDocument(); }, true),
         b("×", "Close (Esc)", close));
     const body = h("div", "flex:1;display:flex;min-height:0;");
-    const side = h("div", "width:210px;flex:none;overflow:auto;background:#fff;border-right:1px solid #e3e3e3;padding:8px;");
-    const main = h("div", "flex:1;overflow:auto;padding:14px 18px;min-width:0;");
-    body.append(side, main);
     win.append(top, body);
     back.appendChild(win);
     back.onmousedown = e => { if (e.target === back) close(); };
@@ -79,38 +126,64 @@ export async function openAnalytics(name?: string) {
     for (const e of entries) infos.set(compoundKey(e.name), { name: e.name, formula: e.formula, mw: e.mw, key: e.key, compound: e.compound });
     for (const d of listData()) if (!infos.has(compoundKey(d.compound))) infos.set(compoundKey(d.compound), { name: d.compound, formula: d.formula ?? "", mw: null, key: d.key });
     const list = [...infos.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-    const counts = new Map(listData().map(d => [compoundKey(d.compound), d.entries.length] as [string, number]));
 
-    const drawSide = () => {
-        side.innerHTML = "";
-        side.appendChild(h("div", "font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#666;margin:2px 4px 6px;", "Compounds"));
-        if (!list.length) side.appendChild(h("div", "color:#888;font-size:12px;padding:4px;", "No named structures yet. Name structures in Structures, then add their data here."));
-        for (const c of list) {
-            const row = h("div", `display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:6px;cursor:pointer;${currentInfo && compoundKey(currentInfo.name) === compoundKey(c.name) ? "background:#e8eefc;" : ""}`);
-            row.append(h("span", "font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;", c.name),
-                       h("span", "font-size:11px;color:#888;", String(counts.get(compoundKey(c.name)) ?? "")));
-            row.onclick = () => { flush(); select(c); };
-            side.appendChild(row);
+    let focusMethod = method;
+    const openCompound = (c: CompoundInfo, m?: string) => { flush(); currentInfo = c; focusMethod = m; view = "compound"; draw(); };
+    if (name) { currentInfo = list.find(c => compoundKey(c.name) === compoundKey(name)) ?? currentInfo; view = "compound"; }
+    if (currentInfo && !list.some(c => compoundKey(c.name) === compoundKey(currentInfo!.name))) currentInfo = null;
+
+    function draw() {
+        for (const [t, v] of [[tOv, "overview"], [tCp, "compound"]] as const)
+            t.style.cssText += v === view ? "background:#fff;color:#222;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.12);" : "background:transparent;color:#555;font-weight:400;box-shadow:none;";
+        body.innerHTML = "";
+        if (view === "overview") {
+            const main = h("div", "flex:1;overflow:auto;padding:14px 18px;min-width:0;");
+            body.appendChild(main);
+            drawOverview(main, list, openCompound);
+            return;
         }
-    };
-    const select = (c: CompoundInfo) => {
-        currentInfo = c;
-        current = loadData(c.name, c.key);
-        current.key = c.key ?? current.key;
-        if (c.formula) current.formula = c.formula;
-        const o = c.compound?.occurrences.find(q => q.smiles); if (o?.smiles) current.smiles = o.smiles;
-        drawSide();
-        drawMain(main, () => { counts.set(compoundKey(c.name), current?.entries.length ?? 0); drawSide(); });
-    };
-    const want = name ? list.find(c => compoundKey(c.name) === compoundKey(name)) : list[0];
-    if (want) select(want); else { drawSide(); main.appendChild(h("div", "color:#777;", "Choose a compound on the left.")); }
+        const side = h("div", "width:200px;flex:none;overflow:auto;background:#fff;border-right:1px solid #e3e3e3;padding:8px;");
+        const main = h("div", "flex:1;overflow:auto;padding:14px 18px;min-width:0;");
+        body.append(side, main);
+        const counts = new Map(listData().map(d => [compoundKey(d.compound), d.entries.length] as [string, number]));
+        const drawSide = () => {
+            side.innerHTML = "";
+            if (!list.length) side.appendChild(h("div", "color:#888;font-size:12px;padding:4px;", "No named structures yet. Name structures in Structures, then add their data here."));
+            for (const c of list) {
+                const row = h("div", `display:flex;align-items:center;gap:6px;padding:5px 7px;border-radius:6px;cursor:pointer;${currentInfo && compoundKey(currentInfo.name) === compoundKey(c.name) ? "background:#e8eefc;" : ""}`);
+                row.append(h("span", "font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;", c.name),
+                           h("span", "font-size:11px;color:#888;", String(counts.get(compoundKey(c.name)) || "")));
+                row.onclick = () => { flush(); select(c); };
+                side.appendChild(row);
+            }
+        };
+        const select = (c: CompoundInfo, m?: string) => {
+            currentInfo = c;
+            current = loadData(c.name, c.key);
+            current.key = c.key ?? current.key;
+            if (c.formula) current.formula = c.formula;
+            const o = c.compound?.occurrences.find(q => q.smiles); if (o?.smiles) current.smiles = o.smiles;
+            let focusId: string | undefined;
+            if (m) {
+                let e = current.entries.find(q => q.method === m);
+                if (!e) { e = { id: newId(), method: m, values: {}, files: [], created: Date.now() }; current.entries.push(e); scheduleSave(); }
+                focusId = e.id;
+            }
+            drawSide();
+            drawMain(main, () => { counts.set(compoundKey(c.name), current?.entries.length ?? 0); drawSide(); }, focusId);
+        };
+        const want = currentInfo ?? list[0];
+        if (want) select(want, focusMethod); else { drawSide(); main.appendChild(h("div", "color:#777;", "Choose a compound on the left.")); }
+        focusMethod = undefined;
+    }
+    draw();
 }
 
-// --- rechte Seite ---
-function drawMain(main: HTMLElement, onCount: () => void) {
+// --- rechte Seite: eine Verbindung ---
+function drawMain(main: HTMLElement, onCount: () => void, focusId?: string) {
     const d = current!, info = currentInfo!;
     main.innerHTML = "";
-    // Kopf: Bild, Name, Formel
+    // Kopf: Bild, Name, Formel, Werkzeuge
     const head = h("div", "display:flex;gap:14px;align-items:center;margin-bottom:12px;");
     const occ = info.compound?.occurrences.find(q => q.atoms.length);
     if (occ) {
@@ -119,55 +192,61 @@ function drawMain(main: HTMLElement, onCount: () => void) {
         img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
         head.appendChild(img);
     }
-    const t = h("div", "");
+    const t = h("div", "margin-right:auto;");
     t.append(h("div", "font-size:18px;font-weight:700;", info.name),
              h("div", "color:#555;margin-top:2px;", [info.formula, info.mw != null ? `${info.mw.toFixed(2)} g/mol` : ""].filter(Boolean).join(" · ")));
+    const status = h("div", "color:#2a7a4f;font-size:12px;margin-top:4px;min-height:15px;");
+    t.appendChild(status);
     head.appendChild(t);
+
+    const tools = h("div", "display:flex;gap:6px;align-items:center;align-self:flex-start;");
+    const add = h("button", BTN_P, "+ Add data ▾");
+    add.onclick = () => popMenu(add, methodGroups(m => { d.entries.push({ id: newId(), method: m.id, values: {}, files: [], created: Date.now() }); changed(); }));
+    const imp = h("button", BTN, "Import ▾");
+    imp.title = "Spectra and raw data, TopSpin folders or text from MestReNova – or drop files here";
+    imp.onclick = () => popMenu(imp, [{ items: [
+        { label: "Files…", title: "JCAMP-DX (.jdx), EPR (.DSC/.DTA), CSV/TXT spectra, PDF, PNG/JPG, MestReNova (.mnova, attached)",
+          fn: async () => { const ps: string[] | null = await ipcRenderer.invoke("dialog-open-analytics", false); if (ps) await importFiles(ps); } },
+        { label: "TopSpin folder…", title: "A Bruker experiment folder (e.g. …/10) with processed data: 1D and 2D spectra, parameters and peak list",
+          fn: async () => { const ps: string[] | null = await ipcRenderer.invoke("dialog-open-analytics", true); if (ps) await importFiles(ps); } },
+        { label: "Paste SI text…", title: "Lines like \"1H NMR (400 MHz, CDCl3) δ 7.26 (d, J = 8.0 Hz, 2H) …\" from MestReNova, TopSpin or an SI", fn: pasteText },
+    ] }]);
+    const copy = h("button", BTN, "Copy ▾");
+    copy.title = "Copy the analytics of this compound for your thesis or SI";
+    copy.onclick = () => popMenu(copy, [{ items: [
+        { label: "Block (as set in Style)", title: "Heading, structure, procedure and data lines as laid out in Style – paste into Word",
+          fn: async () => { flush(); status.textContent = await copyCompoundBlock(info.name) ? "Block copied ✓" : "No data to copy"; } },
+        { label: "Data lines only", title: "All SI lines of this compound in one paragraph",
+          fn: () => { const html = dataParagraph(d.entries, { formula: info.formula }); clipboard.write({ html, text: htmlToText(html.replace(/<br>/g, "\n")) }); status.textContent = html ? "Copied ✓" : "No data to copy"; } },
+    ] }], true);
+    tools.append(add, imp, copy);
+    head.appendChild(tools);
     main.appendChild(head);
 
-    // Werkzeuge
-    const tools = h("div", "display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px;");
-    const status = h("span", "color:#2a7a4f;font-size:12px;margin-left:6px;");
-    const add = h("button", BTN_P, "+ Add data ▾");
-    add.onclick = () => methodMenu(add, m => { d.entries.push({ id: newId(), method: m.id, values: {}, files: [], created: Date.now() }); changed(); });
-    const imp = h("button", BTN, "Import files…");
-    imp.title = "JCAMP-DX (.jdx), EPR (.DSC/.DTA), CSV/TXT spectra, PDF, PNG/JPG, MestReNova (.mnova, attached)";
-    imp.onclick = async () => { const ps: string[] | null = await ipcRenderer.invoke("dialog-open-analytics", false); if (ps) await importFiles(ps); };
-    const impDir = h("button", BTN, "Import TopSpin folder…");
-    impDir.title = "A Bruker experiment folder (e.g. …/10) with processed data: 1D and 2D spectra, parameters and peak list";
-    impDir.onclick = async () => { const ps: string[] | null = await ipcRenderer.invoke("dialog-open-analytics", true); if (ps) await importFiles(ps); };
-    const paste = h("button", BTN, "Paste SI text…");
-    paste.title = "Paste lines like \"1H NMR (400 MHz, CDCl3) δ 7.26 (d, J = 8.0 Hz, 2H) …\" from MestReNova, TopSpin or an SI";
-    paste.onclick = async () => {
-        const txt = await askText({ title: "Paste SI text", multiline: true, value: clipboard.readText().slice(0, 20000),
-            hint: "NMR (any nucleus, 2D), IR, HRMS, MS, UV/Vis, mp, Rf, [α], elemental analysis. Each part becomes an entry you can edit.", ok: "Add" });
-        if (!txt) return;
-        const found = parseSiText(txt);
-        if (!found.length) { status.textContent = "Nothing recognized"; status.style.color = "#b45309"; return; }
-        for (const f of found) d.entries.push({ id: newId(), method: f.method, values: f.values, files: [], created: Date.now() });
-        changed(); status.style.color = "#2a7a4f"; status.textContent = `${found.length} entries added ✓`;
-    };
-    const copyAll = h("button", BTN, "Copy all lines");
-    copyAll.title = "All SI lines of this compound in one paragraph";
-    copyAll.onclick = () => {
-        const lines = d.entries.filter(e => !e.hidden).map(e => { const m = methodById(e.method); return m ? lineHtml(m, e, { formula: info.formula }) : ""; }).filter(Boolean);
-        const html = lines.join("; ") + ".";
-        clipboard.write({ html, text: htmlToText(html) }); status.textContent = "Copied ✓";
-    };
-    tools.append(add, imp, impDir, paste, copyAll, status);
-    main.appendChild(tools);
-
-    const drop = h("div", "border:1.5px dashed #c9cfdb;border-radius:8px;padding:6px;text-align:center;color:#888;font-size:12px;margin-bottom:12px;",
-        "Drop spectra, pictures, PDFs or a TopSpin folder here");
-    main.appendChild(drop);
     const cards = h("div", "display:flex;flex-direction:column;gap:10px;");
     main.appendChild(cards);
 
     const changed = (redraw = true) => { scheduleSave(); if (redraw) { drawCards(); onCount(); } };
+    const say = (msg: string, warn = false) => { status.style.color = warn ? "#b45309" : "#2a7a4f"; status.textContent = msg; };
+
+    async function pasteText() {
+        const txt = await askText({ title: "Paste SI text", multiline: true, value: clipboard.readText().slice(0, 20000),
+            hint: "NMR (any nucleus, 2D), IR, HRMS, MS, UV/Vis, mp, Rf, [α], elemental analysis. Each part becomes an entry you can edit.", ok: "Add" });
+        if (!txt) return;
+        const found = parseSiText(txt);
+        if (!found.length) { say("Nothing recognized", true); return; }
+        for (const f of found) {
+            // leere ("gemessen") Einträge derselben Methode füllen statt doppelt anzulegen
+            const empty = d.entries.find(q => q.method === f.method && !hasContent(q));
+            if (empty) empty.values = f.values;
+            else d.entries.push({ id: newId(), method: f.method, values: f.values, files: [], created: Date.now() });
+        }
+        changed(); say(`${found.length} entries added ✓`);
+    }
 
     async function importFiles(paths: string[], into?: DataEntry) {
         for (const p of paths) {
-            status.style.color = "#555"; status.textContent = `Reading ${path.basename(p)}…`;
+            say(`Reading ${path.basename(p)}…`);
             try {
                 const r = await importPath(d, p);
                 let e = into;
@@ -175,7 +254,7 @@ function drawMain(main: HTMLElement, onCount: () => void) {
                     let mid = r.method;
                     if (!mid) mid = (await pickMethod(`Which measurement is ${path.basename(p)}?`))?.id;
                     if (!mid) { removeFile(d, r.file.file); if (r.file.preview && r.file.preview !== r.file.file) removeFile(d, r.file.preview); continue; }
-                    // in einen leeren Eintrag derselben Methode, sonst neu
+                    // in einen Eintrag derselben Methode ohne Datei, sonst neu
                     e = d.entries.find(q => q.method === mid && !q.files.length);
                     if (!e) { e = { id: newId(), method: mid, values: {}, files: [], created: Date.now() }; d.entries.push(e); }
                 }
@@ -185,52 +264,68 @@ function drawMain(main: HTMLElement, onCount: () => void) {
                     if (empty && v && (typeof v === "string" ? v.trim() : v.length)) e.values[k] = v;
                 }
                 e.files.push(r.file);
-                status.style.color = "#2a7a4f"; status.textContent = r.message ?? `${path.basename(p)} added ✓`;
-            } catch (err) { status.style.color = "#b45309"; status.textContent = (err as Error).message; }
+                say(r.message ?? `${path.basename(p)} added ✓`);
+            } catch (err) { say((err as Error).message, true); }
         }
         changed();
     }
     const pathsOf = (ev: DragEvent) => [...(ev.dataTransfer?.files ?? [])].map(f => webUtils?.getPathForFile ? webUtils.getPathForFile(f) : (f as any).path).filter(Boolean) as string[];
-    main.ondragover = ev => { ev.preventDefault(); drop.style.borderColor = "#3d6be0"; };
-    main.ondragleave = () => { drop.style.borderColor = "#c9cfdb"; };
-    main.ondrop = ev => { ev.preventDefault(); drop.style.borderColor = "#c9cfdb"; const ps = pathsOf(ev); if (ps.length) importFiles(ps); };
+    main.ondragover = ev => { ev.preventDefault(); main.style.outline = "2px dashed #3d6be0"; main.style.outlineOffset = "-6px"; };
+    main.ondragleave = ev => { if (!main.contains(ev.relatedTarget as Node)) main.style.outline = ""; };
+    main.ondrop = ev => { ev.preventDefault(); main.style.outline = ""; const ps = pathsOf(ev); if (ps.length) importFiles(ps); };
 
     function drawCards() {
         cards.innerHTML = "";
-        if (!d.entries.length) cards.appendChild(h("div", "color:#888;padding:10px 2px;", "No data yet. Add a measurement, import a file or paste the SI text."));
+        if (!d.entries.length) cards.appendChild(h("div", "color:#888;padding:10px 2px;line-height:1.6;",
+            "No data yet. Add a measurement, import a file or paste the SI text – or drop spectra, PDFs or a TopSpin folder anywhere here."));
         d.entries.forEach((e, idx) => cards.appendChild(card(e, idx)));
     }
 
     function card(e: DataEntry, idx: number): HTMLElement {
         const m = methodById(e.method) ?? { id: e.method, label: e.method + " (unknown method)", fields: [], line: "" };
-        const box = h("div", `background:#fff;border:1px solid #e1e4ea;border-radius:9px;padding:10px 12px;${e.hidden ? "opacity:0.6;" : ""}`);
+        const box = h("div", `background:#fff;border:1px solid ${e.id === focusId ? "#3d6be0" : "#e1e4ea"};border-radius:9px;padding:10px 12px;`);
+        box.dataset.entry = e.id;
         const top = h("div", "display:flex;align-items:center;gap:8px;margin-bottom:8px;");
-        top.appendChild(h("div", "font-weight:700;font-size:14px;margin-right:auto;", m.label));
-        const up = h("button", BTN, "↑"); up.title = "Move up (order in the SI)"; up.disabled = idx === 0;
-        up.onclick = () => { [d.entries[idx - 1], d.entries[idx]] = [d.entries[idx], d.entries[idx - 1]]; changed(); };
-        const hide = h("label", "font-size:12px;color:#555;display:flex;align-items:center;gap:4px;cursor:pointer;");
-        const hc = h("input"); hc.type = "checkbox"; hc.checked = !!e.hidden; hc.onchange = () => { e.hidden = hc.checked; changed(); };
-        hide.append(hc, document.createTextNode("Not in SI"));
-        const del = h("button", BTN, "Delete");
-        del.onclick = () => {
-            if (del.textContent === "Delete") { del.textContent = "Delete?"; del.style.color = "#b42318"; setTimeout(() => { del.textContent = "Delete"; del.style.color = ""; }, 2500); return; }
-            for (const f of e.files) { removeFile(d, f.file); if (f.preview && f.preview !== f.file) removeFile(d, f.preview); }
-            d.entries.splice(idx, 1); changed();
-        };
-        top.append(up, hide, del);
+        top.appendChild(h("div", "font-weight:700;font-size:14px;", m.label));
+        if (e.hidden) top.appendChild(h("span", "font-size:11px;color:#888;border:1px solid #ddd;border-radius:9px;padding:0 7px;", "not in SI"));
+        if (!hasContent(e)) top.appendChild(h("span", "font-size:11px;color:#c27c0e;", "measured – no data yet"));
+        top.appendChild(h("span", "flex:1;"));
+        const more = h("button", BTN + "padding:2px 8px;", "⋯"); more.title = "More";
+        more.onclick = () => popMenu(more, [{ items: [
+            { label: e.hidden ? "Include in SI" : "Leave out of SI", fn: () => { e.hidden = !e.hidden; changed(); } },
+            { label: "Delete…", fn: () => {
+                // zweiter Klick bestätigt
+                const orig = more.onclick;
+                more.textContent = "Delete?"; more.style.color = "#b42318"; more.style.borderColor = "#e3a4a0";
+                more.onclick = () => {
+                    for (const f of e.files) { removeFile(d, f.file); if (f.preview && f.preview !== f.file) removeFile(d, f.preview); }
+                    d.entries.splice(idx, 1); changed();
+                };
+                setTimeout(() => { more.textContent = "⋯"; more.style.color = ""; more.style.borderColor = "#ccc"; more.onclick = orig; }, 2500);
+            } },
+        ] }], true);
+        top.appendChild(more);
         box.appendChild(top);
 
-        // Felder
-        const grid = h("div", "display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end;");
-        const auto = resolvedValues(m, e, { formula: currentInfo?.formula });
+        // Felder (rechts) und Dateien (links, bei Spektren)
         const lineEl = h("div", "");
         const refreshLine = () => {
             const html = m.line ? lineHtml(m, e, { formula: currentInfo?.formula }) : "";
             lineEl.innerHTML = html || "<span style='color:#aaa'>Fill in the fields to get the SI line.</span>";
         };
+        const fieldsEl = h("div", "min-width:0;");
+        const grid = h("div", "display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end;");
+        fieldsEl.appendChild(grid);
+        let tablePicker: ((x: number) => void) | null = null;
+        const auto = resolvedAuto(m, e);
         for (const f of m.fields) {
             if (f.type === "image") continue;
-            if (f.type === "table") { box.appendChild(grid); box.appendChild(tableEditor(f, e, () => { refreshLine(); scheduleSave(); })); continue; }
+            if (f.type === "table") {
+                const te = tableEditor(f, e, () => { refreshLine(); scheduleSave(); });
+                fieldsEl.appendChild(te.el);
+                if (!tablePicker) tablePicker = te.addValue;
+                continue;
+            }
             const wrap = h("label", "display:flex;flex-direction:column;gap:2px;font-size:11px;color:#666;");
             wrap.appendChild(document.createTextNode(f.label + (f.unit ? ` (${f.unit})` : "")));
             const inp = h("input", INP + `width:${f.type === "number" ? 80 : /formula|found|calcd|g$|text|eluent|title/.test(f.key) ? 200 : 130}px;`);
@@ -247,58 +342,153 @@ function drawMain(main: HTMLElement, onCount: () => void) {
             wrap.appendChild(inp);
             grid.appendChild(wrap);
         }
-        if (grid.parentElement !== box) box.insertBefore(grid, box.children[1] ?? null);
-
-        // Dateien
-        const files = h("div", "display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;margin-top:10px;");
-        for (const f of e.files) files.appendChild(fileTile(f, () => {
-            removeFile(d, f.file); if (f.preview && f.preview !== f.file) removeFile(d, f.preview);
-            e.files = e.files.filter(q => q !== f); changed();
-        }));
-        const addF = h("button", BTN, "+ File");
-        addF.title = "Attach a spectrum (JCAMP, PDF, picture, raw data) to this entry";
-        addF.onclick = async () => { const ps: string[] | null = await ipcRenderer.invoke("dialog-open-analytics", false); if (ps) await importFiles(ps, e); };
-        files.appendChild(addF);
-        box.appendChild(files);
-        box.ondrop = ev => { ev.preventDefault(); ev.stopPropagation(); const ps = pathsOf(ev); if (ps.length) importFiles(ps, e); };
+        const spectral = m.fields.some(f => f.type === "table" || f.type === "image") || e.files.length > 0;
+        if (spectral) {
+            const two = h("div", "display:grid;grid-template-columns:minmax(240px, 40%) minmax(0, 1fr);gap:16px;align-items:start;");
+            two.append(filePane(e, tablePicker, m), fieldsEl);
+            box.appendChild(two);
+        } else {
+            box.appendChild(fieldsEl);
+            const att = h("a", LINK + "font-size:11.5px;display:inline-block;margin-top:6px;", "Attach file");
+            att.onclick = async () => { const ps: string[] | null = await ipcRenderer.invoke("dialog-open-analytics", false); if (ps) await importFiles(ps, e); };
+            box.appendChild(att);
+        }
+        box.ondrop = ev => { ev.preventDefault(); ev.stopPropagation(); main.style.outline = ""; const ps = pathsOf(ev); if (ps.length) importFiles(ps, e); };
         box.ondragover = ev => { ev.preventDefault(); };
 
         // SI-Zeile
         const lineRow = h("div", "display:flex;gap:8px;align-items:flex-start;margin-top:10px;padding-top:8px;border-top:1px solid #eee;");
         css(lineEl, "flex:1;font-family:'Times New Roman',serif;font-size:13.5px;line-height:1.45;");
-        const copy = h("button", BTN, "Copy");
-        copy.onclick = () => { const html = lineHtml(m, e, { formula: currentInfo?.formula }); clipboard.write({ html: html + ".", text: htmlToText(html) + "." }); copy.textContent = "Copied ✓"; setTimeout(() => copy.textContent = "Copy", 1500); };
-        lineRow.append(lineEl, copy);
+        const cp = h("a", LINK + "font-size:12px;white-space:nowrap;", "Copy");
+        cp.title = "Copy this SI line";
+        cp.onclick = () => { const html = lineHtml(m, e, { formula: currentInfo?.formula }); clipboard.write({ html: html + ".", text: htmlToText(html) + "." }); cp.textContent = "Copied ✓"; setTimeout(() => cp.textContent = "Copy", 1500); };
+        lineRow.append(lineEl, cp);
         box.appendChild(lineRow);
         refreshLine();
+        if (e.id === focusId) setTimeout(() => { box.scrollIntoView({ block: "center" }); (box.querySelector("input") as HTMLInputElement | null)?.focus(); }, 0);
         return box;
     }
 
-    function fileTile(f: AttachedFile, onRemove: () => void): HTMLElement {
-        const tile = h("div", "width:170px;border:1px solid #e3e3e3;border-radius:7px;background:#fafafa;overflow:hidden;font-size:11px;");
-        const p = filePath(d, f);
-        if (f.preview) {
-            const img = h("img", "display:block;width:100%;max-height:110px;object-fit:contain;background:#fff;cursor:zoom-in;");
-            img.src = fileUrl(filePath(d, f.preview));
-            img.onclick = () => zoom(filePath(d, f.preview!), f.caption ?? f.file);
-            tile.appendChild(img);
+    // Dateien eines Eintrags: erstes Spektrum groß, weitere klein; leer: Fläche zum Ablegen
+    function filePane(e: DataEntry, addValue: ((x: number) => void) | null, m: MethodDef): HTMLElement {
+        const pane = h("div", "display:flex;flex-direction:column;gap:6px;min-width:0;");
+        const attach = async () => { const ps: string[] | null = await ipcRenderer.invoke("dialog-open-analytics", false); if (ps) await importFiles(ps, e); };
+        if (!e.files.length) {
+            const dz = h("div", "border:1.5px dashed #c9cfdb;border-radius:8px;padding:22px 10px;text-align:center;color:#888;font-size:12px;cursor:pointer;line-height:1.5;",
+                "Drop the spectrum here\nor click to attach");
+            dz.style.whiteSpace = "pre-line";
+            dz.title = "JCAMP-DX, TopSpin folder, PDF, picture, CSV, MestReNova file";
+            dz.onclick = attach;
+            pane.appendChild(dz);
+            return pane;
         }
-        const row = h("div", "display:flex;align-items:center;gap:4px;padding:3px 5px;");
-        const name = h("span", "flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#333;", f.file);
-        name.title = `${f.file}\nfrom ${f.original}`;
-        const open = h("a", "color:#2a62d4;cursor:pointer;", "Open"); open.title = "Open with the default program"; open.onclick = () => ipcRenderer.invoke("open-path", p);
-        const rm = h("a", "color:#b42318;cursor:pointer;margin-left:4px;", "×"); rm.title = "Remove the file";
-        rm.onclick = onRemove;
-        row.append(name, open, rm);
-        tile.appendChild(row);
-        return tile;
+        const remove = (f: AttachedFile) => {
+            removeFile(d, f.file); if (f.preview && f.preview !== f.file) removeFile(d, f.preview);
+            e.files = e.files.filter(q => q !== f); changed();
+        };
+        const main_ = e.files.find(f => f.preview) ?? e.files[0];
+        const big = h("div", "border:1px solid #e3e3e3;border-radius:7px;background:#fff;overflow:hidden;");
+        let spec: ReturnType<typeof spectrumFor> | undefined;
+        const spectrum = () => spec === undefined ? (spec = spectrumFor(filePath(d, main_))) : spec;
+        if (main_.preview) {
+            const img = h("img", "display:block;width:100%;max-height:240px;object-fit:contain;cursor:zoom-in;");
+            img.src = fileUrl(filePath(d, main_.preview));
+            img.title = "Enlarge";
+            img.onclick = () => zoom(filePath(d, main_.preview!), main_.caption ?? main_.file);
+            big.appendChild(img);
+        }
+        const row = h("div", "display:flex;align-items:center;gap:8px;padding:3px 7px;font-size:11px;border-top:1px solid #f0f0f0;");
+        const nm = h("span", "flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#333;", main_.file);
+        nm.title = `${main_.file}\nfrom ${main_.original}`;
+        row.appendChild(nm);
+        // Peaks aus dem Spektrum übernehmen (1D-Rohdaten und eine Tabelle mit Zahlen in der ersten Spalte)
+        if (addValue && /^(jcamp|bruker|csv)$/.test(main_.kind)) {
+            const pick = h("a", LINK, "Pick peaks");
+            pick.title = "Open the spectrum and click peaks to add them to the table";
+            pick.onclick = () => {
+                const s = spectrum();
+                if (!s || s.kind !== "1d" || !main_.preview) { say("This file has no 1D spectrum to pick from.", true); return; }
+                zoom(filePath(d, main_.preview), main_.caption ?? main_.file, { s, add: addValue, method: m });
+            };
+            row.appendChild(pick);
+        }
+        const open = h("a", LINK, "Open"); open.title = "Open with the default program"; open.onclick = () => ipcRenderer.invoke("open-path", filePath(d, main_));
+        const rm = h("a", "color:#b42318;cursor:pointer;", "×"); rm.title = "Remove the file"; rm.onclick = () => remove(main_);
+        row.append(open, rm);
+        big.appendChild(row);
+        pane.appendChild(big);
+        const rest = e.files.filter(f => f !== main_);
+        if (rest.length) {
+            const small = h("div", "display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;");
+            for (const f of rest) {
+                const it = h("span", "display:inline-flex;gap:5px;align-items:center;max-width:100%;");
+                const a = h("a", LINK + "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px;", f.file);
+                a.title = f.preview ? "Enlarge" : "Open with the default program";
+                a.onclick = () => f.preview ? zoom(filePath(d, f.preview), f.caption ?? f.file) : ipcRenderer.invoke("open-path", filePath(d, f));
+                const x = h("a", "color:#b42318;cursor:pointer;", "×"); x.title = "Remove the file"; x.onclick = () => remove(f);
+                it.append(a, x); small.appendChild(it);
+            }
+            pane.appendChild(small);
+        }
+        const more = h("a", LINK + "font-size:11.5px;", "+ Add file"); more.onclick = attach;
+        pane.appendChild(more);
+        return pane;
     }
 
     drawCards();
 }
 
+// Platzhalter berechneter Felder (Formel, Masse) für die Anzeige
+function resolvedAuto(m: MethodDef, e: DataEntry) { return resolvedValues(m, e, { formula: currentInfo?.formula }); }
+
+// Großansicht; mit pick: Klick ins Spektrum übernimmt den nächsten Peak in die Tabelle
+type Pick = { s: import("./spectra").Spectrum1D; add: (x: number) => void; method: MethodDef };
+function zoom(p: string, caption: string, pick?: Pick) {
+    document.getElementById("chem-ana-zoom")?.remove();
+    const back = h("div", "position:fixed;inset:0;z-index:2700;background:rgba(0,0,0,0.6);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:zoom-out;");
+    back.id = "chem-ana-zoom";
+    const frame = h("div", "position:relative;");
+    const img = h("img", "display:block;max-width:92vw;max-height:80vh;background:#fff;border-radius:6px;");
+    img.src = fileUrl(p);
+    frame.appendChild(img);
+    const cap = h("div", "color:#fff;margin-top:8px;font-size:13px;", pick ? "Click a peak to add it to the table · Esc or click outside to finish" : caption);
+    back.append(frame, cap);
+    const done = () => { back.remove(); removeEventListener("keydown", onKey, true); };
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === "Escape") { ev.stopPropagation(); done(); } };
+    addEventListener("keydown", onKey, true);
+    back.onclick = ev => { if (!pick || ev.target === back) done(); };
+    if (pick) {
+        img.style.cursor = "crosshair";
+        const s = pick.s;
+        // Achse wie in spectrumSvg (Breite 760, Ränder 20)
+        let xa = Math.min(...s.x), xb = Math.max(...s.x);
+        if (s.reverseX) [xa, xb] = [xb, xa];
+        const W = 760, ml = 20, pw = W - 40;
+        const dec = pick.method.id === "nmr-1h" ? 2 : pick.method.id === "ir" ? 0 : s.xLabel.includes("ppm") ? 1 : 1;
+        img.onclick = ev => {
+            ev.stopPropagation();
+            const r = img.getBoundingClientRect();
+            const sx = (ev.clientX - r.left) / r.width * W;
+            const x0 = xa + (sx - ml) / pw * (xb - xa);
+            // auf das nächste Maximum (Minimum bei IR in Transmission) im Umkreis von 4 px schnappen
+            const win = Math.abs(xb - xa) / pw * 4 * (W / r.width);
+            let best = -1;
+            for (let i = 0; i < s.x.length; i++) {
+                if (Math.abs(s.x[i] - x0) > win) continue;
+                if (best < 0 || (s.invertPeaks ? s.y[i] < s.y[best] : s.y[i] > s.y[best])) best = i;
+            }
+            const x = best >= 0 ? s.x[best] : x0;
+            pick.add(+x.toFixed(dec));
+            const mk = h("div", `position:absolute;left:${ev.clientX - r.left - 1}px;top:0;bottom:0;width:2px;background:rgba(61,107,224,0.55);pointer-events:none;`);
+            const lab = h("div", `position:absolute;left:${ev.clientX - r.left + 3}px;top:4px;font:11px sans-serif;color:#3d6be0;pointer-events:none;`, x.toFixed(dec));
+            frame.append(mk, lab);
+        };
+    }
+    document.body.appendChild(back);
+}
+
 // Signaltabelle: Zeilen mit + hinzufügen, Einfügen mehrerer Zeilen (Tab/Komma) aus Excel/MestReNova
-function tableEditor(f: FieldDef, e: DataEntry, onChange: () => void): HTMLElement {
+function tableEditor(f: FieldDef, e: DataEntry, onChange: () => void): { el: HTMLElement; addValue: (x: number) => void } {
     const cols = f.columns ?? [];
     const wrap = h("div", "margin-top:8px;");
     wrap.appendChild(h("div", "font-size:11px;color:#666;margin-bottom:3px;", f.label));
@@ -347,39 +537,20 @@ function tableEditor(f: FieldDef, e: DataEntry, onChange: () => void): HTMLEleme
     const add = h("button", BTN + "margin-top:4px;", "+ Row");
     add.onclick = () => { rows().push(cols.map(() => "")); onChange(); draw(); (tbl.querySelector("tr:last-child input") as HTMLInputElement | null)?.focus(); };
     wrap.append(tbl, add);
-    return wrap;
-}
-
-// Großansicht eines Vorschaubilds
-function zoom(p: string, caption: string) {
-    const back = h("div", "position:fixed;inset:0;z-index:2700;background:rgba(0,0,0,0.6);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:zoom-out;");
-    const img = h("img", "max-width:92vw;max-height:84vh;background:#fff;border-radius:6px;");
-    img.src = fileUrl(p);
-    back.append(img, h("div", "color:#fff;margin-top:8px;font-size:13px;", caption));
-    back.onclick = () => back.remove();
-    document.body.appendChild(back);
-}
-
-// Methodenauswahl als Menü unter einem Knopf
-function methodMenu(anchor: HTMLElement, pick: (m: MethodDef) => void) {
-    document.getElementById("chem-method-menu")?.remove();
-    const r = anchor.getBoundingClientRect();
-    const menu = h("div", `position:fixed;left:${r.left}px;top:${r.bottom + 4}px;z-index:2800;background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.18);padding:6px;max-height:70vh;overflow:auto;min-width:200px;font-size:13px;`);
-    menu.id = "chem-method-menu";
-    const groups = new Map<string, MethodDef[]>();
-    for (const m of allMethods()) { const g = m.custom ? "Your methods" : m.group ?? "Other"; groups.set(g, [...(groups.get(g) ?? []), m]); }
-    for (const [g, ms] of groups) {
-        menu.appendChild(h("div", "font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#888;padding:6px 8px 2px;", g));
-        for (const m of ms) {
-            const it = h("div", "padding:4px 10px;border-radius:5px;cursor:pointer;", m.label);
-            it.onmouseenter = () => it.style.background = "#eef2fc"; it.onmouseleave = () => it.style.background = "";
-            it.onclick = () => { menu.remove(); pick(m); };
-            menu.appendChild(it);
-        }
-    }
-    document.body.appendChild(menu);
-    const off = (ev: MouseEvent) => { if (!menu.contains(ev.target as Node)) { menu.remove(); removeEventListener("mousedown", off, true); } };
-    setTimeout(() => addEventListener("mousedown", off, true), 0);
+    // Wert aus dem Spektrum: neue Zeile, absteigend einsortiert (wie δ und ν̃ üblich angegeben)
+    const addValue = (x: number) => {
+        const rs = rows();
+        if (rs.some(r => (r[0] ?? "").trim() && Math.abs(parseFloat(r[0].replace(",", ".")) - x) < 1e-9)) return;
+        const row = cols.map((_, i) => i === 0 ? String(x) : "");
+        // eine leere Zeile wird ersetzt
+        const blank = rs.findIndex(r => r.every(c => !c?.trim()));
+        if (blank >= 0) rs.splice(blank, 1);
+        let at = rs.findIndex(r => { const v = parseFloat((r[0] ?? "").replace(",", ".")); return !isNaN(v) && v < x; });
+        if (at < 0) at = rs.length;
+        rs.splice(at, 0, row);
+        onChange(); draw();
+    };
+    return { el: wrap, addValue };
 }
 
 function pickMethod(question: string): Promise<MethodDef | null> {
@@ -400,5 +571,5 @@ function pickMethod(question: string): Promise<MethodDef | null> {
 
 onMethodsChanged(() => {
     // offenes Fenster neu aufbauen, damit geänderte Methoden sofort gelten
-    if (document.getElementById(ROOT_ID) && currentInfo) openAnalytics(currentInfo.name);
+    if (document.getElementById(ROOT_ID)) openAnalytics(view === "compound" ? currentInfo?.name : undefined);
 });

@@ -12,18 +12,18 @@ import { generateSVG } from "../export";
 import { uiState } from "../core/ui-state";
 import { CompoundData, DataEntry, MethodDef } from "./model";
 import { allMethods, methodById } from "./methods";
-import { lineHtml, htmlToText, fmtFormula } from "./format";
+import { lineHtml, htmlToText, fmtFormula, dataParagraph, LineStyle, STYLE_PRESETS, DEFAULT_ORDER, lineStyle, setLineStyle } from "./format";
 import { listData, filePath } from "./store";
 
 export type BlockKind = "title" | "structure" | "procedure" | "data" | "method" | "text" | "spectra" | "pagebreak";
 export interface Block { id: string; kind: BlockKind; width: "full" | "half"; text?: string; method?: string; sep?: string; size?: number; align?: "left" | "center" }
-export interface Layout { blocks: Block[]; spectraAtEnd: boolean; font: string; fontSize: number }
+export interface Layout { blocks: Block[]; spectraAtEnd: boolean; font: string; fontSize: number; style?: LineStyle }
 
 const KINDS: { v: BlockKind; label: string; hint: string }[] = [
     { v: "title", label: "Heading", hint: "Text with {name}, {formula}, {mw}, {yield}, {mass}" },
     { v: "structure", label: "Structure", hint: "Picture of the structure" },
     { v: "procedure", label: "Procedure", hint: "From the reaction table that makes this compound (placeholders filled in)" },
-    { v: "data", label: "Data lines", hint: "All SI lines of the compound in one paragraph, in the order of the entries" },
+    { v: "data", label: "Data lines", hint: "All SI lines of the compound, in the order and with the separator set above" },
     { v: "method", label: "One method", hint: "The SI line of one method only" },
     { v: "text", label: "Text", hint: "Any text with {name}, {formula}, {mw}, {smiles}, {yield}, {mass}" },
     { v: "spectra", label: "Spectra", hint: "Pictures of the attached spectra with captions" },
@@ -42,12 +42,12 @@ export const DEFAULT_LAYOUT: Layout = {
 };
 
 let layoutFile = "";
-export function initLayout(userData: string) { layoutFile = path.join(userData, "si-layout.json"); }
+export function initLayout(userData: string) { layoutFile = path.join(userData, "si-layout.json"); setLineStyle(loadLayout().style); }
 export function loadLayout(): Layout {
     try { const l = JSON.parse(fs.readFileSync(layoutFile, "utf8")); if (Array.isArray(l.blocks)) return { ...DEFAULT_LAYOUT, ...l }; } catch { /* Standard */ }
     return JSON.parse(JSON.stringify(DEFAULT_LAYOUT));
 }
-export function saveLayout(l: Layout) { if (layoutFile) fs.writeFileSync(layoutFile, JSON.stringify(l, null, 1)); }
+export function saveLayout(l: Layout) { setLineStyle(l.style); if (layoutFile) fs.writeFileSync(layoutFile, JSON.stringify(l, null, 1)); }
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, style = "", text = ""): HTMLElementTagNameMap[K] {
     const el = document.createElement(tag); if (style) el.style.cssText = style; if (text) el.textContent = text; return el;
@@ -110,7 +110,7 @@ function spectraOf(c: Ctx): Figure[] {
             let w = 760, hh = 300;
             if (isSvg) { const mm = /width="([\d.]+)"[^>]*height="([\d.]+)"/.exec(data.toString("utf8").slice(0, 400)); if (mm) { w = +mm[1]; hh = +mm[2]; } }
             else if (mime === "image/png" && data.length > 24) { w = data.readUInt32BE(16) / 2; hh = data.readUInt32BE(20) / 2; }
-            const head = m ? htmlToText(lineHtml(m, e, { formula: c.formula })).split(/\s+(?:δ|ν̃|m\/z|λ|g =)/)[0] : "Spectrum";
+            const head = m ? htmlToText(lineHtml(m, e, { formula: c.formula })).split(/\s+(?:δ|ν̃|m\/z|λ|g =)/)[0].replace(/:$/, "") : "Spectrum";
             out.push({ src: `data:${mime};base64,${b64(data)}`, caption: `${esc(f.caption || head)} of <b>${esc(c.name)}</b>`, w, h: hh });
         }
     }
@@ -128,7 +128,7 @@ function structureImg(c: Ctx, sizeMm: number): string {
     return `<img src="data:image/svg+xml;base64,${b64(svg)}" style="width:${(+m[1] * k).toFixed(0)}px">`;
 }
 
-let figNo = 0;
+let figNo = 0, noSpectra = false;
 function blockHtml(b: Block, c: Ctx, figs: { c: Ctx; f: Figure }[], atEnd: boolean): string {
     switch (b.kind) {
         case "title": return `<p class="title">${fill(b.text ?? "<b>{name}</b>", c)}</p>`;
@@ -136,8 +136,8 @@ function blockHtml(b: Block, c: Ctx, figs: { c: Ctx; f: Figure }[], atEnd: boole
         case "procedure": return c.procedure ? `<p class="proc">${escT(c.procedure)}</p>` : "";
         case "text": return `<p>${fill(b.text ?? "", c)}</p>`;
         case "data": {
-            const lines = c.data.entries.filter(e => !e.hidden).map(e => { const m = methodById(e.method); return m ? lineHtml(m, e, { formula: c.formula }) : ""; }).filter(Boolean);
-            return lines.length ? `<p class="data">${lines.join(b.sep ?? "; ")}.</p>` : "";
+            const p = dataParagraph(c.data.entries, { formula: c.formula });
+            return p ? `<p class="data">${p}</p>` : "";
         }
         case "method": {
             const lines = c.data.entries.filter(e => !e.hidden && e.method === b.method).map(e => lineHtml(methodById(e.method)!, e, { formula: c.formula })).filter(Boolean);
@@ -145,7 +145,7 @@ function blockHtml(b: Block, c: Ctx, figs: { c: Ctx; f: Figure }[], atEnd: boole
         }
         case "spectra": {
             const fs_ = spectraOf(c);
-            if (atEnd) { fs_.forEach(f => figs.push({ c, f })); return ""; }
+            if (atEnd || noSpectra) { if (!noSpectra) fs_.forEach(f => figs.push({ c, f })); return ""; }
             return fs_.map(f => figureHtml(f)).join("");
         }
         case "pagebreak": return `<div class="pb"></div>`;
@@ -159,8 +159,9 @@ function figureHtml(f: Figure): string {
     return `<figure><img src="${f.src}" style="width:${w.toFixed(0)}mm"><figcaption><b>Figure S${figNo}.</b> ${f.caption}.</figcaption></figure>`;
 }
 
-export function documentHtml(l: Layout, only?: string[]): { html: string; count: number } {
-    figNo = 0;
+export function documentHtml(l: Layout, only?: string[], opts: { noSpectra?: boolean } = {}): { html: string; count: number } {
+    figNo = 0; noSpectra = !!opts.noSpectra;
+    const prevStyle = lineStyle(); setLineStyle(l.style);
     const figs: { c: Ctx; f: Figure }[] = [];
     const cs = contexts(only);
     const parts = cs.map(c => {
@@ -174,7 +175,8 @@ export function documentHtml(l: Layout, only?: string[]): { html: string; count:
         flushHalf();
         return `<section class="compound">${inner}</section>`;
     });
-    const appendix = l.spectraAtEnd && figs.length ? `<div class="pb"></div><h2>Spectra</h2>${figs.map(x => figureHtml(x.f)).join("")}` : "";
+    setLineStyle(prevStyle);
+    const appendix = l.spectraAtEnd && figs.length && !noSpectra ? `<div class="pb"></div><h2>Spectra</h2>${figs.map(x => figureHtml(x.f)).join("")}` : "";
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Supporting Information</title><style>
 @page { size: A4; margin: 20mm 18mm; }
 html, body { margin: 0; background: #fff; }
@@ -202,13 +204,13 @@ export function openLayoutEditor() {
     back.id = "chem-si-layout";
     const win = h("div", "flex:1;max-width:1200px;display:flex;flex-direction:column;background:#f6f7f9;border-radius:12px;overflow:hidden;box-shadow:0 14px 50px rgba(0,0,0,0.3);font:13px 'Segoe UI',Arial,sans-serif;color:#222;");
     const top = h("div", "display:flex;align-items:center;gap:8px;padding:10px 14px;background:#fff;border-bottom:1px solid #e3e3e3;");
-    top.appendChild(h("div", "font-size:15px;font-weight:700;margin-right:auto;", "SI layout (all compounds)"));
+    top.appendChild(h("div", "font-size:15px;font-weight:700;margin-right:auto;", "SI style (all compounds)"));
     const status = h("span", "color:#2a7a4f;font-size:12px;");
     const close = () => { back.remove(); removeEventListener("keydown", onKey, true); };
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
     addEventListener("keydown", onKey, true);
     const reset = h("button", BTN, "Reset"); reset.title = "Back to the standard layout";
-    reset.onclick = () => { Object.assign(l, JSON.parse(JSON.stringify(DEFAULT_LAYOUT))); draw(); };
+    reset.onclick = () => { for (const k of Object.keys(l)) delete (l as any)[k]; Object.assign(l, JSON.parse(JSON.stringify(DEFAULT_LAYOUT))); draw(); };
     const save = h("button", BTN_P, "Save"); save.onclick = () => { saveLayout(l); status.textContent = "Saved ✓"; setTimeout(() => status.textContent = "", 1500); };
     const x = h("button", BTN, "×"); x.onclick = close;
     top.append(status, reset, save, x);
@@ -233,7 +235,9 @@ export function openLayoutEditor() {
 
     function draw() {
         left.innerHTML = "";
-        left.appendChild(h("div", "color:#666;margin-bottom:10px;", "Arrange the parts once – every compound in the SI document follows this layout. Two half-width parts in a row sit side by side."));
+        left.appendChild(styleSection());
+        left.appendChild(h("div", "font-weight:700;margin:14px 0 4px;", "Layout"));
+        left.appendChild(h("div", "color:#666;margin-bottom:10px;", "Every compound follows this layout. Two half-width parts in a row sit side by side."));
         const opts = h("div", "display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;");
         const font = h("input", INP + "width:150px;"); font.value = l.font; font.oninput = () => { l.font = font.value || "Times New Roman"; preview(); };
         const size = h("input", INP + "width:50px;"); size.type = "number"; size.value = String(l.fontSize); size.oninput = () => { l.fontSize = +size.value || 11; preview(); };
@@ -246,6 +250,60 @@ export function openLayoutEditor() {
         add.onclick = () => { l.blocks.push({ id: newBlockId(), kind: "text", width: "full", text: "" }); draw(); };
         left.appendChild(add);
         preview();
+    }
+    // Stil der Datenzeilen: Vorlage wählen, einzelne Regeln anpassen, Reihenfolge der Methoden
+    function styleSection(): HTMLElement {
+        const st: LineStyle = l.style = { ...lineStyle(), ...(l.style ?? {}) };
+        if (!st.order?.length) st.order = [...DEFAULT_ORDER];
+        const box = h("div", "");
+        const head = h("div", "display:flex;align-items:center;gap:8px;margin-bottom:6px;");
+        head.appendChild(h("div", "font-weight:700;margin-right:auto;", "Data lines"));
+        const preset = h("select", INP);
+        const custom = h("option"); custom.value = ""; custom.textContent = "Custom"; preset.appendChild(custom);
+        for (const p of STYLE_PRESETS) { const o = h("option"); o.value = p.id; o.textContent = p.label; preset.appendChild(o); }
+        // gleich einer Vorlage? (Reihenfolge nur der Methoden, die beide kennen)
+        const same = (p: LineStyle, x: LineStyle) => (["decimal", "nmrHyphen", "deltaEq", "colon", "assignments", "sep"] as const).every(k => p[k] === x[k])
+            && x.order.filter(id => p.order.includes(id)).join() === p.order.filter(id => x.order.includes(id)).join();
+        preset.value = STYLE_PRESETS.find(p => same(p.style, st))?.id ?? "";
+        preset.onchange = () => { const p = STYLE_PRESETS.find(q => q.id === preset.value); if (p) { l.style = { ...p.style, order: [...p.style.order] }; draw(); } };
+        head.append(h("span", "font-size:12px;color:#666;", "Preset"), preset);
+        box.appendChild(head);
+        const grid = h("div", "display:grid;grid-template-columns:auto 1fr;gap:5px 10px;align-items:center;font-size:12px;");
+        const sel = (label: string, opts: [string, string][], get: () => string, set: (v: string) => void) => {
+            const s = h("select", INP);
+            for (const [v, t] of opts) { const o = h("option"); o.value = v; o.textContent = t; s.appendChild(o); }
+            s.value = get(); s.onchange = () => { set(s.value); preset.value = STYLE_PRESETS.find(p => same(p.style, st))?.id ?? ""; preview(); };
+            grid.append(h("span", "color:#555;", label), s);
+        };
+        sel("Decimals", [[".", "7.26"], [",", "7,26"]], () => st.decimal, v => st.decimal = v as LineStyle["decimal"]);
+        sel("NMR heading", [["0", "¹H NMR (400 MHz, CDCl₃) δ 7.26"], ["1", "¹H-NMR (400 MHz, CDCl₃): δ = 7.26"]],
+            () => st.nmrHyphen && st.colon && st.deltaEq ? "1" : "0", v => { st.nmrHyphen = st.colon = st.deltaEq = v === "1"; });
+        sel("Assignments", [["1", "include"], ["0", "leave out"]], () => st.assignments ? "1" : "0", v => st.assignments = v === "1");
+        sel("Between methods", [["; ", "separated by ;"], [". ", "separated by ."], ["<br>", "one per line"]], () => st.sep, v => st.sep = v);
+        box.appendChild(grid);
+        // Reihenfolge: Liste mit ↑, eingeklappt
+        const det = h("details", "margin-top:8px;font-size:12px;");
+        const sum = h("summary", "cursor:pointer;color:#555;", "Order of methods");
+        det.appendChild(sum);
+        const ol = h("div", "display:flex;flex-direction:column;gap:2px;margin-top:5px;");
+        const known = allMethods().map(m => m.id);
+        const order = [...st.order.filter(id => known.includes(id)), ...known.filter(id => !st.order.includes(id))];
+        st.order = order;
+        const drawOrder = () => {
+            ol.innerHTML = "";
+            st.order.forEach((id, i) => {
+                const r = h("div", "display:flex;align-items:center;gap:6px;padding:1px 4px;border-radius:4px;background:#fff;");
+                r.appendChild(h("span", "flex:1;", methodById(id)?.label ?? id));
+                const up = h("a", `cursor:pointer;color:${i ? "#2a62d4" : "#ccc"};`, "↑"); up.title = "Move up";
+                up.onclick = () => { if (!i) return; [st.order[i - 1], st.order[i]] = [st.order[i], st.order[i - 1]]; preset.value = STYLE_PRESETS.find(p => same(p.style, st))?.id ?? ""; drawOrder(); preview(); };
+                r.appendChild(up);
+                ol.appendChild(r);
+            });
+        };
+        drawOrder();
+        det.appendChild(ol);
+        box.appendChild(det);
+        return box;
     }
     function blockRow(b: Block, i: number): HTMLElement {
         const box = h("div", "background:#fff;border:1px solid #e1e4ea;border-radius:8px;padding:7px 9px;margin-bottom:6px;");
@@ -272,11 +330,6 @@ export function openLayoutEditor() {
             for (const m of allMethods()) { const o = h("option"); o.value = m.id; o.textContent = m.label; s.appendChild(o); }
             s.value = b.method ?? ""; s.onchange = () => { b.method = s.value; preview(); };
             extra.append(s);
-        } else if (b.kind === "data") {
-            const s = h("select", INP);
-            for (const [v, t] of [["; ", "separated by ;"], [". ", "separated by ."], ["<br>", "one per line"]]) { const o = h("option"); o.value = v; o.textContent = t; s.appendChild(o); }
-            s.value = b.sep ?? "; "; s.onchange = () => { b.sep = s.value; preview(); };
-            extra.append(s);
         } else if (b.kind === "structure") {
             const sz = h("input", INP + "width:56px;"); sz.type = "number"; sz.value = String(b.size ?? 45);
             sz.oninput = () => { b.size = +sz.value || 45; preview(); };
@@ -299,6 +352,22 @@ async function svgDataToPng(src: string): Promise<string> {
     return cv.toDataURL("image/png");
 }
 
+// Word nimmt eingebettete SVG-Bilder oft nicht an: als PNG
+async function copyForWord(html: string) {
+    let out = html;
+    for (const m of [...html.matchAll(/src="(data:image\/svg\+xml;base64,[^"]+)"/g)]) {
+        try { out = out.replace(m[1], await svgDataToPng(m[1])); } catch { /* Bild bleibt SVG */ }
+    }
+    clipboard.write({ html: out, text: htmlToText(out.replace(/<head>[\s\S]*?<\/head>/, "").replace(/<br>/g, "\n").replace(/<\/(p|figure|h2)>/g, "\n")).trim() });
+}
+// Block einer Verbindung (Vorlage ohne Spektren) für die Arbeit kopieren
+export async function copyCompoundBlock(name: string): Promise<boolean> {
+    const { html, count } = documentHtml(loadLayout(), [name], { noSpectra: true });
+    if (!count) return false;
+    await copyForWord(html.replace(/\.title \{ margin-top: 14pt;/, ".title { margin-top: 0;"));
+    return true;
+}
+
 export function openSiDocument(only?: string[]) {
     document.getElementById("chem-si-doc")?.remove();
     const { html, count } = documentHtml(loadLayout(), only);
@@ -314,17 +383,8 @@ export function openSiDocument(only?: string[]) {
     bar.append(h("span", "color:#666;margin-right:6px;", `SI · ${count} compound${count === 1 ? "" : "s"}`),
         b("Print…", true, async () => { const r = await ipcRenderer.invoke("print-html", html, "print"); if (r && r !== "printed") alert("Printing failed: " + r); }),
         b("Save PDF…", false, async () => { const p = await ipcRenderer.invoke("print-html", html, "pdf", "Supporting Information"); if (p) status.textContent = "Saved ✓"; }),
-        b("Copy for Word", false, async () => {
-            status.textContent = "…";
-            // Word nimmt eingebettete SVG-Bilder oft nicht an: als PNG
-            let out = html;
-            for (const m of [...html.matchAll(/src="(data:image\/svg\+xml;base64,[^"]+)"/g)]) {
-                try { out = out.replace(m[1], await svgDataToPng(m[1])); } catch { /* Bild bleibt SVG */ }
-            }
-            clipboard.write({ html: out, text: htmlToText(out.replace(/<style[\s\S]*?<\/style>/, "").replace(/<\/(p|figure|h2)>/g, "\n")) });
-            status.textContent = "Copied ✓";
-        }, "Paste into Word or LibreOffice"),
-        b("Layout…", false, () => { close(); openLayoutEditor(); }),
+        b("Copy for Word", false, async () => { status.textContent = "…"; await copyForWord(html); status.textContent = "Copied ✓"; }, "Paste into Word or LibreOffice"),
+        b("Style…", false, () => { close(); openLayoutEditor(); }),
         status, b("Close", false, close));
     const wrap = h("div", "flex:1;overflow:auto;width:100%;display:flex;justify-content:center;padding:14px 0 24px;");
     const frame = h("iframe", "width:794px;border:none;background:#fff;box-shadow:0 6px 30px rgba(0,0,0,0.35);");

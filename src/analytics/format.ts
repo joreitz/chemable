@@ -4,6 +4,7 @@
 // \[ und \] sind eckige Klammern im Text. Tabellenfelder setzen jede Zeile mit field.row zusammen.
 import { MethodDef, DataEntry, FieldDef } from "./model";
 import { ionOf, eaCalcd, parseFormula, hillString } from "./mass";
+import { methodById } from "./methods";
 
 type Node = { t: "text"; v: string } | { t: "field"; key: string } | { t: "opt"; nodes: Node[] };
 
@@ -66,6 +67,46 @@ function fmtValue(v: string, f: FieldDef | undefined, key: string): string {
 }
 
 export interface LineContext { formula?: string }
+
+// --- Stil (gilt für alle Zeilen; wird im Stil-Editor eingestellt, siehe si-document.ts) ---
+export interface LineStyle {
+    decimal: "." | ",";          // Dezimaltrennzeichen
+    nmrHyphen: boolean;          // "¹H-NMR" statt "¹H NMR"
+    deltaEq: boolean;            // "δ = 7.26" statt "δ 7.26"
+    colon: boolean;              // "¹H NMR (400 MHz, CDCl₃): δ …"
+    assignments: boolean;        // Zuordnungen aus den Tabellen mit ausgeben
+    sep: string;                 // zwischen den Methoden: "; ", ". " oder "<br>"
+    order: string[];             // Reihenfolge der Methoden (ids); nicht genannte danach, wie eingegeben
+}
+export const DEFAULT_ORDER = ["rf", "mp", "rotation", "nmr-1h", "nmr-13c", "nmr-x", "nmr-2d", "ir", "uvvis", "fluor", "cd", "epr", "ms", "hrms", "ea", "xray", "other"];
+export const STYLE_PRESETS: { id: string; label: string; style: LineStyle }[] = [
+    { id: "intl", label: "International (ACS, Wiley, RSC)",
+      style: { decimal: ".", nmrHyphen: false, deltaEq: false, colon: false, assignments: true, sep: "; ", order: DEFAULT_ORDER } },
+    { id: "de", label: "German thesis",
+      style: { decimal: ",", nmrHyphen: true, deltaEq: true, colon: true, assignments: true, sep: "<br>",
+               order: ["nmr-1h", "nmr-13c", "nmr-x", "nmr-2d", "ir", "uvvis", "fluor", "cd", "epr", "ms", "hrms", "ea", "mp", "rf", "rotation", "xray", "other"] } },
+];
+let style: LineStyle = { ...STYLE_PRESETS[0].style };
+export const lineStyle = () => style;
+export function setLineStyle(s: Partial<LineStyle> | undefined) { style = { ...STYLE_PRESETS[0].style, ...(s ?? {}) }; }
+
+// Einträge in der Reihenfolge des Stils (gleiche Methode: wie eingegeben)
+export function sortEntries<T extends { method: string }>(entries: T[]): T[] {
+    const rank = (id: string) => { const i = style.order.indexOf(id); return i < 0 ? 1000 : i; };
+    return entries.map((e, i) => ({ e, i })).sort((a, b) => rank(a.e.method) - rank(b.e.method) || a.i - b.i).map(x => x.e);
+}
+
+// Stil auf eine fertige Zeile anwenden (nur Text außerhalb der Tags wird verändert)
+function applyStyle(html: string): string {
+    let out = html;
+    if (style.nmrHyphen) out = out.replace(/(<sup>\d+<\/sup>[A-Z][a-z]?(?:\{[^}]*\})?|\b(?:2D|COSY|HSQC|HMBC|NOESY|ROESY|TOCSY)) NMR\b/g, "$1-NMR");
+    if (style.colon) out = out.replace(/^((?:(?!<br>).)*?\b(?:NMR|IR|HRMS|MS|UV\/Vis|CD|EPR|Fluorescence|COSY|HSQC|HMBC|NOESY|ROESY|TOCSY|DOSY)\b[^()]*\([^)]*\))\s+(?=\S)(?!:)/, "$1: ");
+    if (style.deltaEq) out = out.replace(/<i>δ<\/i>\s+(?!=)/g, "<i>δ</i> = ");
+    if (style.decimal === ",") {
+        out = out.split(/(<[^>]+>)/).map(part => part.startsWith("<") ? part : part.replace(/(\d)\.(\d)/g, "$1,$2")).join("");
+    }
+    return out;
+}
 
 // Werte mit berechneten Feldern ergänzt (leere auto-Felder)
 export function resolvedValues(m: MethodDef, e: DataEntry, ctx: LineContext): Record<string, string | string[][]> {
@@ -132,15 +173,32 @@ export function lineHtml(m: MethodDef, e: DataEntry, ctx: LineContext = {}): str
             const cols = f.columns ?? [];
             return rows.map(r => evalNodes(tpl, ck => {
                 const ci = cols.findIndex(c => c.key === ck);
-                if (ci >= 0) { const c = (r[ci] ?? "").trim(); return c ? fmtValue(c, undefined, ck) : null; }
+                if (ci >= 0) {
+                    if (!style.assignments && /^(assign|note)$/.test(ck)) return null;
+                    let c = (r[ci] ?? "").trim();
+                    // Dezimalkomma: Zahlenlisten in einer Zelle (J = 8.0, 2.0) mit ";" trennen
+                    if (style.decimal === ",") c = c.replace(/(\d)\s*,\s+(?=[−-]?\d)/g, "$1; ");
+                    return c ? fmtValue(c, undefined, ck) : null;
+                }
                 return scalar(ck);
-            }).html).join(f.join ?? ", ");
+            }).html).join(style.decimal === "," && (f.join ?? ", ") === ", " ? "; " : f.join ?? ", ");
         }
         if (f?.type === "image") return null;
         return scalar(key);
     };
-    return evalNodes(parse(m.line), get).html.replace(/\s+([,.;)])/g, "$1").replace(/\(\s*\)/g, "").replace(/\s{2,}/g, " ").trim();
+    const r = evalNodes(parse(m.line), get);
+    if (!r.filled) return "";          // nichts eingetragen (nur "gemessen" markiert)
+    const html = r.html.replace(/\s+([,.;)])/g, "$1").replace(/\(\s*\)/g, "").replace(/\s{2,}/g, " ").trim();
+    return html ? applyStyle(html) : "";
 }
+
+// Alle Zeilen einer Verbindung als ein Absatz (Stil: Reihenfolge, Trenner, Schlusspunkt)
+export function dataParagraph(entries: DataEntry[], ctx: LineContext, sep = style.sep): string {
+    const lines = sortEntries(entries.filter(e => !e.hidden)).map(e => { const m = methodById(e.method); return m ? lineHtml(m, e, ctx) : ""; }).filter(Boolean);
+    if (!lines.length) return "";
+    return sep === "<br>" ? lines.map(l => l + ".").join("<br>") : lines.join(sep) + ".";
+}
+
 
 // Klartext (Hoch-/Tiefstellung als Unicode, wo möglich)
 const SUP: Record<string, string> = { "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹", "+": "⁺", "-": "⁻", "−": "⁻", "•": "•" };

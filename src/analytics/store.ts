@@ -25,6 +25,32 @@ export function listData(): CompoundData[] {
     if (!r) return [];
     try { return fs.readdirSync(r).map(n => readData(path.join(r, n))).filter((d): d is CompoundData => !!d); } catch { return []; }
 }
+// Für häufige Abfragen (Substanzliste): kurz zwischengespeichert, nach dem Speichern neu
+let cache: { dir: string; t: number; list: CompoundData[] } | null = null;
+export function cachedData(): CompoundData[] {
+    const r = analyticsRoot() ?? "";
+    if (!cache || cache.dir !== r || Date.now() - cache.t > 3000) cache = { dir: r, t: Date.now(), list: listData() };
+    return cache.list;
+}
+let onSave: (() => void)[] = [];
+export function onDataSaved(fn: () => void) { onSave.push(fn); }
+
+// Einstellungen der Übersicht (Spalten, markierte Verbindungen) – im Projekt, damit alle dieselbe Liste sehen
+export interface OverviewSettings { columns: string[]; starred: string[]; onlyStarred?: boolean }
+export function loadOverview(): OverviewSettings | null {
+    const r = analyticsRoot();
+    try { return r ? JSON.parse(fs.readFileSync(path.join(r, "overview.json"), "utf8")) : null; } catch { return null; }
+}
+export function saveOverview(o: OverviewSettings) {
+    const r = analyticsRoot();
+    if (!r) return;
+    fs.mkdirSync(r, { recursive: true });
+    fs.writeFileSync(path.join(r, "overview.json"), JSON.stringify(o, null, 1));
+}
+// Hat ein Eintrag schon Inhalt (Werte oder Dateien)? Sonst ist er nur "gemessen" markiert.
+export function hasContent(e: { values: Record<string, string | string[][]>; files: unknown[] }): boolean {
+    return e.files.length > 0 || Object.values(e.values).some(v => typeof v === "string" ? !!v.trim() : Array.isArray(v) && v.some(r => r.some(c => c?.trim())));
+}
 
 export function loadData(name: string, key?: string): CompoundData {
     const dir = compoundFolder(name);
@@ -52,6 +78,8 @@ export function saveData(d: CompoundData) {
     if (!dir) throw new Error("Open a project folder first (File → Open Folder).");
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "data.json"), JSON.stringify(d, null, 1));
+    cache = null;
+    for (const fn of onSave) fn();
 }
 
 // Datei oder Ordner (Bruker) in den Ordner der Verbindung kopieren; eindeutiger Name
