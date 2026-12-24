@@ -1,5 +1,6 @@
 import { uiState } from "./ui-state";
 import { state } from "../state";
+import { renumbering, renumberClick } from "../chemistry/atom-numbers";
 import { findAtomNearPosition, getBondAtCoords, centerOfPoints, rotatePoint, angleOfMouseMovement, isPointInPolygon, bowFromPoint, isAttachStub } from "../geometry";
 import { setMode } from "../ui/toolbar";
 import { calculateNewAtomPosition, replaceElement } from "../chemistry";
@@ -67,6 +68,14 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
             return; 
         }
         
+        // Atome der Reihe nach nummerieren
+        if (renumbering() && e.button === 0) {
+            const w = toWorld(e.clientX, e.clientY, canvas);
+            renumberClick(findAtomNearPosition(w.x, w.y, state.getAtoms(), px(20)) ?? null);
+            render();
+            return;
+        }
+
         if (e.button === 2 && e.shiftKey) {
             isRotating3D = true;
             lastMouseX = e.clientX; lastMouseY = e.clientY;

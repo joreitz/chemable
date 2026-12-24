@@ -49,6 +49,7 @@ const cliMode = new URLSearchParams(location.search).has("cli");
 if (cliMode) (window as any).chemableCli = { runScheme };
 import { initResidues, onResiduesChanged, openResiduesFolder } from "./chemistry/residues";
 import { syncStructures, structureLabels } from "./chemistry/structures";
+import { extendNumbering } from "./chemistry/atom-numbers";
 import { drawGeometryPreview } from "./chemistry/coordination-tool";
 import { previewGraphic } from "./graphics/graphics-tool";
 
@@ -59,6 +60,7 @@ const ctx = canvas.getContext("2d")!;
 // --- RENDER-FUNKTION ---
 function render() {
     syncStructures();
+    extendNumbering();             // neue C-Atome nummerierter Strukturen bekommen die nächste Nummer
     drawScene(ctx, canvas.width, canvas.height, state.getAtoms(), state.getBonds(), {
         showValenceWarnings: uiState.showValenceWarnings,
         showGrid: uiState.showGrid,

@@ -5,6 +5,9 @@ import { openResidueDialog } from "./residue-dialog";
 import { cleanUp } from "../chemistry/layout";
 import { applyReactionTemplate } from "./table-panel";
 import { copyForWord, copyAsSvg } from "../core/office-clipboard";
+import { moleculesOf, autoNumber, clearNumbers, numberable, startRenumber, finishRenumber, renumbering, setRenumberListener } from "../chemistry/atom-numbers";
+import { findAtomNearPosition } from "../geometry";
+import { toWorld, px } from "../core/view";
 
 let menuEl: HTMLDivElement | null = null;
 let dlgEl: HTMLDivElement | null = null;
@@ -19,6 +22,28 @@ export function initContextMenu(render: () => void) {
         if (menuEl && menuEl.style.display === "block" && !menuEl.contains(e.target as Node)) closeContextMenu();
     }, true);
     document.addEventListener("keydown", e => { if (e.key === "Escape") { closeContextMenu(); closeSaveDialog(); } });
+    // Umnummerieren: Hinweisleiste, Esc / Enter beendet
+    setRenumberListener(active => {
+        document.getElementById("chem-renumber-bar")?.remove();
+        if (active) {
+            const bar = document.createElement("div");
+            bar.id = "chem-renumber-bar";
+            bar.style.cssText = "position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:900;padding:6px 12px;background:#fff;" +
+                "border:1px solid #3d6be0;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,0.15);font:13px sans-serif;color:#222;display:flex;gap:10px;align-items:center;";
+            const t = document.createElement("span");
+            t.textContent = "Click the carbons in order: 1, 2, 3 … The rest keep their order. Click the last one again to undo it. Enter or Esc to finish.";
+            const b = document.createElement("button");
+            b.textContent = "Done";
+            b.style.cssText = "padding:3px 10px;border:1px solid #3d6be0;border-radius:6px;background:#3d6be0;color:#fff;cursor:pointer;";
+            b.onclick = () => { finishRenumber(); renderFn(); };
+            bar.append(t, b);
+            document.body.appendChild(bar);
+        }
+        renderFn();
+    });
+    document.addEventListener("keydown", e => {
+        if (renumbering() && (e.key === "Escape" || e.key === "Enter")) { e.preventDefault(); e.stopImmediatePropagation(); finishRenumber(); renderFn(); }
+    }, true);
 
     document.getElementById("tpl-save-ok")?.addEventListener("click", () => {
         const inp = document.getElementById("tpl-save-name") as HTMLInputElement;
@@ -36,12 +61,25 @@ export function openContextMenu(clientX: number, clientY: number) {
     if (!menuEl) return;
     const sel = state.getSelectedAtomIds(), n = sel.size;
     const hasAttach = state.getBonds().some(b => b.type === 7 && sel.has(b.id1) && sel.has(b.id2));
+    // Atomnummern: für die markierten Moleküle, sonst das unter dem Mauszeiger
+    const canvas = document.getElementById("chemBoard") as HTMLCanvasElement;
+    const w = toWorld(clientX, clientY, canvas);
+    const under = findAtomNearPosition(w.x, w.y, state.getAtoms(), px(20));
+    const mols = moleculesOf(n ? sel : under ? [under.id] : []).filter(m => m.some(numberable));
+    const numbered = mols.some(m => m.some(a => a.num != null));
+    const numberItems = [
+        { label: numbered ? "Renumber atoms automatically" : "Number atoms", off: !mols.length,
+          run: () => { state.saveState(); mols.forEach(autoNumber); renderFn(); } },
+        { label: "Number atoms by clicking…", off: mols.length !== 1, run: () => { startRenumber(mols[0]); renderFn(); } },
+        { label: "Remove atom numbers", off: !numbered, run: () => { state.saveState(); mols.forEach(clearNumbers); renderFn(); } },
+    ];
     const items = [
         { label: `Save as template…  (${n})`, off: n < 2, run: openSaveDialog },
         { label: "Save as residue…", off: !hasAttach, run: openResidueDialog },
         { label: n ? "Copy for Word (image)" : "Copy all for Word (image)", off: false, run: () => { copyForWord(); } },
         { label: n ? "Copy as SVG (vector)" : "Copy all as SVG (vector)", off: false, run: () => { copyAsSvg(); } },
         { label: "Clean up structure", off: n < 1, run: () => { cleanUp(renderFn); } },
+        ...numberItems,
         { label: "Apply reaction template…", off: n < 1, run: applyReactionTemplate },
         { label: "Duplicate", off: n < 1, run: duplicateSelection },
         { label: "Delete", off: n < 1, run: deleteSelection },

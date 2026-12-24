@@ -81,10 +81,13 @@ const SECTIONS: Section[] = [
         img: "templates.webp",
     },
     {
-        id: "structures", title: "Structures and names", where: "Toolbar → Data → Structures",
+        id: "structures", title: "Structures, names, atom numbers", where: "Toolbar → Data → Structures · right-click a structure",
         body: `<p>Every structure gets its formula and molar mass. Name it here; the same name means the same compound
                in every drawing and table of the project folder. <b>Show names on canvas</b> writes the names under the structures.</p>
-               <p><b>KnowItAll</b> looks up names in the KnowItAll database and lists your own named structures first.</p>`,
+               <p><b>KnowItAll</b> looks up names in the KnowItAll database and lists your own named structures first.</p>
+               <p><b>Atom numbers</b> (right-click a structure): <b>Number atoms</b> numbers the carbons, rings first;
+               <b>Number atoms by clicking</b> sets 1, 2, 3 … in the order you click. The numbers stay with the atoms,
+               new carbons get the next number, and they appear in print and export.</p>`,
         img: "structures.webp",
     },
     {

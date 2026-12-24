@@ -15,6 +15,7 @@ import { primsToSVG, SHADOW_DEF, Prim } from "./graphics/primitives";
 import { Graphic } from "./types";
 import { buildPrims, zOf, graphicBounds } from "./graphics/shapes";
 import { structureLabels, serializeStructures, StructureLabel } from "./chemistry/structures";
+import { atomNumberLabels } from "./chemistry/atom-numbers";
 
 const xmlEsc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 // Grobe Ausdehnung eines Strukturnamens (für Bildgrenzen)
@@ -147,6 +148,11 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
     for (const l of nameLabels) {
         const { hw, hh } = labelBox(l, fontSize);
         minX = Math.min(minX, l.x - hw); maxX = Math.max(maxX, l.x + hw); maxY = Math.max(maxY, l.y + hh);
+    }
+    const numLabels = atomNumberLabels(exportAtoms, exportBonds, fontSize);
+    for (const l of numLabels) {
+        const r = fontSize * 0.4;
+        minX = Math.min(minX, l.x - r); maxX = Math.max(maxX, l.x + r); minY = Math.min(minY, l.y - r); maxY = Math.max(maxY, l.y + r);
     }
     if (!Number.isFinite(minX)) return "";
     opts.onBounds?.({ minX, minY, maxX, maxY });
@@ -347,6 +353,8 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
     svg += graphicsSVG(exportGraphics.filter(g => zOf(g) >= 0));
 
     const fam = uiState ? uiState.globalFontFamily : "Arial";
+    for (const l of numLabels)
+        svg += `  <text x="${l.x + offX}" y="${l.y + offY}" font-family="${xmlEsc(fam)}" font-size="${fontSize * 0.55}px" text-anchor="middle" dominant-baseline="central" fill="${color}" stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round">${l.text}</text>\n`;
     for (const l of nameLabels)
         svg += `  <text x="${l.x + offX}" y="${l.y + offY}" font-family="${xmlEsc(fam)}" font-size="${fontSize * 0.8}px" text-anchor="middle" dominant-baseline="central" fill="${color}">${xmlEsc(l.text)}</text>\n`;
 

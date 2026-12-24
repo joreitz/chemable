@@ -19,6 +19,7 @@ export interface Atom {
     alignFirstLetter?: boolean;
     chargeAngle?: number;
     mol?: string;        // ID der Struktur (Strukturliste), zu der das Atom gehört
+    num?: number;        // Atomnummer (klein am C-Atom), siehe chemistry/atom-numbers
 }
 
 export interface Bond {

@@ -1,4 +1,5 @@
 import { wedgeHalfWidth, hashMarks } from "./core/stereo-geometry";
+import { atomNumberLabels } from "./chemistry/atom-numbers";
 import { crossingBands, visiblePieces, insideBands } from "./core/bond-crossings";
 import { Atom, Bond } from "./types";
 import { wavyPoints } from "./geometry";
@@ -484,6 +485,17 @@ export function drawScene(
     if (options.graphics) for (const g of options.graphics.filter(q => zOf(q) >= 0)) {
         paintPrims(ctx, buildPrims(g), g.color || options.globalColor, g.lineWidth ?? (options.globalLineWidth ?? 2));
         if (options.selectedGraphicIds?.has(g.id)) paintHandles(ctx, g);
+    }
+    // Atomnummern (klein, auf der freien Seite der C-Atome)
+    const numLabels = atomNumberLabels(atoms, bonds, options.fontSize || 16);
+    if (numLabels.length) {
+        ctx.save();
+        ctx.font = `${(options.fontSize || 16) * 0.55}px ${options.globalFontFamily || "Arial"}`;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.lineWidth = 3; ctx.strokeStyle = "#fff"; ctx.lineJoin = "round";
+        ctx.fillStyle = options.globalColor || "#000";
+        for (const l of numLabels) { ctx.strokeText(l.text, l.x, l.y); ctx.fillText(l.text, l.x, l.y); }
+        ctx.restore();
     }
     if (options.structureLabels?.length) {
         ctx.save();
