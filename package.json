@@ -22,11 +22,12 @@
     "typescript": "6.0.3"
   },
   "dependencies": {
+    "electron-updater": "^6.3.9",
     "jspdf": "^4.2.0",
     "ml-matrix": "6.5.3",
     "nmr-simulation": "^1.0.21",
-    "svg2pdf.js": "^2.7.0",
-    "electron-updater": "^6.3.9"
+    "pdfjs-dist": "^6.5.438",
+    "svg2pdf.js": "^2.7.0"
   },
   "build": {
     "appId": "com.joreitz.chemable",

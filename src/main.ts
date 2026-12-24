@@ -80,6 +80,15 @@ app.whenReady().then(() => {
       filters: [{ name: 'Chemable & ChemDraw', extensions: ['chem', 'cdxml', 'svg'] }, { name: 'All files', extensions: ['*'] }] });
     return r.canceled ? null : r.filePaths[0];
   });
+  // Analytik: Dateien (Spektren, Bilder, PDF) oder ein TopSpin-Messordner
+  ipcMain.handle('dialog-open-analytics', async (e, folder: boolean) => {
+    const r = await dialog.showOpenDialog(win(e), folder
+      ? { title: 'Import a TopSpin experiment folder', properties: ['openDirectory'] }
+      : { title: 'Import spectra and analytical data', properties: ['openFile', 'multiSelections'],
+          filters: [{ name: 'Spectra, pictures, PDF', extensions: ['jdx', 'dx', 'jcamp', 'dsc', 'dta', 'csv', 'txt', 'asc', 'xy', 'pdf', 'mnova', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'] },
+                    { name: 'All files', extensions: ['*'] }] });
+    return r.canceled ? null : r.filePaths;
+  });
   ipcMain.handle('dialog-save-file', async (e, defaultPath?: string) => {
     const r = await dialog.showSaveDialog(win(e), { title: 'Save drawing', defaultPath,
       filters: [{ name: 'Chemable drawing', extensions: ['chem'] }] });
