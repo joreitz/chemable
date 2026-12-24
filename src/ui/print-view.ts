@@ -10,6 +10,7 @@ import { generateSVG } from "../export";
 import { project } from "../io/project";
 import { ReactionTable } from "../io/tables";
 import { pxFor } from "../core/office-clipboard";
+import { askText } from "./prompt";
 
 export interface Cells { head: string[]; rows: string[][]; numeric: boolean[] }
 export interface Scheme { svg: string; w: number; h: number }
@@ -51,10 +52,19 @@ export function tableHtml(c: Cells, forWord = false): string {
            `<tbody>${c.rows.map(r => `<tr>${r.map((v, i) => cell("td", v, i)).join("")}</tr>`).join("")}</tbody></table>`;
 }
 
+// Eigener Block rechts neben der Durchführung: Felder zum Ausfüllen (Reaktionszeit, Rf, Säule …),
+// einmal festgelegt (eine Zeile pro Feld), gilt für alle Ausdrucke
+const FIELDS_KEY = "chemable-print-fields";
+export const printFields = (): string[] => (localStorage.getItem(FIELDS_KEY) ?? "").split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+export const setPrintFields = (lines: string) => localStorage.setItem(FIELDS_KEY, lines.trim());
+
 export function pageHtml(t: ReactionTable, c: Cells, scheme: Scheme | null): string {
     const k = schemeScale();
     const img = scheme ? `<div class="scheme"><img src="data:image/svg+xml;base64,${b64(scheme.svg)}" style="width:${(scheme.w * k).toFixed(0)}px"></div>` : "";
-    const notes = t.notes.trim() ? `<h2>Procedure</h2><div class="procedure">${esc(t.notes.trim())}</div>` : "";
+    const fields = printFields();
+    const proc = t.notes.trim() ? `<h2>Procedure</h2><div class="procedure">${esc(t.notes.trim())}</div>` : "";
+    const side = fields.length ? `<aside class="fields">${fields.map(f => `<div class="field"><span>${esc(f)}</span><i></i></div>`).join("")}</aside>` : "";
+    const notes = side ? `<div class="proc-row"><div class="proc">${proc || "<h2>Procedure</h2>"}</div>${side}</div>` : proc;
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(t.title || "Reaction")}</title><style>
 @page { size: A4; margin: 15mm 16mm; }
 html, body { margin: 0; background: #fff; }
@@ -70,6 +80,12 @@ th { border-bottom: 1pt solid #000; font-weight: 600; white-space: nowrap; }
 .right { text-align: right; white-space: nowrap; } .left { text-align: left; }
 h2 { font-size: 11pt; margin: 14pt 0 4pt; }
 .procedure { white-space: pre-wrap; line-height: 1.45; }
+.proc-row { display: flex; gap: 8mm; align-items: flex-start; page-break-inside: avoid; }
+.proc { flex: 1; min-width: 0; }
+.fields { width: 62mm; flex: none; margin-top: 14pt; border: 0.6pt solid #999; border-radius: 2pt; padding: 3pt 6pt 5pt; }
+.field { display: flex; align-items: flex-end; gap: 4pt; height: 22pt; font-size: 9.5pt; }
+.field span { white-space: nowrap; }
+.field i { flex: 1; border-bottom: 0.5pt solid #777; height: 1pt; margin-bottom: 3pt; }
 </style></head><body>
 <header><h1>${esc(t.title || "Untitled")}</h1><span class="date">${esc(formatDate(t.date))}</span></header>
 ${img}
@@ -141,6 +157,13 @@ export function openPrintView(t: ReactionTable, tableFile: string, cells: Cells)
             if (p) status.textContent = "Saved ✓";
         }),
         btn("Copy", false, async () => { await copyPage(t, cells, scheme); status.textContent = "Copied ✓"; }, "Copy the whole page (for Word or LibreOffice)"),
+        btn("Side fields…", false, async () => {
+            const v = await askText({ title: "Fields next to the procedure", multiline: true, allowEmpty: true, value: printFields().join("\n"), ok: "Save",
+                placeholder: "Reaction time\nTLC: Rf (eluent)\nColumn\nStain\nYield",
+                hint: "One field per line, printed as a box with blanks to the right of the procedure on every printout. Leave empty for none." });
+            if (v === null) return;
+            setPrintFields(v); close(); openPrintView(t, tableFile, cells);
+        }, "Fields with blanks next to the procedure, e.g. reaction time, Rf, column conditions"),
         status, btn("Close", false, close));
 
     // Seite in Originalgröße (A4 bei 96 dpi), passend verkleinert

@@ -105,21 +105,26 @@ const SECTIONS: Section[] = [
                 With several arrows, select one step first.</li>
             <li>Pick the reference (<b>Ref</b>) and enter its mass or amount; set equivalents. n, m and V of the others follow,
                 densities and concentrations included.</li>
-            <li>Enter the mass of the product for the yield. Notes and the procedure go below the table.</li></ul>`,
+            <li>Enter the mass of the product for the yield. Notes and the procedure go below the table.</li>
+            <li>Placeholders in the procedure are filled in for print, export and copy: <code>{SM}</code> / <code>{P}</code>
+                starting material / product, <code>{SM.m}</code> mg, <code>{SM.n}</code> mmol, <code>{MeOH.V}</code> mL,
+                <code>{NaBH4.equiv}</code>, <code>{P.yield}</code> %. A grey preview shows the result.</li></ul>`,
         img: "table.webp",
     },
     {
         id: "export", title: "Copy, print and export tables", where: "Reaction table → Copy ▾, Print…, Export ▾",
         body: `<ul>
             <li><b>Copy</b> pastes the table into Word, Excel or an ELN. <b>Copy ▾</b> chooses the columns for copy, print and export.</li>
-            <li><b>Print…</b> lays out the scheme, the table and the procedure on one page; save it as PDF.</li>
+            <li><b>Print…</b> lays out the scheme, the table and the procedure on one page; save it as PDF.
+                <b>Side fields…</b> adds a box with blanks next to the procedure (reaction time, Rf, column …).</li>
             <li><b>Export ▾</b>: Word (.docx), Excel (.xlsx), LaTeX (.tex or copied) and PDF.</li></ul>`,
         img: "export.webp",
     },
     {
         id: "reactions", title: "Reaction templates and graph", where: "Toolbar → Data → Apply reaction template, Reaction graph",
         body: `<ul>
-            <li>Save a table as a reaction type: <b>More ▾ → Save as reaction template</b>.</li>
+            <li>Save a table as a reaction type: <b>More ▾ → Save as reaction template</b>. The procedure comes along:
+                names and amounts become placeholders, so it fits the next batch.</li>
             <li><b>Apply reaction template</b>: select starting material and product, pick a type. Chemable draws the arrow with
                 the reagents and fills a new table.</li>
             <li><b>Reaction graph</b> shows all tables of the project as a network of compounds and reactions. Click to open.</li></ul>`,

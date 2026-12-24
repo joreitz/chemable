@@ -11,7 +11,8 @@ import { getLive, syncStructures } from "../chemistry/structures";
 import { ReactionTable, Role, fmt } from "../io/tables";
 import type { ParsedItem } from "../chemistry/reaction-detect";
 
-export interface ReactionTemplate { type: "chemable-reaction"; version: 1; name: string; items: ParsedItem[]; conditions: string; file?: string }
+// procedure: Durchführung mit Platzhaltern ({SM}, {SM.m} mg, {P} …), siehe procedureText in io/tables
+export interface ReactionTemplate { type: "chemable-reaction"; version: 1; name: string; items: ParsedItem[]; conditions: string; procedure?: string; file?: string }
 
 let dir: string | null = null;
 const README = `Chemable reaction templates
@@ -27,7 +28,10 @@ const STARTERS: Omit<ReactionTemplate, "type" | "version">[] = [
     { name: "Boc protection", items: [{ name: "Boc2O", role: "reagent", equiv: 1.2 }, { name: "Et3N", role: "reagent", equiv: 1.5 },
         { name: "DMAP", role: "catalyst", equiv: 0.05 }, { name: "DCM", role: "solvent", cRxn: 0.2 }], conditions: "rt, 4 h" },
     { name: "NaBH4 reduction", items: [{ name: "NaBH4", role: "reagent", equiv: 1.5 }, { name: "MeOH", role: "solvent", cRxn: 0.2 }],
-        conditions: "0 °C → rt, 1 h" },
+        conditions: "0 °C → rt, 1 h",
+        procedure: "To a solution of {SM} ({SM.m} mg, {SM.n} mmol) in MeOH ({MeOH.V} mL) at 0 °C, NaBH4 ({NaBH4.m} mg, {NaBH4.n} mmol, " +
+                   "{NaBH4.equiv} equiv) was added in portions. The mixture was stirred at rt for 1 h, quenched with sat. aq. NH4Cl " +
+                   "and extracted with EtOAc. The combined organic layers were dried (Na2SO4) and concentrated to give {P} ({P.m} mg, {P.yield} %)." },
     { name: "Swern oxidation", items: [{ name: "Oxalyl chloride", role: "reagent", equiv: 1.5 }, { name: "DMSO", role: "reagent", equiv: 3 },
         { name: "Et3N", role: "reagent", equiv: 5 }, { name: "DCM", role: "solvent", cRxn: 0.1 }], conditions: "−78 °C → rt" },
 ];
@@ -65,7 +69,7 @@ export function listTemplates(): ReactionTemplate[] {
 }
 
 // Aus einer Tabelle: alles außer Edukten und Produkten, dazu die Bedingungen
-export function templateFromTable(t: ReactionTable, name: string): ReactionTemplate {
+export function templateFromTable(t: ReactionTable, name: string, procedure?: string): ReactionTemplate {
     const items: ParsedItem[] = t.rows.filter(r => r.role !== "reactant" && r.role !== "product" && r.name.trim()).map(r => ({
         name: r.name.trim(), role: r.role as Role,
         ...(r.driver === "equiv" && r.equiv != null ? { equiv: r.equiv } : {}),
@@ -73,7 +77,7 @@ export function templateFromTable(t: ReactionTable, name: string): ReactionTempl
         ...(r.driver === "cRxn" && r.cRxn != null ? { cRxn: r.cRxn } : {}),
     }));
     const conditions = t.notes.split(/\r?\n/).find(l => /^conditions:/i.test(l.trim()))?.replace(/^\s*conditions:\s*/i, "").trim() ?? "";
-    return { type: "chemable-reaction", version: 1, name, items, conditions };
+    return { type: "chemable-reaction", version: 1, name, items, conditions, ...(procedure?.trim() ? { procedure: procedure.trim() } : {}) };
 }
 export function saveTemplate(t: ReactionTemplate): string {
     if (!dir) throw new Error("No templates folder");

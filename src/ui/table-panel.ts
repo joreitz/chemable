@@ -4,7 +4,7 @@
 import * as path from "path";
 import { clipboard, ipcRenderer } from "electron";
 import { ReactionTable, TableRow, ROLES, Role, readTable, writeTable, computeTable, newRow, fmt, RowResult,
-         tableCells, OUT_COLS, OutOptions } from "../io/tables";
+         tableCells, OUT_COLS, OutOptions, procedureText, procedureToTemplate } from "../io/tables";
 import * as fs from "fs";
 import { project, projectCompounds, compoundKey, resolveMolar, setTableOpener, onProjectChanged, rescan,
          openFolderDialog, newTable, freeTableName, duplicateTable, openPath, projectTableFiles } from "../io/project";
@@ -56,6 +56,7 @@ const saveOutSettings = (o: OutSettings) => { try { localStorage.setItem(OUT_KEY
 
 // Reaktionsvorlage anwenden: Pfeil + Text zeichnen, neue Tabelle anlegen und aus der Zeichnung füllen
 let fillHook: (() => Promise<void>) | null = null;
+let procedureHook: ((text: string) => void) | null = null;
 let renderHook: () => void = () => {};
 export function applyReactionTemplate() {
     openTemplatePicker(async t => {
@@ -63,7 +64,10 @@ export function applyReactionTemplate() {
         if (!r) return;
         state.clearSelection(); state.selectAtoms(r.atomIds); state.selectGraphics([r.arrowId]);
         renderHook();
-        if (await startNewTable()) await fillHook?.();
+        if (await startNewTable()) {
+            await fillHook?.();
+            if (t.procedure) procedureHook?.(t.procedure);       // Durchführung mit Platzhaltern
+        }
     });
 }
 
@@ -157,10 +161,21 @@ export function initTablePanel(render: () => void = () => {}) {
     document.getElementById("btn-apply-template")?.addEventListener("click", applyReactionTemplate);
 
     // --- Rechnung und Anzeige der berechneten Werte (ohne Neuaufbau, Fokus bleibt erhalten) ---
+    let preview: HTMLElement | null = null;
+    function updatePreview() {
+        if (!preview || !table) return;
+        const has = /\{[^{}\n]+\}/.test(table.notes);
+        preview.style.display = has ? "block" : "none";
+        if (has) preview.textContent = procedureText(table, results, outSettings().decimalComma);
+    }
+    // Tabelle mit eingesetzter Durchführung für Druck, PDF und Export
+    const withProcedure = (t: ReactionTable): ReactionTable => ({ ...t, notes: procedureText(t, results, outSettings().decimalComma) });
+
     function recompute() {
         if (!table) return;
         const compounds = projectCompounds();
         results = computeTable(table, name => resolveMolar(name, compounds));
+        setTimeout(updatePreview, 0);
         for (const r of table.rows) {
             const res = results.get(r.id)!, c = cells.get(r.id);
             if (!c) continue;
@@ -287,7 +302,7 @@ export function initTablePanel(render: () => void = () => {}) {
                    "plus the reagents written at the arrow (e.g. \"n-BuLi (1.1 eq), THF, −78 °C\"). Select one step first to use only that.", () => { fillFromDrawing(); }),
             copyGroup(),
             button("Print…", "Ready to print: number, date, scheme, table and procedure – print, save as PDF or copy", () => {
-                if (table && file) openPrintView(table, file, tableCells(table, results, outSettings()));
+                if (table && file) openPrintView(withProcedure(table), file, tableCells(table, results, outSettings()));
             }),
             exportMenu(),
             moreMenu(),
@@ -393,9 +408,16 @@ export function initTablePanel(render: () => void = () => {}) {
         const notes = css(document.createElement("textarea"),
             "margin:6px 12px 10px;height:46px;flex:none;resize:vertical;font-size:12px;padding:5px;border:1px solid #ddd;border-radius:6px;") as HTMLTextAreaElement;
         notes.placeholder = "Procedure, conditions, observations…";
-        notes.value = t.notes; notes.oninput = () => { t.notes = notes.value; scheduleSave(); };
+        notes.value = t.notes; notes.oninput = () => { t.notes = notes.value; scheduleSave(); updatePreview(); };
+        notes.title = "Placeholders are filled in for print, export and copy: {SM} / {P} starting material / product, " +
+                      "{SM.m} mg, {SM.n} mmol, {SM.V} mL, {NaBH4.equiv}, {P.yield} %";
+        // Vorschau der Durchführung mit eingesetzten Werten (nur wenn Platzhalter vorkommen)
+        preview = css(document.createElement("div"),
+            "margin:-6px 12px 10px;max-height:70px;overflow:auto;flex:none;font-size:11.5px;color:#555;white-space:pre-wrap;" +
+            "background:#f6f7f9;border-radius:6px;padding:4px 6px;display:none;");
+        preview.title = "Procedure as printed";
 
-        root.append(grip, head, scroller, notes);
+        root.append(grip, head, scroller, notes, preview);
         recompute();
     }
 
@@ -492,8 +514,6 @@ export function initTablePanel(render: () => void = () => {}) {
         const msg = [rows.length ? `${rows.length} added` : "Nothing new",
                      named.length ? `named ${named.join(", ")}` : "", notFound.length ? `M unknown: ${notFound.join(", ")}` : ""];
         if (table === t) status.textContent = msg.filter(Boolean).join(" · ");
-        if (det.arrows > 1 && !state.getSelectedAtomIds().size && !state.getSelectedGraphicIds().size && table === t)
-            status.textContent += ` · ${det.arrows} arrows – used the first; select a step to choose`;
     }
 
     // --- Export: Word, Excel, LaTeX, PDF (Spalten und Optionen wie beim Kopieren) ---
@@ -503,12 +523,12 @@ export function initTablePanel(render: () => void = () => {}) {
         const base = (t.title || "Reaction").replace(/[\\/:*?"<>|]/g, "-");
         try {
             if (kind === "pdf") {
-                const p = await ipcRenderer.invoke("print-html", pageHtml(t, c, schemeFor(t, src)), "pdf", base);
+                const p = await ipcRenderer.invoke("print-html", pageHtml(withProcedure(t), c, schemeFor(t, src)), "pdf", base);
                 if (p) status.textContent = `Saved ${path.basename(p)} ✓`;
                 return;
             }
             const scheme = kind === "docx" ? schemeFor(t, src) : null;
-            const doc: TableDoc = { title: t.title, date: formatDate(t.date), notes: t.notes, cells: c, vertical: o.vertical,
+            const doc: TableDoc = { title: t.title, date: formatDate(t.date), notes: procedureText(t, results, o.decimalComma), cells: c, vertical: o.vertical,
                                     scheme: scheme ? await schemeImage(scheme) : null };
             if (kind === "copy-tex") { clipboard.writeText(tableLatex(doc)); status.textContent = "LaTeX copied ✓"; return; }
             const fmt = { docx: { name: "Word document", title: "Export as Word" }, xlsx: { name: "Excel workbook", title: "Export as Excel" },
@@ -591,7 +611,17 @@ export function initTablePanel(render: () => void = () => {}) {
                     const name = await askText({ title: "Save as reaction template", placeholder: "e.g. Methylation (LDA, MeI)", ok: "Save",
                         hint: "Stores everything except reactants and products. Apply it with Data → Apply reaction template." });
                     if (!name) return;
-                    try { if (saveTemplate(templateFromTable(t, name))) status.textContent = `Template "${name}" saved ✓`; }
+                    // Durchführung: Namen und Mengen werden Platzhalter, prüfen und anpassen
+                    let procedure = "";
+                    const tok = procedureToTemplate(t, results);
+                    if (tok.text) {
+                        const v = await askText({ title: "Procedure for the template", multiline: true, allowEmpty: true, value: tok.text, ok: "Save",
+                            hint: `${tok.count} names and amounts became placeholders: {SM} / {P} starting material / product, {SM.m} mg, ` +
+                                  `{SM.n} mmol, {TBSCl.equiv} … They are filled in when the template is used. Leave empty to save without procedure.` });
+                        if (v === null) return;
+                        procedure = v;
+                    }
+                    try { if (saveTemplate(templateFromTable(t, name, procedure))) status.textContent = `Template "${name}" saved ✓`; }
                     catch (e) { alert("Saving the template failed: " + (e as Error).message); }
                 }),
                 item("Reaction templates folder", "Open the folder with your reaction templates", openTemplatesFolder));
@@ -685,6 +715,11 @@ export function initTablePanel(render: () => void = () => {}) {
     onProjectChanged(later);
 
     fillHook = fillFromDrawing;
+    procedureHook = text => {
+        if (!table) return;
+        table.notes = (table.notes.trim() ? table.notes.trimEnd() + "\n\n" : "") + text;
+        build(); scheduleSave();
+    };
 
     // Umbenennen einer erkannten Struktur in der Zeichnung benennt ihre Tabellenzeilen mit um
     const linkedToOpenDrawing = (t: ReactionTable, p: string) => !t.drawing || path.resolve(path.dirname(p), t.drawing) === project.file;

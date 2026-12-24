@@ -169,3 +169,90 @@ export function tableCells(t: ReactionTable, results: Map<string, RowResult>, o:
     return { head: cols.map(c => c.label as string), rows: rows.map(r => cols.map(c => r[c.key])),
              numeric: cols.map(c => !TEXT_COLS.has(c.key)), keys: cols.map(c => c.key as string) };
 }
+
+// --- Durchführung mit Platzhaltern ---
+// {SM} / {SM2} Edukte, {P} / {P2} Produkte, sonst der Name einer Zeile ({NaBH4}). Mit Feld: {SM.m} mg,
+// {SM.n} mmol, {SM.V} mL, {NaBH4.equiv}, {SM.M} g/mol, {SM.c} M, {P.yield} % (Produkt: Auswaage). Im Textfeld bleiben die
+// Platzhalter stehen; Druck, Export und Kopie setzen die aktuellen Namen und Mengen ein (fehlt ein Wert: ___).
+export const PROC_TOKEN = /\{([^{}\n]+?)\}/g;
+const FIELDS = new Set(["m", "n", "V", "equiv", "eq", "M", "c", "yield"]);
+const compoundKeyOf = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+
+function rowFor(t: ReactionTable, ref: string): TableRow | undefined {
+    const alias = /^(SM|P)(\d*)$/.exec(ref.trim());
+    if (alias) {
+        const list = t.rows.filter(r => r.role === (alias[1] === "SM" ? "reactant" : "product"));
+        return list[(alias[2] ? +alias[2] : 1) - 1];
+    }
+    return t.rows.find(r => compoundKeyOf(r.name) === compoundKeyOf(ref));
+}
+
+export function procedureText(t: ReactionTable, results: Map<string, RowResult>, decimalComma = false): string {
+    const f = (v: number | null | undefined, d = 3) => { const s = fmt(v, d); return !s ? "___" : decimalComma ? s.replace(".", ",") : s; };
+    return t.notes.replace(PROC_TOKEN, (whole, inner: string) => {
+        const dot = inner.lastIndexOf(".");
+        const field = dot > 0 && FIELDS.has(inner.slice(dot + 1).trim()) ? inner.slice(dot + 1).trim() : null;
+        const r = rowFor(t, field ? inner.slice(0, dot) : inner);
+        if (!r) return whole;
+        if (!field) return r.name || "___";
+        const x = results.get(r.id), isP = r.role === "product";
+        switch (field) {
+            // Produkt: nur die Auswaage (die theoretische Menge wäre im Text irreführend)
+            case "m": return f(isP ? r.mActual : x?.m);
+            case "n": return f(isP ? x?.nIso : x?.n);
+            case "V": return f(x?.V);
+            case "equiv": case "eq": return f(r.role === "catalyst" && x?.equiv != null ? x.equiv : x?.equiv);
+            case "M": return x?.M != null ? (decimalComma ? x.M.toFixed(2).replace(".", ",") : x.M.toFixed(2)) : "___";
+            case "c": return f(r.c ?? x?.cRxn);
+            case "yield": return f(x?.yieldPct);
+        }
+        return whole;
+    });
+}
+
+// Für eine Reaktionsvorlage: Namen der Edukte/Produkte und die berechneten Mengen aller Zeilen durch
+// Platzhalter ersetzen. Die Zeile "Conditions: …" kommt nicht mit (die Bedingungen stehen in der Vorlage).
+export function procedureToTemplate(t: ReactionTable, results: Map<string, RowResult>): { text: string; count: number } {
+    let text = t.notes.split(/\r?\n/).filter(l => !/^\s*conditions:/i.test(l)).join("\n").trim();
+    let count = 0;
+    const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const ref = (r: TableRow) => {
+        const same = t.rows.filter(q => q.role === r.role);
+        const i = same.indexOf(r) + 1;
+        return r.role === "reactant" ? (i > 1 ? `SM${i}` : "SM") : r.role === "product" ? (i > 1 ? `P${i}` : "P") : r.name.trim();
+    };
+    // Mengen: jede Zahl mit Einheit, die (gerundet) zu einem berechneten Wert passt. Passen mehrere Zeilen,
+    // gewinnt die, deren Name im Text am nächsten davor steht ("NaBH4 (33 mg, 0.87 mmol)")
+    const UNIT: Record<string, string> = { mg: "m", mmol: "n", ml: "V", equiv: "equiv", "equiv.": "equiv", eq: "equiv", "eq.": "equiv", "%": "yield" };
+    const value = (r: TableRow, field: string): number | null | undefined => {
+        const x = results.get(r.id); if (!x) return null;
+        const isP = r.role === "product";
+        return field === "m" ? (isP ? r.mActual : x.m) : field === "n" ? (isP ? x.nIso : x.n)
+             : field === "V" ? x.V : field === "equiv" ? (isP ? null : x.equiv) : field === "yield" ? (isP ? x.yieldPct : null) : null;
+    };
+    text = text.replace(/(?<![\d.,{])(\d+(?:[.,]\d+)?)(\s*)(mg|mmol|mL|ml|equiv\.?|eq\.?|%)(?![A-Za-z])/g, (whole, num: string, sp: string, unit: string, pos: number) => {
+        const field = UNIT[unit.toLowerCase()];
+        const v = parseFloat(num.replace(",", "."));
+        const dec = (num.split(/[.,]/)[1] ?? "").length;
+        const tol = 0.5 * Math.pow(10, -dec) + Math.abs(v) * 0.01;
+        const hits = t.rows.filter(r => r.name.trim()).filter(r => { const w = value(r, field); return w != null && Number.isFinite(w) && Math.abs(w - v) <= tol; });
+        if (!hits.length) return whole;
+        const before = text.slice(Math.max(0, pos - 80), pos).toLowerCase();
+        const near = (r: TableRow) => before.lastIndexOf(r.name.trim().toLowerCase());
+        const r = hits.length === 1 ? hits[0] : [...hits].sort((a, b) => near(b) - near(a))[0];
+        count++;
+        return `{${ref(r)}.${field}}${sp}${unit}`;
+    });
+    // Namen der Edukte und Produkte (längste zuerst). Reine Nummern nur vor "(" oder nach "gave", "compound" …,
+    // sonst träfe es jede Zahl
+    const named = t.rows.filter(r => (r.role === "reactant" || r.role === "product") && r.name.trim())
+        .sort((a, b) => b.name.trim().length - a.name.trim().length);
+    for (const r of named) {
+        const n = r.name.trim();
+        const re = /^\d+[a-z]?$/.test(n)
+            ? new RegExp(`(?<![\\w{.])${esc(n)}(?=\\s*\\()|(?<=\\b(?:gave|give|afforded|afford|furnished|yielded|provided|obtained|compound|product|of)\\s+)${esc(n)}(?![\\w.,]\\d)(?![\\w}])`, "gi")
+                                          : new RegExp(`(?<![\\w{])${esc(n)}(?![\\w}])`, "gi");
+        text = text.replace(re, () => { count++; return `{${ref(r)}}`; });
+    }
+    return { text, count };
+}
