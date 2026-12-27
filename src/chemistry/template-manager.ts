@@ -30,9 +30,24 @@ export function insertTemplate(templateName: string, render: () => void) {
 }
 
 // Beliebige Zeichnung als Vorlage platzieren (z. B. einen Rest aus dem Residues-Ordner)
+// Hinweis unten in der Mitte, solange eine Vorlage am Zeiger hängt (sonst weiß man nicht, wie man herauskommt)
+function templateHint(on: boolean) {
+    let el = document.getElementById("chem-template-hint");
+    if (!on) { el?.remove(); return; }
+    if (el) return;
+    el = document.createElement("div");
+    el.id = "chem-template-hint";
+    el.className = "hud-text";
+    el.style.cssText = "position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:900;padding:5px 12px;border-radius:14px;" +
+        "background:rgba(30,34,44,0.82);color:#fff;font-size:12px;pointer-events:none;";
+    el.textContent = "Click to place · drag to rotate · Esc or right-click to cancel";
+    document.body.appendChild(el);
+}
+
 export function insertTemplateData(t: TemplateData, render: () => void) {
     if (!t.atoms.length) return;
     pendingTemplate = t;
+    templateHint(true);
     templatePhase = "hover"; anchor = null; flipped = false; orientAngle = 0;
     setMode("draw"); state.clearSelection(); render();
 }
@@ -219,10 +234,10 @@ export function beginTemplateOrient(x: number, y: number, render: () => void) {
     return true;
 }
 
-export function clearPendingTemplate() { pendingTemplate = null; }
+export function clearPendingTemplate() { pendingTemplate = null; templateHint(false); }
 
 export function cancelTemplate(render: () => void) {
-    pendingTemplate = null; pendingTemplatePreview = null;
+    pendingTemplate = null; pendingTemplatePreview = null; templateHint(false);
     anchor = null; templatePhase = "hover";
     render(); return true;
 }
@@ -270,7 +285,7 @@ export function placeTemplate(render: () => void) {
         state.addBond({ id1: templateTargetAtom.id, id2: rootId, type: 1 });
     }
 
-    pendingTemplate = null; pendingTemplatePreview = null;
+    pendingTemplate = null; pendingTemplatePreview = null; templateHint(false);
     anchor = null; templatePhase = "hover";
     render(); return true;
 }

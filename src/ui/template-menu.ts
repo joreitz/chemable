@@ -139,13 +139,23 @@ function renderList() {
         }
         list.appendChild(grid);
     }
-    if (q && !first) {
+    if (q && nameImporter) {
+        // Keine Vorlage? Dann als Verbindungsname nachschlagen (KnowItAll-Datenbank, dann PubChem)
+        const e = document.createElement("div");
+        e.className = "tpl-lookup"; e.textContent = `Insert "${query.trim()}" by name${first ? "" : "  ↵"}`;
+        e.title = "Look the name up (local database, then PubChem) and insert the structure";
+        e.onclick = () => { const n = query.trim(); closeMenu(); nameImporter!(n); };
+        list.appendChild(e);
+    } else if (q && !first) {
         const e = document.createElement("div");
         e.className = "tpl-empty"; e.textContent = `Nothing found for "${query}".`;
         list.appendChild(e);
     }
     firstHit = first;
 }
+
+let nameImporter: ((name: string) => void) | null = null;
+export function setNameImporter(fn: (name: string) => void) { nameImporter = fn; }
 let firstHit: Item | null = null;
 
 export function refreshTemplateMenu(render: () => void) {
@@ -154,13 +164,14 @@ export function refreshTemplateMenu(render: () => void) {
     if (!container) return;
     if (!document.getElementById("tpl-search")) {
         container.innerHTML =
-            `<input id="tpl-search" type="search" placeholder="Search templates and residues   Ctrl+T" autocomplete="off" spellcheck="false">` +
+            `<input id="tpl-search" type="search" placeholder="Templates, residues or a compound name   Ctrl+T" autocomplete="off" spellcheck="false">` +
             `<div id="tpl-list"></div>`;
         const inp = document.getElementById("tpl-search") as HTMLInputElement;
         inp.addEventListener("input", () => { query = inp.value; renderList(); });
         inp.addEventListener("keydown", e => {
             e.stopPropagation();
             if (e.key === "Enter" && firstHit) { const it = firstHit; closeMenu(); it.run(); }
+            else if (e.key === "Enter" && inp.value.trim() && nameImporter) { const n = inp.value.trim(); closeMenu(); nameImporter(n); }
             if (e.key === "Escape") { inp.value = ""; query = ""; renderList(); closeMenu(); }
         });
     }

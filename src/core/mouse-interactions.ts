@@ -6,7 +6,7 @@ import { setMode } from "../ui/toolbar";
 import { calculateNewAtomPosition, replaceElement } from "../chemistry";
 import { MOLECULE_TEMPLATES, TemplateData } from "../templates";
 import { graphicsMouseDown, graphicsMouseMove, graphicsMouseUp, eraseGraphicAt, graphicAt } from "../graphics/graphics-tool";
-import { toWorld, toClient, px, zoomAt } from "./view";
+import { toWorld, toClient, px, zoomAt, uiZoom } from "./view";
 import { clearAll, toggleAtoms, toggleGraphic, inLasso, addToSelection, movableSelectedGraphics, moleculeOf } from "./selection";
 import { geometryMouseDown, geometryMouseMove, geometryMouseUp } from "../chemistry/coordination-tool";
 import { Atom, Bond } from "../types";
@@ -42,6 +42,39 @@ let alignSelection: Atom[] = [];
 // Leertaste gedrückt halten = Ansicht verschieben (wie in Grafikprogrammen)
 let spaceHeld = false;
 const isTyping = (t: EventTarget | null) => t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement;
+
+// Pfeilende auf ein 15°-Raster um den Startpunkt (Länge bleibt)
+function snapArrow(start: { x: number; y: number }, x: number, y: number): { x: number; y: number } {
+    const dx = x - start.x, dy = y - start.y, len = Math.hypot(dx, dy);
+    if (len < 1) return { x, y };
+    const step = Math.PI / 12, ang = Math.round(Math.atan2(dy, dx) / step) * step;
+    return { x: start.x + Math.cos(ang) * len, y: start.y + Math.sin(ang) * len };
+}
+
+// Klick mit dem Zeichenwerkzeug auf eine Bindung: Normal schaltet 1 → 2 → 3, Keil/Strich/Anknüpfung setzt den Typ
+// (gleicher Typ nochmal: Richtung tauschen)
+function bondClick(b: Bond) {
+    state.saveState();
+    if (uiState.currentBondType === 1) b.type = (b.type % 3) + 1;
+    else if (uiState.currentBondType >= 5 && uiState.currentBondType <= 7) {
+        if (b.type === uiState.currentBondType) { const t = b.id1; b.id1 = b.id2; b.id2 = t; }
+        else { b.type = uiState.currentBondType; delete b.bow; }
+    }
+}
+
+// Kurze Bindungen: Liegt der Klick nahe am Atom, aber deutlich auf einer Bindung (über ein Viertel ihrer Länge
+// vom Atom entfernt), wird die Bindung bearbeitet. true = erledigt
+function bondClickNearAtom(x: number, y: number, atom: Atom): boolean {
+    const atoms = state.getAtoms();
+    const b = getBondAtCoords(x, y, state.getBonds(), atoms, px(6));
+    if (!b || b.type === 4) return false;
+    const p = atoms.find(a => a.id === b.id1), q = atoms.find(a => a.id === b.id2);
+    if (!p || !q) return false;
+    const len = Math.hypot(q.x - p.x, q.y - p.y);
+    if (Math.hypot(x - atom.x, y - atom.y) < len * 0.25) return false;
+    bondClick(b);
+    return true;
+}
 
 export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) {
     document.addEventListener("keydown", e => {
@@ -319,8 +352,8 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
         }
 
         if (uiState.isPanning) {
-            uiState.panX += e.clientX - lastPanMouseX;
-            uiState.panY += e.clientY - lastPanMouseY;
+            uiState.panX += (e.clientX - lastPanMouseX) * uiZoom();
+            uiState.panY += (e.clientY - lastPanMouseY) * uiZoom();
             lastPanMouseX = e.clientX;
             lastPanMouseY = e.clientY;
             
@@ -357,7 +390,11 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
 
         if ((uiState.editMode === "draw" || uiState.editMode === "arrow") && uiState.dragStartAtom) {
             if (uiState.editMode === "arrow") {
-                uiState.currentMouseX = uiState.currentMouseX; 
+                // Reaktionspfeile rasten auf 15°-Schritte ein (Strg: frei)
+                if (!e.ctrlKey) {
+                    const p = snapArrow(uiState.dragStartAtom, uiState.currentMouseX, uiState.currentMouseY);
+                    uiState.currentMouseX = p.x; uiState.currentMouseY = p.y;
+                }
             } else if (!e.ctrlKey) {
                 const dx = uiState.currentMouseX - uiState.dragStartAtom.x;
                 const dy = uiState.currentMouseY - uiState.dragStartAtom.y;
@@ -519,7 +556,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
         }
         if (activeLonePair) { activeLonePair = null; return; }
 
-        if ((uiState.editMode === "draw" || uiState.editMode === "arrow") && uiState.dragStartAtom && !e.ctrlKey) {
+        if (uiState.editMode === "draw" && uiState.dragStartAtom && !e.ctrlKey) {
             const dx = x - uiState.dragStartAtom.x;
             const dy = y - uiState.dragStartAtom.y;
             const rawDist = Math.sqrt(dx*dx + dy*dy);
@@ -568,6 +605,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
             if (uiState.dragStartAtom) {
                 if (uiState.editMode === "arrow") {
                     if (wasDragging) {
+                        if (!e.ctrlKey) ({ x, y } = snapArrow(uiState.dragStartAtom, x, y));
                         state.saveState();
                         const startAtom: Atom = { id: state.getNextId(), element: "DUMMY", x: uiState.dragStartAtom.x, y: uiState.dragStartAtom.y };
                         state.addAtom(startAtom);
@@ -594,7 +632,15 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
                     if (!exists) {
                         state.saveState();
                         state.addBond({ id1: uiState.dragStartAtom.id, id2: dragEndAtom.id, type: uiState.currentBondType });
+                    } else if (uiState.currentBondType >= 5) {
+                        // Keil/Strich über eine vorhandene Bindung ziehen: umwandeln, schmales Ende am Startatom
+                        const b = bonds.find(b => (b.id1 === uiState.dragStartAtom!.id && b.id2 === dragEndAtom.id) ||
+                                                  (b.id1 === dragEndAtom.id && b.id2 === uiState.dragStartAtom!.id))!;
+                        state.saveState();
+                        b.type = uiState.currentBondType; b.id1 = uiState.dragStartAtom.id; b.id2 = dragEndAtom.id; delete b.bow;
                     }
+                } else if (!wasDragging && bondClickNearAtom(x, y, uiState.dragStartAtom)) {
+                    // Klick auf die Mitte einer kurzen Bindung (z. B. aus ChemDraw): gilt der Bindung, nicht dem Atom
                 } else {
                     if (wasDragging) {
                         state.saveState();
@@ -622,18 +668,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
                 const clickedBond = getBondAtCoords(x, y, bonds, atoms, px(10));
                 
                 if (clickedBond && !wasDragging) {
-                    state.saveState();
-                    if (uiState.currentBondType === 1) {
-                        clickedBond.type = (clickedBond.type % 3) + 1; 
-                    } else if (uiState.currentBondType === 5 || uiState.currentBondType === 6 || uiState.currentBondType === 7) {
-                        if (clickedBond.type === uiState.currentBondType) {
-                            const tempId = clickedBond.id1;
-                            clickedBond.id1 = clickedBond.id2;
-                            clickedBond.id2 = tempId;
-                        } else {
-                            clickedBond.type = uiState.currentBondType;
-                        }
-                    }
+                    bondClick(clickedBond);
                 } else if (!wasDragging && !clickedBond) {
                     state.saveState();
                     const newAtom: Atom = { id: state.getNextId(), element: currentEl, x, y };
@@ -651,7 +686,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
         if (e.ctrlKey || e.metaKey) {
             e.preventDefault();
             const d = Math.max(-150, Math.min(150, e.deltaY * unit));
-            zoomAt(Math.exp(-d * 0.0015), e.clientX - r.left, e.clientY - r.top);
+            zoomAt(Math.exp(-d * 0.0015), (e.clientX - r.left) * uiZoom(), (e.clientY - r.top) * uiZoom());
         } else {
             if (uiState.editMode === "geometry") return;
             e.preventDefault();

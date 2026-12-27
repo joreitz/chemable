@@ -2,7 +2,7 @@ import { state } from "../state";
 import { saveSelectionAsTemplate } from "../chemistry/user-templates";
 import { refreshTemplateMenu } from "./template-menu";
 import { openResidueDialog } from "./residue-dialog";
-import { cleanUp } from "../chemistry/layout";
+import { cleanUp, scaleToBondLength } from "../chemistry/layout";
 import { applyReactionTemplate } from "./table-panel";
 import { copyForWord, copyAsSvg } from "../core/office-clipboard";
 import { moleculesOf, autoNumber, clearNumbers, numberable, startRenumber, finishRenumber, renumbering, setRenumberListener } from "../chemistry/atom-numbers";
@@ -90,6 +90,7 @@ export function openContextMenu(clientX: number, clientY: number) {
         { label: n ? "Copy for Word (image)" : "Copy all for Word (image)", off: false, run: () => { copyForWord(); } },
         { label: n ? "Copy as SVG (vector)" : "Copy all as SVG (vector)", off: false, run: () => { copyAsSvg(); } },
         { label: "Clean up structure", off: n < 1, run: () => { cleanUp(renderFn); } },
+        { label: "Scale to standard bond length", off: n < 2, run: () => { scaleToBondLength(renderFn); } },
         ...numberItems,
         { label: "Analytics…", off: false, run: () => { openAnalytics(analyticsName(mols, under) ?? undefined); } },
         { label: "Apply reaction template…", off: n < 1, run: applyReactionTemplate },

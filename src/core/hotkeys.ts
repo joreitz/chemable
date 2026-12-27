@@ -1,6 +1,6 @@
 import { uiState } from "./ui-state";
 import { state } from "../state";
-import { setMode } from "../ui/toolbar";
+import { setMode, drawWith } from "../ui/toolbar";
 import { copySelection, pasteSelection, cutSelection } from "./clipboard";
 import { pendingTemplate, cancelTemplate } from "../chemistry/template-manager";
 import { findAtomNearPosition } from "../geometry";
@@ -52,6 +52,7 @@ let hotkeys = JSON.parse(localStorage.getItem('chemable-hotkeys') || '{"copy":"c
 export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, performUndo: () => void) {
 
     // Tasten über Atom/Bindung: Elemente, 1/2/3. Gibt true zurück, wenn die Taste etwas getan hat.
+    let chain: { origin: number; tip: number; mx: number; my: number } | null = null;
     function hoverKey(k: string): boolean {
         const h = hovered();
         if (!h.atom && !h.bond) return false;
@@ -64,16 +65,29 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
             if (h.atom.element === el && !h.atom.customLabel) return true;
             state.saveState(); replaceElement(h.atom, el); render(); return true;
         }
-        if (k === "1" || k === "2" || k === "3") {
-            const order = +k;
+        // Keil / Strichkeil: Bindung unter der Maus umwandeln (nochmal drücken = Richtung tauschen), am Atom anhängen
+        const stereo = k === (hotkeys.wedge || "w") ? 5 : k === (hotkeys.hash || "q") ? 6 : 0;
+        if (stereo && h.bond) {
+            state.saveState();
+            if (h.bond.type === stereo) { const t = h.bond.id1; h.bond.id1 = h.bond.id2; h.bond.id2 = t; }
+            else { h.bond.type = stereo; delete h.bond.bow; }
+            render(); return true;
+        }
+        if (k === "1" || k === "2" || k === "3" || (stereo && h.atom)) {
+            const order = stereo || +k;
             state.saveState();
             if (h.atom) {
-                // Neues C mit Einfach-/Doppel-/Dreifachbindung anhängen (mehrfach drücken = weitere Äste)
+                // Neues C mit Einfach-/Doppel-/Dreifachbindung anhängen. Mehrfach drücken, ohne die Maus zu bewegen,
+                // verlängert die Kette im Zickzack (Äste: Maus erneut auf das Atom)
                 const atoms = state.getAtoms(), bonds = state.getBonds();
-                const pos = calculateNewAtomPosition(h.atom, bonds, atoms, uiState.currentBondLength);
+                const tip = chain && chain.origin === h.atom.id && chain.mx === uiState.currentMouseX && chain.my === uiState.currentMouseY
+                    ? atoms.find(a => a.id === chain!.tip) : undefined;
+                const from = stereo ? h.atom : tip ?? h.atom;
+                const pos = calculateNewAtomPosition(from, bonds, atoms, uiState.currentBondLength);
                 const id = state.getNextId();
                 state.addAtom({ id, element: "C", x: pos.x, y: pos.y });
-                state.addBond({ id1: h.atom.id, id2: id, type: order });
+                state.addBond({ id1: from.id, id2: id, type: order });
+                chain = stereo ? null : { origin: h.atom.id, tip: id, mx: uiState.currentMouseX, my: uiState.currentMouseY };
             } else if (h.bond) {
                 h.bond.type = order;
                 if (order !== 1) delete h.bond.bow;
@@ -141,6 +155,8 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
             else if (key === hotkeys.erase) { setMode("erase"); }
             else if (key === hotkeys.select) { setMode("select"); }
             else if (key === hotkeys.arrow) { setMode("arrow"); }
+            else if (event.key === (hotkeys.wedge || "w")) { drawWith(5); }
+            else if (event.key === (hotkeys.hash || "q")) { drawWith(6); }
             else if (key === hotkeys.text) {
                 const atoms = state.getAtoms();
                 const hoveredAtom = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, px(20));

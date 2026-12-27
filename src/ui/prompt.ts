@@ -6,7 +6,7 @@ export function askText(opts: { title: string; hint?: string; value?: string; pl
         document.getElementById("chem-prompt")?.remove();
         const back = document.createElement("div");
         back.id = "chem-prompt";
-        back.style.cssText = "position:fixed;inset:0;z-index:1200;background:rgba(20,24,32,0.18);display:flex;align-items:flex-start;justify-content:center;";
+        back.style.cssText = "position:fixed;inset:0;z-index:9000;background:rgba(20,24,32,0.18);display:flex;align-items:flex-start;justify-content:center;";
         const box = document.createElement("div");
         box.style.cssText = "margin-top:18vh;width:340px;padding:16px 18px 14px;background:#fff;border-radius:12px;" +
                             "box-shadow:0 12px 40px rgba(0,0,0,0.18);font-size:13px;line-height:1.45;color:#222;";

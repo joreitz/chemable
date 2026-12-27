@@ -32,6 +32,7 @@ import { initShapeMenu } from "./ui/shape-menu";
 import { initOrbitalMenu } from "./ui/orbital-menu";
 import { initGeometryMenu } from "./ui/geometry-menu";
 import { initZoomBadge } from "./ui/zoom-badge";
+import { syncUiZoom, uiZoom, setUiZoom } from "./core/view";
 import { initStructureMenu } from "./ui/structure-menu";
 import { initProjectSidebar } from "./ui/project-sidebar";
 import { initProject } from "./io/project";
@@ -159,8 +160,9 @@ function makeDraggable(elementId: string) {
 
 // --- INITIALISIERUNG ---
 function resizeCanvas() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+    syncUiZoom();
+    canvas.width = Math.round(window.innerWidth * uiZoom());
+    canvas.height = Math.round(window.innerHeight * uiZoom());
     render();
 }
 
@@ -217,6 +219,7 @@ document.getElementById("shape-close")?.addEventListener("click", () => {
 });
 
 resizeCanvas();
+initUiSizeControl();
 
 // Projektordner zuletzt: stellt ggf. Ordner und zuletzt geöffnete Datei wieder her
 initProjectSidebar();
@@ -232,3 +235,14 @@ if (embedId) {
 initHelpGuide({ firstStartHint: !embedId && !cliMode });
 // Stil zusätzlich als Datei, damit die Kommandozeile ihn auch bei laufendem Chemable lesen kann
 if (!cliMode) ipcRenderer.invoke("get-user-data-path").then((dir: string) => uiState.setStyleMirror(nodePath.join(dir, "style.json"))).catch(() => {});
+
+// View → Interface size: Schrift und Bedienelemente größer/kleiner, die Zeichnung bleibt gleich groß
+function initUiSizeControl() {
+    const out = document.getElementById("ui-size-val");
+    const show = () => { if (out) out.textContent = Math.round(uiZoom() * 100) + " %"; };
+    const step = (d: number) => { setUiZoom(uiZoom() + d); resizeCanvas(); show(); };
+    document.getElementById("ui-size-minus")?.addEventListener("click", e => { e.stopPropagation(); step(-0.1); });
+    document.getElementById("ui-size-plus")?.addEventListener("click", e => { e.stopPropagation(); step(0.1); });
+    document.getElementById("ui-size-val")?.addEventListener("click", e => { e.stopPropagation(); setUiZoom(1); resizeCanvas(); show(); });
+    show();
+}

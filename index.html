@@ -175,6 +175,12 @@
         .tpl-tile:hover .tpl-del, .tpl-tile:hover .tpl-as-label { display: block; }
         .tpl-as-label:hover { background: var(--primary); color: #fff; }
         .tpl-empty { padding: 2px 4px 4px; font-size: 12px; color: #6b7280; }
+        .tpl-lookup { margin: 6px 2px 2px; padding: 6px 8px; font-size: 12px; color: #2a62d4; border-top: 1px solid rgba(0,0,0,0.08); cursor: pointer; border-radius: 6px; }
+        .tpl-lookup:hover { background: #eef3ff; }
+        .ui-size-row { display: flex; align-items: center; gap: 4px; padding: 4px 10px; font-size: 13px; white-space: nowrap; }
+        .ui-size-row span { flex: 1; margin-right: 8px; }
+        .dropdown-content .ui-size-row button { width: auto; padding: 2px 8px; margin: 0; text-align: center; border-radius: 5px; }
+        .dropdown-content .ui-size-row #ui-size-val { min-width: 52px; }
         .menu-btn { font-weight: 600; }
 
         hr.divider { margin: 4px 0; border: 0; border-top: 1px solid rgba(0,0,0,0.1); }
@@ -292,6 +298,7 @@
                 <button id="btn-copy-word" title="Image in print size for Word and other Office apps. Selection, or everything."> Copy for Word (image)</button>
                 <button id="btn-copy-svg" title="Vector graphic for Office 365, LibreOffice or Inkscape. Selection, or everything."> Copy as SVG (vector)</button>
                 <button id="btn-clean" title="Tidy up the selected structures (or all): bond lengths, angles, rings"> Clean up structure <span class="menu-key">Ctrl+Shift+K</span></button>
+                <button id="btn-scale-bonds" title="Scale the selection (or everything) so its bonds have the bond length set in Styles, e.g. small structures from ChemDraw">Scale to standard bond length</button>
                 <button id="btn-clear"> Clear All</button>
                 <hr class="divider">
                 <button id="btn-hotkeys">Change hotkeys</button>
@@ -304,6 +311,13 @@
                 <button id="btn-warnings">Warnings: On</button>
                 <button id="btn-grid">Grid: Off</button>
                 <button id="btn-toggle-hydrogens" title="Show H on heteroatoms (OH, NH₂) – like ChemDraw">Hydrogens: On</button>
+                <hr class="divider">
+                <div class="ui-size-row" title="Size of menus, panels and dialogs. The drawing keeps its size.">
+                    <span>Interface size</span>
+                    <button id="ui-size-minus" aria-label="Smaller">−</button>
+                    <button id="ui-size-val" title="Back to 100 %">100 %</button>
+                    <button id="ui-size-plus" aria-label="Larger">+</button>
+                </div>
             </div>
         </div>
 
@@ -322,11 +336,6 @@
             </div>
         </div>
 
-        <div class="slider-group">
-            <label for="bond-length-slider">Length:</label>
-            <input type="range" id="bond-length-slider" min="20" max="150" value="60">
-            <span id="bond-length-val">60</span>
-        </div>
     </div>
 
     <div id="toolbar" class="glass-panel">
@@ -376,7 +385,6 @@
         <button id="btn-apply-template" class="tool-btn" title="Arrow, reagents and a filled reaction table from a saved reaction type – select starting material and product first">Apply reaction template</button>
         <button id="btn-analytics" class="tool-btn" title="Analytical data per compound (NMR, IR, MS, EPR …), SI lines and the SI document">Analytics</button>
         <button id="btn-reaction-graph" class="tool-btn" title="All reaction tables of the project as a graph: compounds and the reactions between them">Reaction graph</button>
-        <button id="btn-knowitall"     class="tool-btn" title="Look up names in the KnowItAll database">KnowItAll</button>
         <button id="btn-moldata" class="tool-btn" title="Molecule Data Hub">Molecule Data</button>
         <button id="btn-style-menu" class="tool-btn" title="Document &amp; Selection Styles">Styles</button>
     </div>
@@ -424,7 +432,8 @@
         <div style="font-size: 13px; font-weight: 600; margin-bottom: 4px;">Mouse over an atom or bond</div>
         <div style="display: grid; grid-template-columns: 70px 1fr; gap: 3px 10px; font-size: 12.5px; color: #444; margin-bottom: 8px;">
             <b>letters</b><span>set the element (atom) · capitals: groups like Ph, TMS (see below)</span>
-            <b>1 2 3</b><span>atom: add a C with a single/double/triple bond · bond: set the order</span>
+            <b>1 2 3</b><span>atom: add a C with a single/double/triple bond (press again: longer chain) · bond: set the order</span>
+            <b>w q</b><span>bond: wedge / hashed wedge (again: flip) · atom: add one · elsewhere: wedge / hash tool</span>
             <b>Del</b><span>delete the selection, else the atom or bond</span>
             <b>Ctrl+A</b><span>select everything on the canvas</span>
             <b>Ctrl+wheel</b><span>zoom to the pointer · Ctrl+0: 100 %</span>

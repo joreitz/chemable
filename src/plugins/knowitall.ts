@@ -2,6 +2,7 @@
 import { ChemablePlugin, ChemableContext } from "../plugin-api";
 import { generateSmiles } from "../smiles";
 import { fragFromMol, smilesForName } from "../io/scheme-builder";
+import { setNameImporter } from "../ui/template-menu";
 import { state } from "../state";
 import { uiState } from "../core/ui-state";
 import { viewCenter } from "../core/view";
@@ -25,13 +26,8 @@ export const knowitallPlugin: ChemablePlugin = {
         // Optionale Datenbank <Benutzerdaten>/smiles_to_name.json
         if (electron) loadKnowItAll();
         bindUI(ctx);
-    },
-
-    execute: async () => {
-        isActive = !isActive;
-        const panel = document.getElementById('plugin-info-area');
-        if (panel) panel.style.display = isActive ? "block" : "none";
-        if (isActive) knowitallPlugin.onStateChange!(ctx_fallback); 
+        // Namenssuche sitzt im Suchfeld unter "Templates" (Enter ohne Vorlagen-Treffer)
+        setNameImporter(name => importByName(name, ctx));
     },
 
     onStateChange: (ctx: ChemableContext) => {

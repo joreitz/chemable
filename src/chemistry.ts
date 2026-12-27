@@ -118,7 +118,19 @@ export function calculateNewAtomPosition(clickedAtom: Atom, bonds: Bond[], atoms
     if (neighborCount === 0) angle = -Math.PI / 6;
     else if (neighborCount === 1) {
         const partner = getPartner(connectedBonds[0]);
-        angle = getAngle(partner, clickedAtom) + (Math.PI / 3); 
+        const dir = getAngle(partner, clickedAtom);
+        if (connectedBonds[0].type === 3) angle = dir;                 // Dreifachbindung: linear weiter
+        else {
+            // Zickzack: das neue Atom auf die andere Seite als der Nachbar des Partners (sonst wird die Kette zum Ring)
+            const gp = bonds.filter(b => (b.id1 === partner.id || b.id2 === partner.id) && b !== connectedBonds[0])
+                .map(b => atoms.find(a => a.id === (b.id1 === partner.id ? b.id2 : b.id1))).find(Boolean);
+            let turn = 1;
+            if (gp) {
+                const side = (clickedAtom.x - partner.x) * (gp.y - partner.y) - (clickedAtom.y - partner.y) * (gp.x - partner.x);
+                turn = side > 0 ? -1 : 1;
+            }
+            angle = dir + turn * (Math.PI / 3);
+        }
     } else if (neighborCount === 2) {
         const p1 = getPartner(connectedBonds[0]);
         const p2 = getPartner(connectedBonds[1]);

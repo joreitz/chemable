@@ -10,15 +10,41 @@ const changed = () => listeners.forEach(fn => fn());
 
 const board = () => document.getElementById("chemBoard") as HTMLCanvasElement | null;
 
+// Größe der Oberfläche (View → Interface size): Seitenzoom von Electron. Die Zeichenfläche gleicht ihn aus
+// (CSS-Zoom 1/z, Bitmap z-mal größer), damit Moleküle gleich groß und scharf bleiben. Fenster-Pixel * z = Canvas-Pixel.
+let uiZ = 1;
+export const uiZoom = () => uiZ;
+const UI_KEY = "chemable-ui-scale";
+function webFrame(): any { try { return require("electron").webFrame; } catch { return null; } }
+export function setUiZoom(z: number) {
+    z = Math.max(0.7, Math.min(1.6, Math.round(z * 100) / 100));
+    try { localStorage.setItem(UI_KEY, String(z)); } catch { /* egal */ }
+    webFrame()?.setZoomFactor(z);
+    syncUiZoom();
+}
+// Nach dem Start und bei jeder Größenänderung (auch Seitenzoom von außen) aufrufen
+export function syncUiZoom() {
+    const wf = webFrame();
+    if (wf && !syncUiZoom.started) {
+        syncUiZoom.started = true;
+        const saved = parseFloat(localStorage.getItem(UI_KEY) ?? "");
+        if (saved > 0 && Math.abs(saved - wf.getZoomFactor()) > 0.001) wf.setZoomFactor(saved);
+    }
+    uiZ = wf?.getZoomFactor() || 1;
+    const cv = board();
+    if (cv) (cv.style as any).zoom = String(1 / uiZ);
+}
+syncUiZoom.started = false;
+
 // Maus (clientX/Y) -> Zeichnung
 export function toWorld(clientX: number, clientY: number, canvas?: HTMLCanvasElement | null): { x: number; y: number } {
     const r = (canvas ?? board())?.getBoundingClientRect();
-    return { x: (clientX - (r?.left ?? 0) - uiState.panX) / uiState.zoom, y: (clientY - (r?.top ?? 0) - uiState.panY) / uiState.zoom };
+    return { x: ((clientX - (r?.left ?? 0)) * uiZ - uiState.panX) / uiState.zoom, y: ((clientY - (r?.top ?? 0)) * uiZ - uiState.panY) / uiState.zoom };
 }
 // Zeichnung -> Fensterkoordinaten (für Eingabefelder über dem Canvas)
 export function toClient(x: number, y: number, canvas?: HTMLCanvasElement | null): { x: number; y: number } {
     const r = (canvas ?? board())?.getBoundingClientRect();
-    return { x: x * uiState.zoom + uiState.panX + (r?.left ?? 0), y: y * uiState.zoom + uiState.panY + (r?.top ?? 0) };
+    return { x: (x * uiState.zoom + uiState.panX) / uiZ + (r?.left ?? 0), y: (y * uiState.zoom + uiState.panY) / uiZ + (r?.top ?? 0) };
 }
 // Bildschirm-Pixel als Länge in der Zeichnung (Klick-Toleranzen bleiben beim Zoomen gleich groß)
 export const px = (n: number) => n / uiState.zoom;

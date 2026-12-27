@@ -220,3 +220,35 @@ export async function cleanUp(render: () => void) {
         document.body.style.cursor = "default";
     }
 }
+
+// --- Auf Standard-Bindungslänge skalieren (z. B. kleine Strukturen aus ChemDraw) ---
+// Auswahl (Atome, Texte, Grafiken), sonst alles; Faktor = eingestellte Länge / mittlere Bindungslänge, um die Mitte.
+export function scaleToBondLength(render: () => void) {
+    const selA = state.getSelectedAtomIds(), selG = state.getSelectedGraphicIds();
+    const all = !selA.size && !selG.size;
+    const atoms = state.getAtoms().filter(a => all || selA.has(a.id));
+    const ids = new Set(atoms.map(a => a.id));
+    const byId = new Map(atoms.map(a => [a.id, a] as [number, Atom]));
+    const lens = state.getBonds().filter(b => b.type !== 4 && ids.has(b.id1) && ids.has(b.id2))
+        .map(b => Math.hypot(byId.get(b.id1)!.x - byId.get(b.id2)!.x, byId.get(b.id1)!.y - byId.get(b.id2)!.y))
+        .filter(l => l > 0.5).sort((p, q) => p - q);
+    if (!lens.length) { alert("No bonds to measure."); return; }
+    const k = uiState.currentBondLength / lens[Math.floor(lens.length / 2)];
+    if (Math.abs(k - 1) < 0.01) return;
+    const graphics = state.getGraphics().filter(g => all || selG.has(g.id));
+    const xs = [...atoms.map(a => a.x), ...graphics.flatMap(g => [g.x1, g.x2])];
+    const ys = [...atoms.map(a => a.y), ...graphics.flatMap(g => [g.y1, g.y2])];
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    state.saveState();
+    for (const a of atoms) {
+        a.x = cx + (a.x - cx) * k; a.y = cy + (a.y - cy) * k;
+        if (a.orig3DX != null) { a.orig3DX = cx + (a.orig3DX - cx) * k; a.orig3DY = cy + (a.orig3DY! - cy) * k; a.orig3DZ = (a.orig3DZ ?? 0) * k; }
+        if (a.z != null) a.z *= k;
+    }
+    for (const g of graphics) {
+        g.x1 = cx + (g.x1 - cx) * k; g.y1 = cy + (g.y1 - cy) * k;
+        g.x2 = cx + (g.x2 - cx) * k; g.y2 = cy + (g.y2 - cy) * k;
+        if (g.radius != null) g.radius *= k;
+    }
+    render();
+}

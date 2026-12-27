@@ -30,7 +30,9 @@ const SECTIONS: Section[] = [
         id: "draw", title: "Drawing", where: "Toolbar → Tools",
         body: `<ul>
             <li><b>Draw</b> ${k("D")}: drag from an atom or the empty canvas for a bond. Click a bond again for double and triple.
-                Below it: <b>Wedge</b>, <b>Dash</b> and <b>Attach</b> bonds.</li>
+                Below it: <b>Wedge</b> ${k("W")}, <b>Dash</b> ${k("Q")} and <b>Attach</b> bonds. Over a bond, ${k("W")} / ${k("Q")} turn it into a
+                wedge or hash (again: flip); over an atom, ${k("1")} adds a carbon (keep pressing for a zigzag chain). Reaction arrows
+                snap to 15° (${k("Ctrl")}: free).</li>
             <li><b>Lasso</b> ${k("L")} selects atoms, arrows and shapes. ${k("Ctrl")}+click or ${k("Ctrl")}+lasso adds to the selection,
                 double-click selects a whole molecule, ${k("Ctrl+A")} selects everything.</li>
             <li><b>Move</b> ${k("M")} moves atoms (drag the middle of a single bond to curve it), <b>Eraser</b> ${k("E")}, <b>Text</b> ${k("T")}.</li>
@@ -38,7 +40,8 @@ const SECTIONS: Section[] = [
                 Double-click the percentage at the bottom right to fit the drawing.</li>
             <li><b>Pan</b> moves the view. Anytime: the mouse wheel, hold ${k("Space")} and drag, or use the middle mouse button.</li>
             <li><b>Chosen atom</b>: four element slots for drawing. <b>Open PSE</b> for any other element.</li>
-            <li><b>Length</b> in the menu bar sets the bond length. <b>Edit → Clean up structure</b> ${k("Ctrl+Shift+K")}
+            <li><b>Styles → Bond length</b> sets the bond length. <b>Edit → Scale to standard bond length</b> brings small
+                structures (e.g. from ChemDraw) to that length. <b>Edit → Clean up structure</b> ${k("Ctrl+Shift+K")}
                 tidies lengths, angles and rings. Macrocycles drawn as a chain with a long closing bond become round;
                 stereocentres and E/Z stay as drawn.</li></ul>`,
         img: "draw.webp",
@@ -85,7 +88,8 @@ const SECTIONS: Section[] = [
         id: "structures", title: "Structures, names, atom numbers", where: "Toolbar → Data → Structures · right-click a structure",
         body: `<p>Every structure gets its formula and molar mass. Name it here; the same name means the same compound
                in every drawing and table of the project folder. <b>Show names on canvas</b> writes the names under the structures.</p>
-               <p><b>KnowItAll</b> looks up names in the KnowItAll database and lists your own named structures first.</p>
+               <p><b>Insert by name</b>: type a compound name in the search under <b>Templates</b> (${k("Ctrl+T")}) and press Enter
+               when no template matches. It is looked up in the local database, then on PubChem.</p>
                <p><b>Atom numbers</b> (right-click a structure): <b>Number atoms</b> numbers the carbons, rings first;
                <b>Number atoms by clicking</b> sets 1, 2, 3 … in the order you click. The numbers stay with the atoms,
                new carbons get the next number, and they appear in print and export.</p>`,

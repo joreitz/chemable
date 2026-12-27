@@ -1,5 +1,5 @@
 // src/ui/toolbar.ts
-import { cleanUp } from "../chemistry/layout";
+import { cleanUp, scaleToBondLength } from "../chemistry/layout";
 import { copyForWord, copyAsSvg } from "../core/office-clipboard";
 import { uiState } from "../core/ui-state";
 import { state } from "../state";
@@ -160,6 +160,7 @@ export function initToolbar(render: () => void, performUndo: () => void) {
 
     // Aufräumen: nur die Atompositionen der gewählten (sonst aller) Moleküle, alles andere bleibt
     document.getElementById('btn-clean')?.addEventListener('click', () => cleanUp(render));
+    document.getElementById('btn-scale-bonds')?.addEventListener('click', () => scaleToBondLength(render));
 
     // Charges
     document.getElementById('btn-charge-plus')?.addEventListener('click', () => setMode("charge_plus"));
