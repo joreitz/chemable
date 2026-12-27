@@ -138,7 +138,7 @@ export function initTablePanel(render: () => void = () => {}) {
             saveTimer = undefined;
             if (!file || !table) return;
             try { writeTable(file, table); status.textContent = "Saved ✓"; rescan(); }
-            catch (e) { status.textContent = "⚠ Not saved"; alert("Saving the table failed: " + (e as Error).message); }
+            catch (e) { status.textContent = "Not saved"; alert("Saving the table failed: " + (e as Error).message); }
         }, 450);
     }
 
@@ -155,6 +155,7 @@ export function initTablePanel(render: () => void = () => {}) {
         catch (e) { alert("Could not open the table: " + (e as Error).message); return; }
         file = p; status.textContent = "";
         build();
+        scheduleAutoLookup(100);
     }
     function close() {
         flush();
@@ -221,7 +222,7 @@ export function initTablePanel(render: () => void = () => {}) {
             const unknown = !res.source && !!r.name.trim();
             badge.textContent = res.interpreted ? "formula?" : res.source === "drawing" ? "↗ drawn" : res.source === "database" ? "list" : res.source === "lookup" ? (res.from ?? "found")
                 : res.source === "manual" ? "manual" : unknown ? "? look up" : "";
-            badge.style.color = res.source === "drawing" ? "#2a62d4" : res.source === "database" || res.source === "lookup" ? "#777" : res.source === "manual" ? "#555" : "#b45309";
+            badge.style.color = res.source === "drawing" ? "#2a62d4" : res.source === "database" ? "#777" : res.source === "lookup" ? "#b45309" : res.source === "manual" ? "#555" : "#b45309";
             badge.style.cursor = res.source === "drawing" || unknown ? "pointer" : "default";
             if (res.interpreted) { badge.style.color = "#b45309"; badge.style.cursor = "pointer"; }
             badge.title = res.interpreted ? `M ${res.M?.toFixed(2)} from the label read as a formula (${res.formula ?? ""}). Click to look the name up (KnowItAll, then PubChem) – or enter M.`
@@ -230,7 +231,7 @@ export function initTablePanel(render: () => void = () => {}) {
                 : res.source === "lookup" ? `${res.formula ?? ""} – M looked up by name in ${res.from}`
                 : res.source === "manual" ? "M entered by hand" : unknown ? "Not drawn in this project and not in the reagent list. Click to look it up (KnowItAll, then PubChem) – or draw & name it, or enter M." : "";
             const warn = c.warn!;
-            warn.textContent = res.warnings.length ? "⚠" : "";
+            warn.textContent = res.warnings.length ? "!" : "";
             warn.title = res.warnings.join("\n");
         }
     }
@@ -368,7 +369,7 @@ export function initTablePanel(render: () => void = () => {}) {
             name.value = r.name; name.setAttribute("list", "table-compound-names"); name.placeholder = "Name, e.g. 3a or THF";
             name.dataset.row = r.id; name.dataset.field = "name"; role.dataset.row = r.id; role.dataset.field = "role"; ref.dataset.row = r.id;
             // Von Hand umbenannt: nicht mehr an die erkannte Struktur bzw. den nachgeschlagenen Wert gebunden
-            name.oninput = () => { r.name = name.value; delete r.lookup; delete r.mol; recompute(); scheduleSave(); };
+            name.oninput = () => { r.name = name.value; delete r.lookup; delete r.mol; recompute(); scheduleSave(); scheduleAutoLookup(); };
             const badge = css(document.createElement("span"), "font-size:10.5px;white-space:nowrap;");
             badge.onclick = () => {
                 const res = results.get(r.id);
@@ -377,7 +378,7 @@ export function initTablePanel(render: () => void = () => {}) {
                 else if (!res?.source && r.name.trim()) lookupRow(r);
             };
             badge.dataset.row = r.id;
-            const warn = css(document.createElement("span"), "color:#b45309;cursor:help;");
+            const warn = css(document.createElement("span"), "color:#b45309;cursor:help;font-weight:700;padding:0 2px;");
             nameWrap.append(name, badge, warn);
             c.badge = badge; c.warn = warn;
             // Zahlenfelder
@@ -580,16 +581,19 @@ export function initTablePanel(render: () => void = () => {}) {
         // Molmassen, die weder gezeichnet noch in der Liste sind: KnowItAll, dann PubChem
         const compounds = projectCompounds();
         let notFound: string[] = [];
+        const lookedUp: string[] = [];
         for (const r of rows) {
             const mi = resolveMolar(r.name, compounds);
             if (r.role === "solvent" || (mi.M != null && !mi.interpreted)) continue;
             if (table === t) status.textContent = `Looking up ${r.name}…`;
             const l = await lookupMolar(r.name);
-            if (l) r.lookup = l; else if (mi.M == null) notFound.push(r.name);
+            if (l) { r.lookup = l; lookedUp.push(`${r.name} (${l.from})`); } else if (mi.M == null) notFound.push(r.name);
+            tried.add(compoundKey(r.name));
         }
         if (table === t) { recompute(); scheduleSave(); } else writeTable(tFile, t);
         const msg = [rows.length ? `${rows.length} added` : "Nothing new",
-                     named.length ? `named ${named.join(", ")}` : "", notFound.length ? `M unknown: ${notFound.join(", ")}` : ""];
+                     named.length ? `named ${named.join(", ")}` : "",
+                     lookedUp.length ? `M looked up, please check: ${lookedUp.join(", ")}` : "", notFound.length ? `M unknown: ${notFound.join(", ")}` : ""];
         if (table === t) status.textContent = msg.filter(Boolean).join(" · ");
     }
 
@@ -712,13 +716,42 @@ export function initTablePanel(render: () => void = () => {}) {
         return b;
     }
 
+    // Fallback: Molmassen, die weder gezeichnet noch in der Liste sind, automatisch nachschlagen
+    // (KnowItAll, dann PubChem). Treffer bekommen eine Warnung am Eintrag; jeder Name nur einmal pro Sitzung.
+    const tried = new Set<string>();
+    let autoTimer: ReturnType<typeof setTimeout> | undefined;
+    function scheduleAutoLookup(ms = 900) { clearTimeout(autoTimer); autoTimer = setTimeout(autoLookup, ms); }
+    async function autoLookup() {
+        const t = table;
+        if (!t) return;
+        const compounds = projectCompounds();
+        const found: string[] = [], missing: string[] = [];
+        for (const r of t.rows) {
+            const key = compoundKey(r.name);
+            if (!key || r.role === "solvent" || r.lookup || (r.M != null && Number.isFinite(r.M)) || tried.has(key)) continue;
+            const mi = resolveMolar(r.name, compounds);
+            if (mi.M != null && !mi.interpreted) continue;
+            tried.add(key);
+            status.textContent = `Looking up ${r.name}…`;
+            const name = r.name, l = await lookupMolar(name);
+            if (table !== t || r.name !== name) return;     // Tabelle gewechselt oder umbenannt
+            if (l) { r.lookup = l; found.push(`${name} (${l.from})`); } else if (mi.M == null) missing.push(name);
+        }
+        if (!found.length && !missing.length) return;
+        if (found.length) { recompute(); scheduleSave(); }
+        const msg = [found.length ? `M looked up, please check: ${found.join(", ")}` : "",
+                     missing.length ? `M unknown: ${missing.join(", ")}` : ""].filter(Boolean).join(" · ");
+        status.textContent = msg;
+        if (found.length) setTimeout(() => { if (table === t) status.textContent = msg; }, 600);   // nach "Saved"
+    }
+
     async function lookupRow(r: TableRow) {
         status.textContent = `Looking up ${r.name}…`;
         const name = r.name, l = await lookupMolar(name);
         if (r.name !== name) return;                    // inzwischen umbenannt
         if (!l) { status.textContent = `${name}: not found – draw & name it, or enter M`; return; }
         r.lookup = l; recompute(); scheduleSave();
-        status.textContent = `${name}: ${l.M.toFixed(2)} g/mol (${l.from})`;
+        status.textContent = `${name}: ${l.M.toFixed(2)} g/mol from ${l.from}, please check`;
     }
 
     // --- Kopieren (mit Einstellungen) ---

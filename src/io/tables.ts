@@ -124,6 +124,8 @@ export function computeTable(t: ReactionTable, resolve: (name: string) => MolarI
             res.V = r.driver === "V" && ok(r.V) ? r.V : ok(r.c) && n != null ? n / r.c : ok(rho) && res.m != null ? res.m / (rho * 1000) : null;
         }
         if (!M && r.role !== "solvent" && r.name.trim()) warnings.push("Molar mass unknown – draw and name the structure, or enter M.");
+        if (mi.source === "lookup") warnings.push(`Molar mass looked up by name in ${mi.from ?? "a database"}${mi.formula ? ` (${mi.formula})` : ""}. Not checked – make sure it is the right compound, or draw it or enter M.`);
+        else if (mi.interpreted) warnings.push(`Molar mass from the label read as a formula (${mi.formula ?? ""}). Check it, or enter M.`);
         out.set(r.id, res);
     }
     return out;
