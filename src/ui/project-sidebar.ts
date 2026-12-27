@@ -2,7 +2,8 @@
 // Explorer links (wie in VS Code): Dateien des Projektordners, aktuelle Datei hervorgehoben,
 // neue Zeichnung anlegen, Klick öffnet die Datei.
 import * as path from "path";
-import { project, onProjectChanged, getTree, TreeNode, openPath, openFolderDialog, setProjectDir, rescan, newDrawing, newTable, openTable, onFolderOpened, tableDrawing } from "../io/project";
+import { project, onProjectChanged, getTree, TreeNode, openPath, openFolderDialog, setProjectDir, rescan, newDrawing, newTable, openTable, onFolderOpened, tableDrawing, renameProjectFile, trashProjectFile } from "../io/project";
+import { askText } from "./prompt";
 import { showProjectIntro } from "./project-intro";
 
 const KEY = "chemable-explorer";
@@ -71,7 +72,38 @@ export function initProjectSidebar() {
         }
         if (ext === ".chemtable") row.onclick = () => openTable(n.path);
         else row.onclick = () => { if (!current) openPath(n.path); };
+        row.oncontextmenu = e => { e.preventDefault(); fileMenu(n, e.clientX, e.clientY); };
         return row;
+    }
+
+    // Rechtsklick auf eine Datei: umbenennen, in den Papierkorb
+    function fileMenu(n: TreeNode, x: number, y: number) {
+        document.getElementById("chem-file-menu")?.remove();
+        const m = css(document.createElement("div"), `position:fixed;left:${x}px;top:${y}px;z-index:2900;background:#fff;border:1px solid #ddd;` +
+            "border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.16);padding:4px;font-size:12.5px;min-width:150px;");
+        m.id = "chem-file-menu";
+        const off = (ev: MouseEvent) => { if (!m.contains(ev.target as Node)) shut(); };
+        const shut = () => { m.remove(); removeEventListener("mousedown", off, true); };
+        const item = (label: string, fn: () => void, color = "#222") => {
+            const it = css(document.createElement("div"), `padding:5px 10px;border-radius:5px;cursor:pointer;color:${color};`);
+            it.textContent = label;
+            it.onmouseenter = () => it.style.background = "#eef3ff"; it.onmouseleave = () => it.style.background = "";
+            it.onclick = () => { shut(); fn(); };
+            m.appendChild(it);
+        };
+        const base = n.name.replace(/\.(chem|cdxml|chemtable)$/i, "");
+        item("Rename…", async () => {
+            const v = await askText({ title: `Rename ${base}`, value: base, ok: "Rename",
+                hint: n.name.toLowerCase().endsWith(".chemtable") ? undefined : "Reaction tables linked to this drawing are updated." });
+            if (v && v !== base) renameProjectFile(n.path, v);
+        });
+        item("Move to trash", async () => {
+            if (confirm(`Move "${n.name}" to the trash?`)) await trashProjectFile(n.path);
+        }, "#b03a3a");
+        document.body.appendChild(m);
+        const r = m.getBoundingClientRect();
+        if (r.bottom > innerHeight) m.style.top = `${Math.max(4, innerHeight - r.height - 4)}px`;
+        setTimeout(() => addEventListener("mousedown", off, true), 0);
     }
 
     function draw() {

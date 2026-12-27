@@ -246,6 +246,8 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
                 svg += `  <path class="bond" d="M ${c.sx} ${c.sy} Q ${c.cx} ${c.cy} ${c.ex} ${c.ey}" fill="none" style="${styleObj}" />\n`;
             } else if (bond.type === 1) {
                 svg += line(sx, sy, ex, ey);
+            } else if (bond.type === 8) {
+                svg += line(sx, sy, ex, ey).replace(/style="/g, `stroke-dasharray="${(strokeWidth * 2.2).toFixed(1)} ${(strokeWidth * 1.8).toFixed(1)}" style="`);
             } else if (bond.type === 7) {
                 const w = wavyPoints(x2, y2, dx / len, dy / len, len);
                 svg += line(sx, sy, x2, y2);

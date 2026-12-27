@@ -11,7 +11,7 @@ import { uiState } from "../core/ui-state";
 import { Atom, Bond } from "../types";
 import { serializeStructures, loadStructures, getRecords, getLive, onStructuresEdited, StructureRecord } from "../chemistry/structures";
 import { parseCdxml, placeAt } from "./cdxml";
-import { ReactionTable, MolarInfo, emptyTable, writeTable } from "./tables";
+import { ReactionTable, MolarInfo, emptyTable, writeTable, readTable } from "./tables";
 import { findReagent } from "../chemistry/reagents";
 
 const SHOWN_EXT = [".chem", ".cdxml", ".chemtable"];
@@ -116,6 +116,11 @@ export function resolveMolar(name: string, compounds = projectCompounds()): Mola
     const c = compounds.find(q => q.key === compoundKey(name));
     if (c) {
         const o = c.occurrences.find(q => q.mw != null) ?? c.occurrences[0];
+        // Nur ein Label (Et3N, NBS, KOCN): der Name zählt mehr als die als Formel gelesene Beschriftung
+        const labelOnly = c.occurrences.every(q => { const a = q.atoms.filter(x => x.element !== "TEXT" && x.element !== "DUMMY"); return a.length === 1 && !!a[0].customLabel; });
+        if (labelOnly && reagent) return { M: reagent.M, source: "database", rho: reagent.rho,
+                                           formula: o.mw != null && Math.abs(o.mw - reagent.M) < 0.5 ? o.formula : undefined };
+        if (labelOnly) return { M: o.mw, source: o.mw != null ? "drawing" : null, formula: o.formula, interpreted: o.mw != null };
         return { M: o.mw, source: o.mw != null ? "drawing" : null, formula: o.formula, rho: reagent?.rho,
                  warning: c.formulas.length > 1 ? `Same name, different formulas in the drawings: ${c.formulas.join(" / ")}` : undefined };
     }
@@ -156,6 +161,46 @@ export function newTable(name: string): string | null {
     rescan();
     openTable(p);
     return p;
+}
+
+// Offene Tabelle (das Tabellen-Panel meldet sich an), damit Umbenennen/Löschen sie mitnehmen kann
+let tableState: { file: () => string | null; close: () => void } = { file: () => null, close: () => {} };
+export function setTableState(s: typeof tableState) { tableState = s; }
+
+// Datei im Projekt umbenennen. Zeichnung: Tabellen, die auf sie zeigen, werden angepasst; offene Datei/Tabelle folgt.
+export function renameProjectFile(p: string, newName: string): string | null {
+    const ext = path.extname(p);
+    const clean = newName.trim().replace(/[\\/:*?"<>|]/g, "-").replace(new RegExp(`\\${ext}$`, "i"), "");
+    if (!clean) return null;
+    const q = path.join(path.dirname(p), clean + ext);
+    if (path.resolve(q) === path.resolve(p)) return p;
+    if (fs.existsSync(q)) { alert(`"${path.basename(q)}" already exists.`); return null; }
+    const openTableFile = tableState.file();
+    if (openTableFile && path.resolve(openTableFile) === path.resolve(p)) tableState.close();
+    fs.renameSync(p, q);
+    if (ext.toLowerCase() === ".chemtable") {
+        try { const t = readTable(q); if (t.title === path.basename(p, ext)) { t.title = clean; writeTable(q, t); } } catch { /* Titel bleibt */ }
+        if (openTableFile && path.resolve(openTableFile) === path.resolve(p)) openTable(q);
+    } else {
+        for (const [tp, info] of tableIndex) {
+            if (info.drawing !== path.resolve(p)) continue;
+            try { const t = readTable(tp); t.drawing = path.relative(path.dirname(tp), q).split(path.sep).join("/"); writeTable(tp, t); } catch { /* nächste */ }
+        }
+        if (project.file && path.resolve(project.file) === path.resolve(p)) { project.file = q; updateTitle(); }
+    }
+    rescan();
+    return q;
+}
+
+// In den Papierkorb. Offene Tabelle wird geschlossen; die offene Zeichnung bleibt im Editor (als ungespeichert).
+export async function trashProjectFile(p: string): Promise<boolean> {
+    const openTableFile = tableState.file();
+    if (openTableFile && path.resolve(openTableFile) === path.resolve(p)) tableState.close();
+    try { await (require("electron").shell as typeof import("electron").shell).trashItem(p); }
+    catch (e) { alert("Could not move it to the trash: " + (e as Error).message); return false; }
+    if (project.file && path.resolve(project.file) === path.resolve(p)) { project.file = null; project.suggested = p; project.dirty = true; updateTitle(); }
+    rescan();
+    return true;
 }
 
 // Gleiche Tabelle unter neuem Namen (im selben Ordner)

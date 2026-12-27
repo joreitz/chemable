@@ -7,6 +7,7 @@ export type TemplateData = {
     bonds: { id1: number, id2: number, type: number }[],
     fuse?: number,      // Index der Bindung, die beim Anlegen an eine Bindung auf diese gelegt wird (Standard 0)
     refLen?: number,    // Bindungslänge, für die die Koordinaten gelten (Standard: Länge der Fusionsbindung)
+    attachType?: number, // Bindung zum angeklickten Atom (Standard 1; Liganden: 8 = Koordination)
 };
 export type TemplateGroup = "Rings" | "3D";
 export interface TemplateEntry { name: string; group: TemplateGroup; aliases: string[]; data: TemplateData }

@@ -12,6 +12,7 @@ import type { TemplateData } from "../templates";
 
 export interface Residue {
     names: string[]; file: string; counts: Counts; formula: string; mw: number | null;
+    ligand?: boolean;                      // koordiniert (COD, PPh3): Anknüpfungsatom behält sein H, Bindung = Koordination
     atoms: Atom[]; bonds: Bond[];          // Zeichnung des Rests ohne Anknüpfungsbindung, Anknüpfungsatom zuerst
 }
 
@@ -31,6 +32,8 @@ Labels in any drawing that use the name (OTf, CH2OTf, ...) then get the correct 
   A reversed name (OTf <-> TfO) is added automatically.
 - The drawing needs exactly one attachment bond (tool "Attach"): its wavy end marks where the residue is attached.
 - Create: draw the residue in Chemable, select it, right-click -> "Save as residue...".
+- Ligands (COD, PPh3): tick "Ligand" when saving. They keep all their hydrogens and attach
+  with a coordination bond (dashed). In the file: "ligand": true.
 - Edit: open the file in Chemable and save it. Delete: delete the file.
 Changes are picked up automatically.
 `;
@@ -38,7 +41,7 @@ Changes are picked up automatically.
 type Analysis = { ok: true; counts: Counts; formula: string; mw: number | null; attach: Atom; atoms: Atom[]; bonds: Bond[] } | { ok: false; msg: string };
 
 // Rest aus einer Zeichnung bestimmen: Teil, der an der einen Anknüpfungsbindung hängt
-export function analyzeResidue(atoms: Atom[], bonds: Bond[]): Analysis {
+export function analyzeResidue(atoms: Atom[], bonds: Bond[], ligand = false): Analysis {
     const ids = new Set(atoms.map(a => a.id));
     const att = bonds.filter(b => b.type === ATTACH_BOND && ids.has(b.id1) && ids.has(b.id2));
     if (!att.length) return { ok: false, msg: "Mark the attachment point first: draw one bond with the Attach ≀ tool from the atom that binds." };
@@ -56,7 +59,8 @@ export function analyzeResidue(atoms: Atom[], bonds: Bond[]): Analysis {
     }
     const comp = atoms.filter(a => seen.has(a.id) && a.element !== "TEXT");
     const cb = bonds.filter(b => (seen.has(b.id1) && seen.has(b.id2)) || b === att[0]);
-    const fi = formulaOf(comp, cb);
+    // Ligand: die Anknüpfung kostet kein H (COD = C8H12, nicht C8H11)
+    const fi = formulaOf(comp, ligand ? cb.filter(b => b !== att[0]) : cb);
     if (fi.unknown.length) return { ok: false, msg: `Parts without a fixed composition: ${[...new Set(fi.unknown)].join(", ")}` };
     const attach = atoms.find(a => a.id === start)!;
     return { ok: true, counts: fi.counts, formula: fi.formula, mw: fi.mw, attach,
@@ -87,12 +91,12 @@ function load() {
     for (const f of files) {
         try {
             const d = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
-            const r = analyzeResidue(d.atoms ?? [], d.bonds ?? []);
+            const r = analyzeResidue(d.atoms ?? [], d.bonds ?? [], !!d.ligand);
             if (!r.ok) { console.warn(`Residue ${f}: ${r.msg}`); continue; }
             const base = f.replace(/\.chem$/i, "").split(",").map(s => s.trim()).filter(n => n && !validName(n));
             if (!base.length) continue;
             const names = withReversed(base, r.attach.element);
-            list.push({ names, file: path.join(dir, f), counts: r.counts, formula: r.formula, mw: r.mw, atoms: r.atoms, bonds: r.bonds });
+            list.push({ names, file: path.join(dir, f), counts: r.counts, formula: r.formula, mw: r.mw, atoms: r.atoms, bonds: r.bonds, ligand: !!d.ligand });
             for (const n of names) map[n] = r.counts;
         } catch (e) { console.warn(`Residue ${f}: ${(e as Error).message}`); }
     }
@@ -114,9 +118,9 @@ export async function initResidues() {
     try { fs.watch(dir, () => { clearTimeout(t); t = setTimeout(load, 300); }); } catch { /* ohne Beobachtung */ }
 }
 
-export function saveResidue(names: string[], atoms: Atom[], bonds: Bond[]): { ok: boolean; msg: string } {
+export function saveResidue(names: string[], atoms: Atom[], bonds: Bond[], ligand = false): { ok: boolean; msg: string } {
     if (!dir) return { ok: false, msg: "The residues folder is not available." };
-    const r = analyzeResidue(atoms, bonds);
+    const r = analyzeResidue(atoms, bonds, ligand);
     if (!r.ok) return r;
     const bad = names.map(validName).find(Boolean);
     if (bad) return { ok: false, msg: bad };
@@ -133,6 +137,7 @@ export function saveResidue(names: string[], atoms: Atom[], bonds: Bond[]): { ok
         atoms: atoms.map(a => ({ ...a, x: a.x - minX + 80, y: a.y - minY + 80, mol: undefined })),
         bonds: bonds.filter(b => ids.has(b.id1) && ids.has(b.id2)),
         graphics: [],
+        ...(ligand ? { ligand: true } : {}),
     };
     fs.writeFileSync(file, JSON.stringify(data), "utf8");
     load();
@@ -154,6 +159,7 @@ export function residueTemplate(r: Residue): TemplateData {
                                    charge: a.charge, customLabel: a.customLabel })),
         bonds: r.bonds.map(b => ({ id1: ids.get(b.id1)!, id2: ids.get(b.id2)!, type: b.type })),
         refLen: lens.length ? lens[Math.floor(lens.length / 2)] : 60,
+        attachType: r.ligand ? 8 : 1,
     };
 }
 

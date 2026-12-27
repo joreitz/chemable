@@ -282,7 +282,9 @@ export function placeTemplate(render: () => void) {
 
     if (templateTargetAtom) {
         const rootId = idMap.get(pendingTemplatePreview.atoms[0].id)!;
-        state.addBond({ id1: templateTargetAtom.id, id2: rootId, type: 1 });
+        // Koordination: vom Liganden zum Metall (id1 = Ligandatom)
+        const t = pendingTemplate?.attachType ?? 1;
+        state.addBond(t === 8 ? { id1: rootId, id2: templateTargetAtom.id, type: 8 } : { id1: templateTargetAtom.id, id2: rootId, type: t });
     }
 
     pendingTemplate = null; pendingTemplatePreview = null; templateHint(false);

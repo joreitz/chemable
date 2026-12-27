@@ -32,7 +32,7 @@ const SECTIONS: Section[] = [
             <li><b>Draw</b> ${k("D")}: drag from an atom or the empty canvas for a bond. Click a bond again for double and triple.
                 Below it: <b>Wedge</b> ${k("W")}, <b>Dash</b> ${k("Q")} and <b>Attach</b> bonds. Over a bond, ${k("W")} / ${k("Q")} turn it into a
                 wedge or hash (again: flip); over an atom, ${k("1")} adds a carbon (keep pressing for a zigzag chain). Reaction arrows
-                snap to 15° (${k("Ctrl")}: free).</li>
+                snap to 15° (${k("Ctrl")}: free). <b>Coord</b> draws a dashed coordination bond from a ligand to a metal; neither side loses a hydrogen.</li>
             <li><b>Lasso</b> ${k("L")} selects atoms, arrows and shapes. ${k("Ctrl")}+click or ${k("Ctrl")}+lasso adds to the selection,
                 double-click selects a whole molecule, ${k("Ctrl+A")} selects everything.</li>
             <li><b>Move</b> ${k("M")} moves atoms (drag the middle of a single bond to curve it), <b>Eraser</b> ${k("E")}, <b>Text</b> ${k("T")}.</li>
@@ -81,7 +81,8 @@ const SECTIONS: Section[] = [
             <li>Save your own: select a structure, right-click → <b>Save as template</b>.</li>
             <li><b>Residues</b> like OTf or CO<sub>2</sub>Me: draw the group with an <b>Attach</b> bond, select it,
                 right-click → <b>Save as residue</b>. Its label counts in formula and molar mass. Residues are listed under
-                Templates too: click for the structure, <b>Label</b> for the abbreviation. <b>File → Residues folder</b> holds them.</li></ul>`,
+                Templates too: click for the structure, <b>Label</b> for the abbreviation. <b>File → Residues folder</b> holds them.
+                Tick <b>Ligand</b> for COD, PPh<sub>3</sub> and the like: they keep all hydrogens and attach with a coordination bond.</li></ul>`,
         img: "templates.webp",
     },
     {

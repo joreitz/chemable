@@ -57,9 +57,10 @@ export function writeTable(p: string, t: ReactionTable) {
 }
 
 // --- Rechnung ---
-export interface MolarInfo { M: number | null; source: "drawing" | "manual" | "database" | "lookup" | null; formula?: string; warning?: string; rho?: number; from?: string }
+export interface MolarInfo { M: number | null; source: "drawing" | "manual" | "database" | "lookup" | null; formula?: string; warning?: string; rho?: number; from?: string;
+                             interpreted?: boolean }   // nur ein Label, als Summenformel gelesen (NBS = N+B+S?) – Nachschlagen hat Vorrang
 export interface RowResult {
-    M: number | null; source: MolarInfo["source"]; formula?: string;
+    M: number | null; source: MolarInfo["source"]; formula?: string; interpreted?: boolean;
     equiv: number | null; n: number | null; m: number | null; V: number | null;
     nTheo?: number | null; yieldPct?: number | null; nIso?: number | null;
     cRxn?: number | null;    // Lösungsmittel: Reaktionskonzentration
@@ -75,7 +76,7 @@ export function computeTable(t: ReactionTable, resolve: (name: string) => MolarI
     for (const r of t.rows) {
         const auto = resolve(r.name);
         info.set(r.id, ok(r.M) ? { M: r.M, source: "manual", formula: auto.formula, rho: auto.rho }
-            : auto.M == null && r.lookup ? { M: r.lookup.M, source: "lookup", formula: r.lookup.formula, from: r.lookup.from, rho: auto.rho }
+            : (auto.M == null || auto.interpreted) && r.lookup ? { M: r.lookup.M, source: "lookup", formula: r.lookup.formula, from: r.lookup.from, rho: auto.rho }
             : auto);
     }
     // Eigene Dichte hat Vorrang vor der aus der Reagenzienliste
@@ -102,7 +103,7 @@ export function computeTable(t: ReactionTable, resolve: (name: string) => MolarI
         else if (r.driver === "equiv") { equiv = ok(r.equiv) ? r.equiv : null; n = equiv != null && nRef != null ? equiv * nRef : null; }
         else { n = nFrom(r, M); equiv = n != null && nRef ? n / nRef : null; }
 
-        const res: RowResult = { M, source: mi.source, formula: mi.formula, from: mi.from, equiv, n, m: null, V: null, warnings };
+        const res: RowResult = { M, source: mi.source, formula: mi.formula, from: mi.from, interpreted: mi.interpreted, equiv, n, m: null, V: null, warnings };
         if (r.role === "product") {
             // Produkt: theoretische Ausbeute; Menge aus Äquivalenten (Stöchiometrie), Ausbeute aus Auswaage
             res.nTheo = n;

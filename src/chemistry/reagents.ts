@@ -67,6 +67,67 @@ export const REAGENTS: Reagent[] = [
     { name: "NBS", M: 178.99 },
     { name: "I2", aliases: ["iodine"], M: 253.81 },
     { name: "HCl", M: 36.46 },
+    // Kupplung, Aktivierung
+    { name: "DCC", aliases: ["dicyclohexylcarbodiimide"], M: 206.33 },
+    { name: "EDC", aliases: ["EDCI"], M: 155.24, rho: 0.877 },
+    { name: "EDC·HCl", aliases: ["EDCI·HCl"], M: 191.70 },
+    { name: "HATU", M: 380.23 },
+    { name: "HOBt", M: 135.13 },
+    { name: "HOBt·H2O", M: 153.14 },
+    { name: "CDI", aliases: ["carbonyldiimidazole"], M: 162.15 },
+    { name: "DEAD", M: 174.15, rho: 1.106 },
+    { name: "DIAD", M: 202.21, rho: 1.027 },
+    { name: "Ac2O", aliases: ["acetic anhydride"], M: 102.09, rho: 1.082 },
+    { name: "Tf2O", aliases: ["triflic anhydride"], M: 282.13, rho: 1.677 },
+    { name: "TESCl", M: 150.72, rho: 0.898 },
+    { name: "TIPSCl", M: 192.81, rho: 0.901 },
+    { name: "TMSCHN2", M: 114.22 },
+    { name: "KOCN", aliases: ["potassium cyanate"], M: 81.12 },
+    { name: "CBr4", M: 331.63 },
+    // Basen, Säuren
+    { name: "KOtBu", aliases: ["tBuOK", "potassium tert-butoxide"], M: 112.21 },
+    { name: "KHMDS", M: 199.48 },
+    { name: "NaHMDS", M: 183.37 },
+    { name: "LiHMDS", aliases: ["LHMDS"], M: 167.33 },
+    { name: "CSA", aliases: ["camphorsulfonic acid"], M: 232.30 },
+    { name: "PPTS", M: 251.30 },
+    { name: "TsOH", aliases: ["pTsOH", "p-TsOH"], M: 172.20 },
+    { name: "TsOH·H2O", aliases: ["pTsOH·H2O", "p-TsOH·H2O"], M: 190.22 },
+    { name: "HMPA", M: 179.20, rho: 1.03 },
+    { name: "DMPU", M: 128.17, rho: 1.06 },
+    { name: "Et3N·3HF", M: 161.21, rho: 0.989 },
+    // Oxidation, Halogenierung
+    { name: "NCS", M: 133.53 },
+    { name: "NIS", M: 224.98 },
+    { name: "PCC", M: 215.56 },
+    { name: "PDC", M: 376.20 },
+    { name: "DDQ", M: 227.00 },
+    { name: "IBX", M: 280.02 },
+    { name: "TEMPO", M: 156.25 },
+    { name: "BAIB", aliases: ["PIDA", "PhI(OAc)2"], M: 322.10 },
+    { name: "NMO", M: 117.15 },
+    { name: "TPAP", M: 351.43 },
+    { name: "OsO4", M: 254.23 },
+    { name: "K2OsO4·2H2O", aliases: ["K2OsO4"], M: 368.45 },
+    { name: "NaIO4", M: 213.89 },
+    // Reduktion, Metallorganik
+    { name: "Bu3SnH", aliases: ["nBu3SnH", "tributyltin hydride"], M: 291.06, rho: 1.082 },
+    { name: "NaBH(OAc)3", aliases: ["STAB"], M: 211.94 },
+    { name: "NaBH3CN", aliases: ["NaCNBH3"], M: 62.84 },
+    { name: "L-Selectride", M: 190.15 },
+    { name: "9-BBN", M: 122.02 },
+    { name: "BH3·THF", M: 85.94 },
+    { name: "Et2Zn", M: 123.50, rho: 1.205 },
+    { name: "Cp2ZrCl2", M: 292.32 },
+    { name: "AIBN", M: 164.21 },
+    { name: "Pd2(dba)3", M: 915.72 },
+    { name: "Grubbs II", aliases: ["Grubbs-II", "Grubbs 2nd generation", "G-II"], M: 848.97 },
+    { name: "Grubbs I", aliases: ["Grubbs-I", "G-I"], M: 822.96 },
+    { name: "Hoveyda-Grubbs II", aliases: ["HG-II"], M: 626.62 },
+    // Aufarbeitung
+    { name: "Na2SO4", M: 142.04 },
+    { name: "MgSO4", M: 120.37 },
+    { name: "NH4Cl", M: 53.49 },
 ];
 
 // Typische Reaktionslösungsmittel (Autodetect: "THF (0.2 M)" ist eine Reaktionskonzentration)
@@ -74,7 +135,8 @@ const SOLVENTS = ["THF", "Et2O", "DCM", "CHCl3", "MeOH", "EtOH", "iPrOH", "MeCN"
                   "Hexane", "Pentane", "EtOAc", "Acetone", "1,4-Dioxane", "DME", "NMP", "H2O"];
 for (const r of REAGENTS) if (SOLVENTS.includes(r.name)) r.solvent = true;
 
-const norm = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+// Groß/Klein, Leerzeichen, Bindestriche und die Schreibweise des Addukt-Punkts (· * • .) egal: "t-BuLi" = "tBuLi"
+const norm = (s: string) => s.trim().toLowerCase().replace(/[\s\-–]+/g, "").replace(/(?<=\D)[*•.](?=\d*[a-z])/g, "·");
 const byName = new Map<string, Reagent>();
 for (const r of REAGENTS) for (const n of [r.name, ...(r.aliases ?? [])]) byName.set(norm(n), r);
 export const findReagent = (name: string): Reagent | undefined => byName.get(norm(name));

@@ -72,7 +72,7 @@ function sections(): { title: string; items: Item[]; empty?: string }[] {
     const user = Object.keys(loadUserTemplates());
     const res = getResidues();
     const residueItem = (r: Residue): Item => ({
-        key: r.names.join(" "), name: r.names[0], sub: r.formula, data: residueTemplate(r),
+        key: r.names.join(" "), name: r.names[0], sub: r.ligand ? `${r.formula} · ligand` : r.formula, data: residueTemplate(r),
         run: () => insertTemplateData(residueTemplate(r), renderFn),
         label: () => insertTemplateData(labelTemplate(r.names[0]), renderFn),
     });

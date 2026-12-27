@@ -33,6 +33,7 @@ function getSmilesAtomString(atom: Atom, bonds: Bond[]): string {
 // order (optional): bekommt die Atom-IDs in der Reihenfolge, in der sie im SMILES stehen (= RDKit-Atomindex)
 export function generateSmiles(atoms: Atom[], bonds: Bond[], order?: number[]): string {
     if (atoms.length === 0) return "";
+    bonds = bonds.filter(b => b.type !== 8);      // Koordination: Ligand und Metall als getrennte Teile ("A.B")
     
     const adj: Record<number, {to: Atom, bond: Bond}[]> = {};
     atoms.forEach(a => adj[a.id] = []);

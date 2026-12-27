@@ -6,9 +6,9 @@ import { clipboard, ipcRenderer } from "electron";
 import { ReactionTable, TableRow, ROLES, Role, readTable, writeTable, computeTable, newRow, fmt, RowResult,
          tableCells, OUT_COLS, OutOptions, procedureText, procedureToTemplate } from "../io/tables";
 import * as fs from "fs";
-import { project, projectCompounds, compoundKey, resolveMolar, setTableOpener, onProjectChanged, rescan,
+import { project, projectCompounds, compoundKey, resolveMolar, setTableOpener, setTableState, onProjectChanged, rescan,
          openFolderDialog, newTable, freeTableName, duplicateTable, openPath, projectTableFiles } from "../io/project";
-import { lookupMolar, knownNameFor } from "../io/compound-lookup";
+import { lookupMolar, pubchemNameFor, knownNameFor } from "../io/compound-lookup";
 import { detectReaction } from "../chemistry/reaction-detect";
 import { sameCompoundName } from "../chemistry/compound-match";
 import { openPrintView, tableHtml, schemeFor, schemeImage, pageHtml, formatDate } from "./print-view";
@@ -161,6 +161,7 @@ export function initTablePanel(render: () => void = () => {}) {
         file = null; table = null; root.style.display = "none";
     }
     setTableOpener(open);
+    setTableState({ file: () => file, close });
     document.getElementById("btn-new-table")?.addEventListener("click", () => { startNewTable(); });
     document.getElementById("btn-reaction-graph")?.addEventListener("click", () => { flush(); openReactionGraph(); });
     document.getElementById("btn-apply-template")?.addEventListener("click", applyReactionTemplate);
@@ -218,11 +219,13 @@ export function initTablePanel(render: () => void = () => {}) {
             // Quelle der molaren Masse + Verknüpfung
             const badge = c.badge!;
             const unknown = !res.source && !!r.name.trim();
-            badge.textContent = res.source === "drawing" ? "↗ drawn" : res.source === "database" ? "list" : res.source === "lookup" ? (res.from ?? "found")
+            badge.textContent = res.interpreted ? "formula?" : res.source === "drawing" ? "↗ drawn" : res.source === "database" ? "list" : res.source === "lookup" ? (res.from ?? "found")
                 : res.source === "manual" ? "manual" : unknown ? "? look up" : "";
             badge.style.color = res.source === "drawing" ? "#2a62d4" : res.source === "database" || res.source === "lookup" ? "#777" : res.source === "manual" ? "#555" : "#b45309";
             badge.style.cursor = res.source === "drawing" || unknown ? "pointer" : "default";
-            badge.title = res.source === "drawing" ? `${res.formula ?? ""} – open the structure in its drawing`
+            if (res.interpreted) { badge.style.color = "#b45309"; badge.style.cursor = "pointer"; }
+            badge.title = res.interpreted ? `M ${res.M?.toFixed(2)} from the label read as a formula (${res.formula ?? ""}). Click to look the name up (KnowItAll, then PubChem) – or enter M.`
+                : res.source === "drawing" ? `${res.formula ?? ""} – open the structure in its drawing`
                 : res.source === "database" ? "M (and ρ) from the built-in reagent list"
                 : res.source === "lookup" ? `${res.formula ?? ""} – M looked up by name in ${res.from}`
                 : res.source === "manual" ? "M entered by hand" : unknown ? "Not drawn in this project and not in the reagent list. Click to look it up (KnowItAll, then PubChem) – or draw & name it, or enter M." : "";
@@ -369,7 +372,8 @@ export function initTablePanel(render: () => void = () => {}) {
             const badge = css(document.createElement("span"), "font-size:10.5px;white-space:nowrap;");
             badge.onclick = () => {
                 const res = results.get(r.id);
-                if (res?.source === "drawing") goToCompound(r.name);
+                if (res?.interpreted) lookupRow(r);
+                else if (res?.source === "drawing") goToCompound(r.name);
                 else if (!res?.source && r.name.trim()) lookupRow(r);
             };
             badge.dataset.row = r.id;
@@ -521,14 +525,24 @@ export function initTablePanel(render: () => void = () => {}) {
         const recs = getRecords(), atoms = state.getAtoms(), bonds = state.getBonds();
         const used = new Set([...projectCompounds().map(c => c.key), ...[...recs.values()].map(r => compoundKey(r.name))]);
         const named: string[] = [];
-        for (const { s } of det.structures) {
+        for (const { s, role } of det.structures) {
             const rec = recs.get(s.id);
             if (rec?.name.trim()) continue;
+            // Nur eine Beschriftung (Pd(OAc)2, tBuI, NBS): die Beschriftung ist der Name
+            const lone = s.atomIds.length === 1 ? atoms.find(a => a.id === s.atomIds[0]) : undefined;
+            // Markup der Beschriftung (_(2) tief, ^(+) hoch) als Klartext: "Pd(OAc)_(2)" → "Pd(OAc)2"
+            const label = lone?.customLabel?.replace(/<[^>]+>/g, "").replace(/[_^]\((.*?)\)/g, "$1").replace(/\u2060/g, "").trim();
+            if (label) { renameStructure(s.id, label); used.add(compoundKey(label)); named.push(label); continue; }
             const ids = new Set(s.atomIds);
             const smi = generateSmiles(atoms.filter(a => ids.has(a.id)), bonds.filter(b => ids.has(b.id1) && ids.has(b.id2) && b.type !== 4));
             const same = await sameCompoundName(smi, rec?.formula ?? "", projectCompounds());
             if (same) { renameStructure(s.id, same); named.push(same); continue; }
             let name = await knownNameFor(smi);
+            // Gezeichnete Reagenzien, Katalysatoren, Lösungsmittel: sonst der gebräuchliche Name von PubChem
+            if (!name && role !== "reactant" && role !== "product") {
+                status.textContent = "Looking up names…";
+                name = await pubchemNameFor(smi);
+            }
             if (!name || used.has(compoundKey(name))) { let i = 1; while (used.has(compoundKey(String(i)))) i++; name = String(i); }
             used.add(compoundKey(name));
             renameStructure(s.id, name);
@@ -567,10 +581,11 @@ export function initTablePanel(render: () => void = () => {}) {
         const compounds = projectCompounds();
         let notFound: string[] = [];
         for (const r of rows) {
-            if (r.role === "solvent" || resolveMolar(r.name, compounds).M != null) continue;
+            const mi = resolveMolar(r.name, compounds);
+            if (r.role === "solvent" || (mi.M != null && !mi.interpreted)) continue;
             if (table === t) status.textContent = `Looking up ${r.name}…`;
             const l = await lookupMolar(r.name);
-            if (l) r.lookup = l; else notFound.push(r.name);
+            if (l) r.lookup = l; else if (mi.M == null) notFound.push(r.name);
         }
         if (table === t) { recompute(); scheduleSave(); } else writeTable(tFile, t);
         const msg = [rows.length ? `${rows.length} added` : "Nothing new",

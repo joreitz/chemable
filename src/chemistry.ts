@@ -34,6 +34,8 @@ export function getImplicitHydrogens(atom: Atom, bonds: Bond[]): number {
     const data = periodicTable[atom.element];
     if (!data) return 0;
     
+    // Akzeptor einer Koordinationsbindung (Metallzentrum): keine impliziten H, Hydride werden gezeichnet
+    if (bonds.some(b => b.type === 8 && b.id2 === atom.id)) return 0;
     let targetValence = Math.min(...data.valency);
     targetValence = getAdjustedValence(atom.element, atom.charge || 0, targetValence);
     targetValence = electronAdjustedValence(atom, targetValence);
@@ -42,7 +44,7 @@ export function getImplicitHydrogens(atom: Atom, bonds: Bond[]): number {
     for (const bond of bonds) {
         if (bond.id1 === atom.id || bond.id2 === atom.id) {
             if (bond.type === 5 || bond.type === 6 || bond.type === 7) currentBonds += 1;
-            else if (bond.type !== 4) currentBonds += bond.type;
+            else if (bond.type !== 4 && bond.type !== 8) currentBonds += bond.type;   // 8 = Koordination: kein H weniger
         }
     }
     return Math.max(0, targetValence - currentBonds);
@@ -102,7 +104,7 @@ export function hasValenceError(atom: Atom, bonds: Bond[]): boolean {
     for (const bond of bonds) {
         if (bond.id1 === atom.id || bond.id2 === atom.id) {
             if (bond.type === 5 || bond.type === 6 || bond.type === 7) currentBonds += 1;
-            else if (bond.type !== 4) currentBonds += bond.type;
+            else if (bond.type !== 4 && bond.type !== 8) currentBonds += bond.type;
         }
     }
     return currentBonds > targetValence;

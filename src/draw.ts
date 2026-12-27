@@ -320,6 +320,11 @@ export function drawScene(
             } else if (bond.type === 1) {
                 seg(sx, sy, ex, ey);
                 ctx.stroke(); 
+            } else if (bond.type === 8) { // Koordination (Ligand → Metall): gestrichelt, zählt nicht zur Valenz
+                ctx.setLineDash([lw * 2.2, lw * 1.8]);
+                seg(sx, sy, ex, ey);
+                ctx.stroke();
+                ctx.setLineDash([]);
             } else if (bond.type === 7) { // Anknüpfungspunkt: Bindung + Wellenlinie am Ende
                 seg(sx, sy, a2.x, a2.y);
                 const w = wavyPoints(a2.x, a2.y, ux, uy, len);

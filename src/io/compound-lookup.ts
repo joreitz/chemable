@@ -37,3 +37,19 @@ export async function knownNameFor(smiles: string): Promise<string | null> {
     if (hit) return hit.name;
     try { return kiaLookup((await moleculeInfo(smiles)).smiles)?.name ?? null; } catch { return null; }
 }
+
+// Gebräuchlicher Name einer Struktur bei PubChem ("Title"), nur kurze Namen (sonst kommt oft ein IUPAC-Name)
+export async function pubchemNameFor(smiles: string): Promise<string | null> {
+    if (!smiles || smiles.includes("*")) return null;
+    try {
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), 6000);
+        const res = await fetch("https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/smiles/property/Title/JSON", {
+            method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: "smiles=" + encodeURIComponent(smiles), signal: ctl.signal });
+        clearTimeout(timer);
+        if (!res.ok) return null;
+        const t: string | undefined = (await res.json())?.PropertyTable?.Properties?.[0]?.Title;
+        return t && t.length <= 32 ? t : null;
+    } catch { return null; }
+}

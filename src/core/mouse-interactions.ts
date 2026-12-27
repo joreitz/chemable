@@ -56,7 +56,7 @@ function snapArrow(start: { x: number; y: number }, x: number, y: number): { x: 
 function bondClick(b: Bond) {
     state.saveState();
     if (uiState.currentBondType === 1) b.type = (b.type % 3) + 1;
-    else if (uiState.currentBondType >= 5 && uiState.currentBondType <= 7) {
+    else if (uiState.currentBondType >= 5 && uiState.currentBondType <= 8) {
         if (b.type === uiState.currentBondType) { const t = b.id1; b.id1 = b.id2; b.id2 = t; }
         else { b.type = uiState.currentBondType; delete b.bow; }
     }
