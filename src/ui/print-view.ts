@@ -11,6 +11,10 @@ import { project } from "../io/project";
 import { ReactionTable } from "../io/tables";
 import { pxFor } from "../core/office-clipboard";
 import { askText } from "./prompt";
+import { cachedData, hasContent } from "../analytics/store";
+import { allMethods, methodById } from "../analytics/methods";
+import { lineHtml } from "../analytics/format";
+import { compoundKey } from "../io/project";
 
 export interface Cells { head: string[]; rows: string[][]; numeric: boolean[] }
 export interface Scheme { svg: string; w: number; h: number }
@@ -58,12 +62,27 @@ const FIELDS_KEY = "chemable-print-fields";
 export const printFields = (): string[] => (localStorage.getItem(FIELDS_KEY) ?? "").split(/\r?\n/).map(l => l.trim()).filter(Boolean);
 export const setPrintFields = (lines: string) => localStorage.setItem(FIELDS_KEY, lines.trim());
 
+// "Rf", "Rf (eluent)", "mp", "[α]D", "HRMS" … → SI-Zeile des ersten Produkts für diese Methode (sonst null)
+const ALIAS: Record<string, string> = { rf: "rf", "r f": "rf", mp: "mp", "m.p.": "mp", "[α]": "rotation", "[a]": "rotation", "[α]d": "rotation", sr: "rotation", "α": "rotation" };
+function productValue(t: ReactionTable, field: string): string | null {
+    const prod = t.rows.find(r => r.role === "product" && r.name.trim());
+    if (!prod) return null;
+    const norm = field.toLowerCase().replace(/\(.*?\)|:/g, "").trim();
+    const m = ALIAS[norm] ? methodById(ALIAS[norm]) : allMethods().find(q => q.label.toLowerCase() === norm || q.id === norm);
+    if (!m) return null;
+    const d = cachedData().find(x => compoundKey(x.compound) === compoundKey(prod.name));
+    const e = d?.entries.find(q => q.method === m.id && hasContent(q));
+    return e ? lineHtml(m, e, { formula: d?.formula }) || null : null;
+}
+
 export function pageHtml(t: ReactionTable, c: Cells, scheme: Scheme | null): string {
     const k = schemeScale();
     const img = scheme ? `<div class="scheme"><img src="data:image/svg+xml;base64,${b64(scheme.svg)}" style="width:${(scheme.w * k).toFixed(0)}px"></div>` : "";
     const fields = printFields();
     const proc = t.notes.trim() ? `<h2>Procedure</h2><div class="procedure">${esc(t.notes.trim())}</div>` : "";
-    const side = fields.length ? `<aside class="fields">${fields.map(f => `<div class="field"><span>${esc(f)}</span><i></i></div>`).join("")}</aside>` : "";
+    // Feld mit dem Namen einer Analytik-Methode (Rf, mp, [α] …): Wert des Produkts, falls schon eingetragen
+    const filled = (f: string) => { const v = productValue(t, f); return v ? `<div class="field filled">${v}</div>` : null; };
+    const side = fields.length ? `<aside class="fields">${fields.map(f => filled(f) ?? `<div class="field"><span>${esc(f)}</span><i></i></div>`).join("")}</aside>` : "";
     const notes = side ? `<div class="proc-row"><div class="proc">${proc || "<h2>Procedure</h2>"}</div>${side}</div>` : proc;
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(t.title || "Reaction")}</title><style>
 @page { size: A4; margin: 15mm 16mm; }
@@ -86,6 +105,7 @@ h2 { font-size: 11pt; margin: 14pt 0 4pt; }
 .field { display: flex; align-items: flex-end; gap: 4pt; height: 22pt; font-size: 9.5pt; }
 .field span { white-space: nowrap; }
 .field i { flex: 1; border-bottom: 0.5pt solid #777; height: 1pt; margin-bottom: 3pt; }
+.field.filled { display: block; height: auto; min-height: 22pt; padding-top: 8pt; box-sizing: border-box; line-height: 1.3; }
 </style></head><body>
 <header><h1>${esc(t.title || "Untitled")}</h1><span class="date">${esc(formatDate(t.date))}</span></header>
 ${img}
@@ -160,7 +180,7 @@ export function openPrintView(t: ReactionTable, tableFile: string, cells: Cells)
         btn("Side fields…", false, async () => {
             const v = await askText({ title: "Fields next to the procedure", multiline: true, allowEmpty: true, value: printFields().join("\n"), ok: "Save",
                 placeholder: "Reaction time\nTLC: Rf (eluent)\nColumn\nStain\nYield",
-                hint: "One field per line, printed as a box with blanks to the right of the procedure on every printout. Leave empty for none." });
+                hint: "One field per line, printed as a box with blanks to the right of the procedure on every printout. A field named after an analytics method (Rf, mp, [α], HRMS) shows the product's value once it is entered. Leave empty for none." });
             if (v === null) return;
             setPrintFields(v); close(); openPrintView(t, tableFile, cells);
         }, "Fields with blanks next to the procedure, e.g. reaction time, Rf, column conditions"),

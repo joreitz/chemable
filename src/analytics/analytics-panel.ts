@@ -13,13 +13,14 @@ import { uiState } from "../core/ui-state";
 import { askText } from "../ui/prompt";
 import { CompoundData, DataEntry, MethodDef, FieldDef, newId, AttachedFile } from "./model";
 import { allMethods, methodById, onMethodsChanged } from "./methods";
-import { lineHtml, htmlToText, dataParagraph, resolvedValues } from "./format";
+import { lineHtml, htmlToText, dataParagraph, resolvedValues, eluentSettings, setEluentSettings, EluentSettings } from "./format";
 import { parseSiText } from "./parse-text";
 import { importPath, spectrumFor } from "./importers";
 import { listData, loadData, saveData, filePath, removeFile, hasContent } from "./store";
 import { openMethodEditor } from "./method-editor";
 import { openLayoutEditor, openSiDocument, copyCompoundBlock } from "./si-document";
 import { drawOverview, CompoundInfo } from "./overview";
+import { matchIons, msTolerance, setMsTolerance, IonMatch } from "./mass";
 
 const ROOT_ID = "chem-analytics";
 const css = <T extends HTMLElement>(el: T, s: string) => { el.style.cssText = s; return el; };
@@ -318,6 +319,14 @@ function drawMain(main: HTMLElement, onCount: () => void, focusId?: string) {
         fieldsEl.appendChild(grid);
         let tablePicker: ((x: number) => void) | null = null;
         const auto = resolvedAuto(m, e);
+        const inputs = new Map<string, HTMLInputElement>();
+        // Berechnete Felder (Ionenformel, m/z …) neu vorschlagen, wenn sich etwas ändert
+        const refreshAuto = () => {
+            const a = resolvedAuto(m, e);
+            for (const f of m.fields) { const i = inputs.get(f.key); if (i && f.auto) i.placeholder = typeof a[f.key] === "string" && a[f.key] ? a[f.key] as string : f.placeholder ?? ""; }
+            msHint?.();
+        };
+        let msHint: (() => void) | null = null;
         for (const f of m.fields) {
             if (f.type === "image") continue;
             if (f.type === "table") {
@@ -338,10 +347,14 @@ function drawMain(main: HTMLElement, onCount: () => void, focusId?: string) {
                 for (const o of f.options) { const op = h("option"); op.value = o; dl.appendChild(op); }
                 wrap.appendChild(dl); inp.setAttribute("list", dl.id);
             }
-            inp.oninput = () => { e.values[f.key] = inp.value; refreshLine(); scheduleSave(); };
+            inp.oninput = () => { e.values[f.key] = inp.value; refreshAuto(); refreshLine(); scheduleSave(); };
+            inputs.set(f.key, inp);
             wrap.appendChild(inp);
+            if (f.key === "eluent") wrap.appendChild(eluentLink(() => { refreshLine(); }));
             grid.appendChild(wrap);
         }
+        if (inputs.has("found") && inputs.has("ion")) msHint = massInterpreter(m, e, inputs, fieldsEl, () => { refreshAuto(); refreshLine(); scheduleSave(); });
+        msHint?.();
         const spectral = m.fields.some(f => f.type === "table" || f.type === "image") || e.files.length > 0;
         if (spectral) {
             const two = h("div", "display:grid;grid-template-columns:minmax(240px, 40%) minmax(0, 1fr);gap:16px;align-items:start;");
@@ -439,6 +452,76 @@ function drawMain(main: HTMLElement, onCount: () => void, focusId?: string) {
 }
 
 // Platzhalter berechneter Felder (Formel, Masse) für die Anzeige
+// Laufmittel: Standard-System und Kürzel bearbeiten ("default = CyH/EtOAc", "ep = pentane/Et2O")
+function eluentLink(changed: () => void): HTMLElement {
+    const a = h("a", LINK + "font-size:10.5px;align-self:flex-start;", "Shortcuts…");
+    a.title = "Default system for bare ratios (10:1) and your own abbreviations (ep → pentane/Et2O)";
+    a.onclick = async ev => {
+        ev.preventDefault();
+        const st = eluentSettings();
+        const text = [`default = ${st.base}`, ...Object.entries(st.abbr).map(([k, v]) => `${k} = ${v}`)].join("\n");
+        const r = await askText({ title: "Eluent shortcuts", multiline: true, allowEmpty: true, value: text, ok: "Save",
+            placeholder: "default = CyH/EtOAc\nep = pentane/Et2O\nTM = toluene/MTBE",
+            hint: "\"default\" is used when only a ratio is typed (10:1 → CyH/EtOAc 10:1). Other lines: abbreviation = eluent, used as the first word (ep 20:1 → pentane/Et2O 20:1)." });
+        if (r === null) return;
+        const next: EluentSettings = { base: "", abbr: {} };
+        for (const line of r.split(/\r?\n/)) {
+            const m = /^\s*([^=:]+?)\s*[=:]\s*(.+?)\s*$/.exec(line);
+            if (!m) continue;
+            if (m[1].toLowerCase() === "default") next.base = m[2]; else next.abbr[m[1]] = m[2];
+        }
+        setEluentSettings(next);
+        changed();
+    };
+    return a;
+}
+
+// HRMS: gemessene Masse gegen die Ionen der Liste prüfen. Grün = innerhalb der Toleranz, rot = außerhalb.
+// Ohne gewähltes Ion wird das passende eingetragen; passt ein anderes besser, gibt es einen Vorschlag. Alles änderbar.
+function massInterpreter(m: MethodDef, e: DataEntry, inputs: Map<string, HTMLInputElement>, host: HTMLElement, changed: () => void): () => void {
+    const hint = h("div", "font-size:11.5px;color:#555;margin-top:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;");
+    host.appendChild(hint);
+    const ions = m.fields.find(f => f.key === "ion")?.options?.filter(Boolean) ?? [];
+    const found = inputs.get("found")!, ionIn = inputs.get("ion")!;
+    const update = () => {
+        hint.innerHTML = ""; found.style.background = ""; found.style.borderColor = "";
+        const formula = currentInfo?.formula?.trim();
+        const v = parseFloat(String(e.values.found ?? "").replace(",", "."));
+        if (!formula || !Number.isFinite(v) || v <= 0) return;
+        const tol = msTolerance();
+        const all = matchIons(formula, v, ions);
+        if (!all.length) return;
+        let cur = all.find(x => x.ion === String(e.values.ion ?? "").trim());
+        if (!cur && !String(e.values.ion ?? "").trim() && Math.abs(all[0].ppm) <= tol) {
+            e.values.ion = all[0].ion; ionIn.value = all[0].ion; cur = all[0]; setTimeout(changed, 0);
+        }
+        const ok = (x: IonMatch) => Math.abs(x.ppm) <= tol;
+        const fmtP = (x: IonMatch) => `${x.ppm >= 0 ? "+" : "−"}${Math.abs(x.ppm).toFixed(1)} ppm`;
+        if (cur) {
+            found.style.background = ok(cur) ? "#eaf7ef" : "#fdeeee"; found.style.borderColor = ok(cur) ? "#62b37f" : "#d97a7a";
+            hint.appendChild(h("span", `color:${ok(cur) ? "#2a7a4f" : "#b03a3a"};font-weight:600;`, `${cur.ion}: calcd ${cur.mz.toFixed(4)}, Δ ${fmtP(cur)}`));
+        }
+        const best = all[0];
+        if (ok(best) && (!cur || (best.ion !== cur.ion && !ok(cur)))) {
+            const use = h("a", LINK, `Use ${best.ion} (Δ ${fmtP(best)})`);
+            use.title = `calcd ${best.mz.toFixed(4)} for ${best.formula}`;
+            use.onclick = () => { e.values.ion = best.ion; ionIn.value = best.ion; changed(); };
+            hint.appendChild(use);
+        } else if (!ok(best) && !cur) {
+            hint.appendChild(h("span", "color:#b03a3a;", `No ion within ±${tol} ppm (closest ${best.ion}, Δ ${fmtP(best)})`));
+        }
+        const t = h("a", LINK + "color:#888;", `±${tol} ppm`);
+        t.title = "Tolerance for the match – click to change";
+        t.onclick = async () => {
+            const r = await askText({ title: "Mass tolerance (ppm)", value: String(tol), ok: "Save" });
+            const x = r ? parseFloat(r.replace(",", ".")) : NaN;
+            if (x > 0) { setMsTolerance(x); update(); }
+        };
+        hint.appendChild(t);
+    };
+    return update;
+}
+
 function resolvedAuto(m: MethodDef, e: DataEntry) { return resolvedValues(m, e, { formula: currentInfo?.formula }); }
 
 // Großansicht eines Bildes (auch für die Reaktionskontrolle in der Ansatztabelle)

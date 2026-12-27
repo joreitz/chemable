@@ -9,6 +9,7 @@ import { generateSVG } from "../export";
 import { uiState } from "../core/ui-state";
 import { CompoundData, DataEntry, MethodDef, newId } from "./model";
 import { allMethods, methodById } from "./methods";
+import { stereoFacts } from "../chemistry/stereo-centers";
 import { listData, loadData, saveData, loadOverview, saveOverview, OverviewSettings, hasContent } from "./store";
 
 export interface CompoundInfo { name: string; formula: string; mw: number | null; key?: string; compound?: Compound }
@@ -43,6 +44,21 @@ export function settings(): OverviewSettings {
     const used = new Set(listData().flatMap(d => d.entries.map(e => e.method)));
     const cols = [...DEFAULT_COLUMNS, ...allMethods().map(m => m.id).filter(id => used.has(id) && !DEFAULT_COLUMNS.includes(id))];
     return { columns: cols, starred: [] };
+}
+
+// Aus der Struktur: Stereozentren (für den Drehwert) und NMR-aktive Heterokerne (für "Other nucleus NMR")
+const HETERO = new Set(["F", "P", "B", "Si", "N", "Se", "Sn", "Pt", "Li", "Al"]);
+const factsCache = new Map<string, { possible: number; defined: number; hetero: boolean }>();
+function factsOf(c: CompoundInfo): { possible: number; defined: number; hetero: boolean } | null {
+    const o = c.compound?.occurrences.find(q => q.atoms.length);
+    if (!o) return null;
+    const k = `${o.file}|${o.id}|${o.atoms.length}|${o.bonds.length}|${o.bonds.filter(b => b.type === 5 || b.type === 6).length}`;
+    if (!factsCache.has(k)) {
+        const els = new Set(o.atoms.map(a => a.element));
+        const fromFormula = (o.formula || c.formula || "").normalize("NFKD").match(/[A-Z][a-z]?/g) ?? [];
+        factsCache.set(k, { ...stereoFacts(o.atoms, o.bonds), hetero: [...els, ...fromFormula].some(e => HETERO.has(e)) });
+    }
+    return factsCache.get(k)!;
 }
 
 export function drawOverview(el: HTMLElement, list: CompoundInfo[], open: (c: CompoundInfo, method?: string) => void) {
@@ -129,6 +145,7 @@ export function drawOverview(el: HTMLElement, list: CompoundInfo[], open: (c: Co
         const td = h("td", "text-align:center;padding:2px 4px;min-width:64px;");
         const entries = dataOf(c)?.entries.filter(e => e.method === m.id) ?? [];
         const vf = valueField(m);
+        const facts = factsOf(c);
         if (vf) {
             // Zahlenwert direkt bearbeiten
             const inp = h("input", "width:72px;border:1px solid transparent;border-radius:4px;padding:3px 4px;text-align:center;font-size:12.5px;background:transparent;");
@@ -136,6 +153,11 @@ export function drawOverview(el: HTMLElement, list: CompoundInfo[], open: (c: Co
             inp.value = e0 && typeof e0.values[vf.key] === "string" ? e0.values[vf.key] as string : "";
             inp.placeholder = e0 ? "○" : "";
             inp.title = `${m.label}${vf.unit ? ` (${vf.unit})` : ""} – type the value · Double-click: all fields`;
+            // Drehwert: ohne mögliche Stereozentren "–", ohne festgelegte (Keile) eine graue 0
+            if (m.id === "rotation" && facts && !e0) {
+                if (!facts.possible) { inp.placeholder = "–"; inp.title = "No stereocentre in the structure – " + inp.title; }
+                else if (!facts.defined) { inp.placeholder = "0"; inp.title = "No stereocentre drawn with wedges (racemic?) – " + inp.title; }
+            }
             inp.onfocus = () => { inp.style.borderColor = "#3d6be0"; inp.style.background = "#fff"; };
             inp.onblur = () => { inp.style.borderColor = "transparent"; inp.style.background = "transparent"; commit(); };
             inp.onkeydown = ev => { ev.stopPropagation(); if (ev.key === "Enter") inp.blur(); if (ev.key === "Escape") { inp.value = last; inp.blur(); } };
@@ -161,6 +183,7 @@ export function drawOverview(el: HTMLElement, list: CompoundInfo[], open: (c: Co
         const mark = h("span", "display:inline-block;min-width:30px;padding:3px 0;border-radius:4px;cursor:pointer;user-select:none;");
         if (done) { mark.textContent = done > 1 ? `✓${done}` : "✓"; mark.style.color = "#2a7a4f"; mark.style.fontWeight = "700"; mark.title = "Data entered – click to open"; }
         else if (entries.length) { mark.textContent = "○"; mark.style.color = "#c27c0e"; mark.title = "Measured, no data entered yet – click to unmark, double-click to open"; }
+        else if (m.id === "nmr-x" && facts && !facts.hetero) { mark.textContent = "–"; mark.style.color = "#c9ccd2"; mark.title = "No F, P, B, Si, N, Sn … in the structure – click to mark as measured anyway"; }
         else { mark.textContent = "·"; mark.style.color = "#d0d3d9"; mark.title = "Not measured – click to mark as measured"; }
         td.onmouseenter = () => td.style.background = "#f5f8ff"; td.onmouseleave = () => td.style.background = "";
         let clickTimer: ReturnType<typeof setTimeout> | undefined;

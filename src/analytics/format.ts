@@ -60,10 +60,48 @@ function formatOf(f: FieldDef | undefined, key: string): FieldDef["format"] {
     if (key === "nucleus") return "nucleus";
     return undefined;
 }
+// Laufmittel (Rf): Standard-System für reine Verhältnisse ("10:1" → "CyH/EtOAc 10:1") und eigene Kürzel
+// ("ep 20:1" → "pentane/Et2O 20:1"). Gespeichert in localStorage, bearbeitet in der Rf-Karte.
+export interface EluentSettings { base: string; abbr: Record<string, string> }
+const ELUENT_KEY = "chemable-eluents";
+export function eluentSettings(): EluentSettings {
+    try { const x = JSON.parse(localStorage.getItem(ELUENT_KEY) ?? "{}"); return { base: x.base ?? "", abbr: x.abbr ?? {} }; }
+    catch { return { base: "", abbr: {} }; }
+}
+export function setEluentSettings(e: EluentSettings) { localStorage.setItem(ELUENT_KEY, JSON.stringify(e)); }
+export function expandEluent(v: string, st = eluentSettings()): string {
+    const t = v.trim();
+    if (!t) return t;
+    const m = /^(\S+)(\s+.*)?$/.exec(t)!;
+    const hit = Object.entries(st.abbr).find(([k]) => k.toLowerCase() === m[1].toLowerCase());
+    if (hit) return hit[1] + (m[2] ?? "");
+    if (st.base && /^[\d.,]+\s*[:/]\s*[\d.,]+(\s*[:/]\s*[\d.,]+)*$/.test(t)) return `${st.base} ${t}`;
+    return t;
+}
+
 function fmtValue(v: string, f: FieldDef | undefined, key: string): string {
+    if (key === "eluent") {
+        // Formeln im Laufmittel tiefstellen (Et2O, CH2Cl2), das Verhältnis am Ende nicht
+        const m = /^(.*?)(\s*[\d.,]+(?:\s*[:/]\s*[\d.,]+)+\s*)?$/.exec(expandEluent(v))!;
+        return esc(m[1]).replace(/([A-Za-z\)])(\d+)/g, "$1<sub>$2</sub>") + esc(m[2] ?? "");
+    }
     const fm = formatOf(f, key);
     return fm === "solvent" ? fmtSolvent(v) : fm === "formula" ? fmtFormula(v) : fm === "ion" ? fmtIon(v) : fm === "nucleus" ? fmtNucleus(v)
         : esc(v).replace(/(\d)\s*[-–]\s*(\d)/g, "$1–$2").replace(/(^|[\s(=,;])-(?=\d)/g, "$1−");
+}
+
+// Zuordnung als reine Nummern ("2, 3, 4", "6'") → "H-2, H-3, H-4" (¹H) bzw. "C-2 …" (¹³C); alles andere bleibt
+function fmtAssign(s: string, method: string): string {
+    const pre = method === "nmr-1h" ? "H" : method === "nmr-13c" ? "C" : null;
+    if (!pre || !/^\d+[a-z]?['′″]*(?:\s*,\s*\d+[a-z]?['′″]*)*$/.test(s.trim())) return s;
+    return s.trim().split(/\s*,\s*/).map(x => `${pre}-${x}`).join(", ");
+}
+// Kopplungen mit Angabe der Kerne: "3J2,3 = 7.2", "3J(2-3) 7.2", "4J = 1.5" → ³J₂,₃ = 7.2 (Hz hängt die Vorlage an)
+function fmtCoupling(s: string): string {
+    if (!/\dJ/.test(s.replace(/\s+/g, ""))) return s;
+    return s.replace(/(\d)\s*J\s*(?:\(\s*)?([A-Za-z]{0,2}\d+[a-z]?['′]*\s*[,–-]\s*[A-Za-z]{0,2}\d+[a-z]?['′]*)?(?:\s*\))?\s*(?:=\s*)?/g,
+        (_w, n: string, sub?: string) => `<sup>${n}</sup><i>J</i>${sub ? `<sub>${sub.replace(/\s+/g, "").replace(/[–-]/, ",")}</sub>` : ""} = `)
+        .replace(/ = (?=$|[,;])/g, "");
 }
 
 export interface LineContext { formula?: string }
@@ -178,10 +216,12 @@ export function lineHtml(m: MethodDef, e: DataEntry, ctx: LineContext = {}): str
                     let c = (r[ci] ?? "").trim();
                     // Dezimalkomma: Zahlenlisten in einer Zelle (J = 8.0, 2.0) mit ";" trennen
                     if (style.decimal === ",") c = c.replace(/(\d)\s*,\s+(?=[−-]?\d)/g, "$1; ");
-                    return c ? fmtValue(c, undefined, ck) : null;
+                    if (!c) return null;
+                    const out = fmtValue(c, undefined, ck);
+                    return ck === "assign" ? fmtAssign(out, m.id) : ck === "J" ? fmtCoupling(out) : out;
                 }
                 return scalar(ck);
-            }).html).join(style.decimal === "," && (f.join ?? ", ") === ", " ? "; " : f.join ?? ", ");
+            }).html.replace(/<i>J<\/i> = (?=<sup>\d<\/sup><i>J<\/i>)/g, "")).join(style.decimal === "," && (f.join ?? ", ") === ", " ? "; " : f.join ?? ", ");
         }
         if (f?.type === "image") return null;
         return scalar(key);

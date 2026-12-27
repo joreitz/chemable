@@ -83,3 +83,17 @@ export function eaCalcd(formula: string, elements = ["C", "H", "N", "S"]): strin
     const total = massOf(c as any); if (!total) return "";
     return elements.filter(e => c[e]).map(e => `${e}, ${((massOf({ [e]: c[e] } as any) ?? 0) / total * 100).toFixed(2)}`).join("; ");
 }
+
+// Massen-Interpreter: gemessene m/z gegen alle Ionen der Liste, sortiert nach |Δ ppm|
+export interface IonMatch { ion: string; formula: string; mz: number; ppm: number }
+export function matchIons(formula: string, found: number, ions: string[]): IonMatch[] {
+    const out: IonMatch[] = [];
+    for (const ion of ions) {
+        const r = ionOf(formula, ion);
+        if (r) out.push({ ion, formula: r.formula, mz: r.mz, ppm: (found - r.mz) / r.mz * 1e6 });
+    }
+    return out.sort((a, b) => Math.abs(a.ppm) - Math.abs(b.ppm));
+}
+const TOL_KEY = "chemable-ms-tolerance";
+export const msTolerance = () => { const v = parseFloat(localStorage.getItem(TOL_KEY) ?? ""); return v > 0 ? v : 5; };
+export const setMsTolerance = (v: number) => localStorage.setItem(TOL_KEY, String(v));
