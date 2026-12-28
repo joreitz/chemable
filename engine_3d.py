@@ -2,7 +2,7 @@ import sys
 import json
 from rdkit import Chem
 from rdkit.Chem import rdMolDescriptors
-from rdkit.Chem import AllChem, rdDepictor
+from rdkit.Chem import AllChem, rdDepictor, rdCoordGen
 from rdkit.Geometry import Point3D
 
 def read_molfile(path):
@@ -58,11 +58,20 @@ def uneven_bonds(mol):
 def compute_2d(mol):
     # CoordGen (schöne Ringe, Makrozyklen auf dem Wabengitter) und RDKits klassisches Layout; genommen wird
     # das, das E/Z einhält und die gleichmäßigeren Bindungen hat (CoordGen verzieht Metallkomplexe), bei Gleichstand CoordGen
+    # Reihenfolge: CoordGen, CoordGen mit gröberem Minimierer (große Polyen-Makrolide wie Pentamycin: sonst
+    # gedehnte Bindungen), klassisches Layout
     want = ez_bonds(mol)
     best = None
-    for coordgen in (True, False):
-        rdDepictor.SetPreferCoordGen(coordgen)
-        res = rdDepictor.Compute2DCoords(mol)
+    for kind in ("coordgen", "coordgen-coarse", "classic"):
+        if kind == "classic":
+            rdDepictor.SetPreferCoordGen(False)
+            res = rdDepictor.Compute2DCoords(mol)
+        else:
+            p = rdCoordGen.CoordGenParams()
+            if kind == "coordgen-coarse":
+                p.minimizerPrecision = p.minimizerPrecision * 10
+            res = rdCoordGen.AddCoords(mol, p)
+            res = 0 if res is None else res
         score = (0 if layout_keeps_ez(mol, want) else 1,) + uneven_bonds(mol)
         if best is None or score < best[0]:
             best = (score, res, Chem.Conformer(mol.GetConformer()))
