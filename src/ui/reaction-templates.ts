@@ -2,6 +2,7 @@
 // Reaktionsvorlagen: Reagenzien, Katalysatoren, Lösungsmittel (mit Äquivalenten) und Bedingungen einer Tabelle
 // als Datei in <Benutzerdaten>/reactions. Angewendet auf gezeichnetes Edukt und Produkt entsteht der Pfeil
 // mit dem Reagenzientext und – über "Fill from drawing" – eine Tabelle mit den richtigen Äquivalenten.
+import { readYamlFile, writeYamlFile } from "../io/yaml";
 import * as fs from "fs";
 import * as path from "path";
 import { ipcRenderer } from "electron";
@@ -20,7 +21,7 @@ const README = `Chemable reaction templates
 Each .chemreaction file is one reaction type: reagents, catalysts and solvents with their equivalents,
 plus the conditions. Save one from a reaction table (More > Save as reaction template), apply it with
 Data > Apply reaction template after drawing the starting material and the product.
-The files are plain JSON – you can copy them to colleagues.
+The files are plain text (YAML) – you can read and edit them and copy them to colleagues.
 `;
 const STARTERS: Omit<ReactionTemplate, "type" | "version">[] = [
     { name: "TBS protection", items: [{ name: "TBSCl", role: "reagent", equiv: 1.2 }, { name: "Imidazole", role: "reagent", equiv: 2.5 },
@@ -53,7 +54,7 @@ export const openTemplatesFolder = () => { if (dir) ipcRenderer.invoke("open-pat
 function writeTemplate(t: ReactionTemplate) {
     if (!dir) throw new Error("No templates folder");
     const { file, ...data } = t;
-    fs.writeFileSync(path.join(dir, safe(t.name) + ".chemreaction"), JSON.stringify(data, null, 1), "utf8");
+    writeYamlFile(path.join(dir, safe(t.name) + ".chemreaction"), data);
 }
 
 export function listTemplates(): ReactionTemplate[] {
@@ -61,8 +62,8 @@ export function listTemplates(): ReactionTemplate[] {
     const out: ReactionTemplate[] = [];
     for (const f of fs.readdirSync(dir).filter(f => f.toLowerCase().endsWith(".chemreaction")).sort()) {
         try {
-            const d = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
-            if (d.type === "chemable-reaction" && Array.isArray(d.items)) out.push({ ...d, name: d.name || f.replace(/\.chemreaction$/i, ""), file: path.join(dir, f) });
+            const d = readYamlFile(path.join(dir, f));
+            if (d?.type === "chemable-reaction" && Array.isArray(d.items)) out.push({ ...d, name: d.name || f.replace(/\.chemreaction$/i, ""), file: path.join(dir, f) });
         } catch { /* kaputte Datei überspringen */ }
     }
     return out;

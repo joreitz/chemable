@@ -242,7 +242,7 @@ if (embedId) {
 }
 initHelpGuide({ firstStartHint: !embedId && !cliMode });
 // Stil zusätzlich als Datei, damit die Kommandozeile ihn auch bei laufendem Chemable lesen kann
-if (!cliMode) ipcRenderer.invoke("get-user-data-path").then((dir: string) => uiState.setStyleMirror(nodePath.join(dir, "style.json"))).catch(() => {});
+if (!cliMode) ipcRenderer.invoke("get-user-data-path").then((dir: string) => uiState.setStyleMirror(nodePath.join(dir, "style.yaml"))).catch(() => {});
 
 // View → Interface size: Schrift und Bedienelemente größer/kleiner, die Zeichnung bleibt gleich groß
 function initUiSizeControl() {

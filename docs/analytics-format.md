@@ -1,6 +1,6 @@
 # Chemable analytics: data format and plugin interface
 
-Chemable stores analytical data per compound inside the project folder. Everything is plain JSON plus the
+Chemable stores analytical data per compound inside the project folder. Everything is plain text (YAML) plus the
 original files, so other tools (or an analytics library) can read and write it.
 
 ## Folder layout
@@ -8,43 +8,44 @@ original files, so other tools (or an analytics library) can read and write it.
 ```
 <project>/
   analytics/
-    overview.json             columns and ★ compounds of the overview table (shared by everyone using the folder)
+    overview.yaml             columns and ★ compounds of the overview table (shared by everyone using the folder)
     _rxn_<table>/             reaction control files of a reaction table (listed in the table under "control")
     <compound name>/          one folder per compound (name as in Chemable, e.g. "2" or "ethyl benzoate")
-      data.json               the entries (format below)
+      data.yaml               the entries (format below)
       ethylbenzoate-11/       attached files, copied in: TopSpin experiment folders, .jdx, .pdf, .png, .mnova …
       11.preview.svg          preview pictures made by Chemable (spectrum plots, PDF page 1 as PNG)
 ```
 
+Files from older versions (data.json, overview.json, methods as .json) are still read; Chemable writes YAML
+when it saves and removes the old JSON file. YAML is a superset of JSON, so tools may also write JSON.
+
 If a compound is renamed, Chemable finds its folder again by `key` (a hash of the canonical SMILES) and renames it.
 
-## data.json
+## data.yaml
 
-```json
-{
-  "type": "chemable-analytics",
-  "version": 1,
-  "compound": "2",
-  "key": "47e1358e0da3",
-  "smiles": "CCOC(=O)c1ccccc1",
-  "formula": "C₉H₁₀O₂",
-  "entries": [
-    {
-      "id": "k3j2h1",
-      "method": "nmr-1h",
-      "values": {
-        "freq": "400",
-        "solvent": "CDCl3",
-        "peaks": [["8.05", "d", "7.6", "2", ""], ["4.38", "q", "7.1", "2", "OCH2"]]
-      },
-      "files": [
-        { "file": "spec.pdf", "original": "/home/…/spec.pdf", "kind": "pdf", "preview": "spec.preview.png" }
-      ],
-      "created": 1766600000000,
-      "hidden": false
-    }
-  ]
-}
+```yaml
+type: chemable-analytics
+version: 1
+compound: '2'
+key: 47e1358e0da3
+smiles: CCOC(=O)c1ccccc1
+formula: C₉H₁₀O₂
+entries:
+- id: k3j2h1
+  method: nmr-1h
+  values:
+    freq: '400'
+    solvent: CDCl3
+    peaks:
+    - ['8.05', d, '7.6', '2', '']
+    - ['4.38', q, '7.1', '2', OCH2]
+  files:
+  - file: spec.pdf
+    original: /home/…/spec.pdf
+    kind: pdf
+    preview: spec.preview.png
+  created: 1766600000000
+  hidden: false
 ```
 
 - `values`: one string per field; table fields are rows × columns in the order of the method's `columns`.
@@ -52,22 +53,29 @@ If a compound is renamed, Chemable finds its folder again by `key` (a hash of th
 - `hidden: true` keeps the entry out of the SI.
 - An entry with no values and no files means "measured, not entered yet" (○ in the overview). It gives no SI line.
 
-`overview.json`:
+`overview.yaml`:
 
-```json
-{ "columns": ["nmr-1h", "nmr-13c", "hrms", "ir", "rf", "mp"], "starred": ["2", "3a"], "onlyStarred": false }
+```yaml
+columns: [nmr-1h, nmr-13c, hrms, ir, rf, mp]
+starred: ['2', 3a]
+onlyStarred: false
 ```
 
 `starred` holds compound keys (name, lower case, spaces trimmed).
 
 ## Style
 
-The look of the SI lines is set once in Analytics → Style… and stored with the layout in `<userData>/si-layout.json`
+The look of the SI lines is set once in Analytics → Style… and stored with the layout in `<userData>/si-layout.yaml`
 under `style`:
 
-```json
-{ "decimal": ",", "nmrHyphen": true, "deltaEq": true, "colon": true, "assignments": true, "sep": "<br>",
-  "order": ["nmr-1h", "nmr-13c", "ir", "hrms", "mp", "rf"] }
+```yaml
+decimal: ','
+nmrHyphen: true
+deltaEq: true
+colon: true
+assignments: true
+sep: <br>
+order: [nmr-1h, nmr-13c, ir, hrms, mp, rf]
 ```
 
 It is applied after a method's `line` template: decimal comma (number lists then use ";"), "¹H-NMR", "δ =",
@@ -78,24 +86,36 @@ and their order. Method templates therefore stay in the international form.
 
 A method describes the fields of a measurement and the SI line. Built-in ids: `nmr-1h`, `nmr-13c`, `nmr-x`,
 `nmr-2d`, `ir`, `hrms`, `ms`, `uvvis`, `fluor`, `cd`, `epr`, `mp`, `rf`, `rotation`, `ea`, `xray`, `other`.
-Your own methods are JSON files in `<user data>/analytics-methods/` (Analytics → Methods… → Open folder) and
+Your own methods are YAML files in `<user data>/analytics-methods/` (Analytics → Methods… → Open folder) and
 replace built-in methods with the same id.
 
-```json
-{
-  "id": "my-dsc",
-  "label": "DSC",
-  "group": "Thermal",
-  "fields": [
-    { "key": "rate", "label": "Heating rate", "type": "number", "unit": "K/min" },
-    { "key": "tg", "label": "Tg", "type": "text" },
-    { "key": "events", "label": "Events", "type": "table",
-      "columns": [{ "key": "t", "label": "T (°C)" }, { "key": "kind", "label": "Event", "options": ["endo", "exo"] }],
-      "row": "{t}[ ({kind})]", "join": ", " },
-    { "key": "trace", "label": "Thermogram", "type": "image" }
-  ],
-  "line": "DSC ({rate} K/min) <i>T</i><sub>g</sub> = {tg} °C[, {events}]"
-}
+```yaml
+id: my-dsc
+label: DSC
+group: Thermal
+fields:
+- key: rate
+  label: Heating rate
+  type: number
+  unit: K/min
+- key: tg
+  label: Tg
+  type: text
+- key: events
+  label: Events
+  type: table
+  columns:
+  - key: t
+    label: T (°C)
+  - key: kind
+    label: Event
+    options: [endo, exo]
+  row: '{t}[ ({kind})]'
+  join: ', '
+- key: trace
+  label: Thermogram
+  type: image
+line: DSC ({rate} K/min) <i>T</i><sub>g</sub> = {tg} °C[, {events}]
 ```
 
 Field types: `text`, `number`, `choice` (with `options`), `table` (with `columns`, `row`, `join`), `image`.

@@ -1,6 +1,7 @@
 // src/io/tables.ts
-// Ansatztabellen (.chemtable): Datenmodell, Laden/Speichern und Stöchiometrie-Rechnung.
+// Ansatztabellen (.chemtable, YAML; ältere Tabellen im JSON-Format lassen sich weiter öffnen): Datenmodell, Laden/Speichern und Stöchiometrie-Rechnung.
 // Einheiten: n in mmol, m in mg, V in mL, c in mol/L, ρ in g/mL, M in g/mol.
+import { readYamlFile, writeYamlFile } from "./yaml";
 import * as fs from "fs";
 import { parseLabel } from "../chemistry/formula";
 
@@ -49,12 +50,12 @@ export function newRow(role: Role = "reactant", name = ""): TableRow {
 }
 
 export function readTable(p: string): ReactionTable {
-    const d = JSON.parse(fs.readFileSync(p, "utf8"));
-    if (d.type !== "chemable-table") throw new Error("not a Chemable table");
+    const d = readYamlFile(p);
+    if (d?.type !== "chemable-table") throw new Error("not a Chemable table");
     return { ...emptyTable(""), ...d, rows: (d.rows ?? []).map((r: TableRow) => ({ ...r, driver: r.driver ?? "equiv" })) };
 }
 export function writeTable(p: string, t: ReactionTable) {
-    fs.writeFileSync(p, JSON.stringify(t, null, 1), "utf8");
+    writeYamlFile(p, t);
 }
 
 // --- Rechnung ---

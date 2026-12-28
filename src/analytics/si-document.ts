@@ -3,6 +3,7 @@
 // wie Überschrift, Strukturbild, Durchführung (aus der Ansatztabelle), Datenzeilen, einzelne Methode,
 // freier Text, Spektren; jeweils ganze oder halbe Breite. Das Dokument setzt alle Verbindungen mit Daten
 // in diese Vorlage – Drucken, PDF, Kopieren für Word.
+import { readYamlFile, writeYamlFile, firstExisting } from "../io/yaml";
 import * as fs from "fs";
 import * as path from "path";
 import { ipcRenderer, clipboard } from "electron";
@@ -42,12 +43,20 @@ export const DEFAULT_LAYOUT: Layout = {
 };
 
 let layoutFile = "";
-export function initLayout(userData: string) { layoutFile = path.join(userData, "si-layout.json"); setLineStyle(loadLayout().style); }
+let oldLayoutFile = "";
+export function initLayout(userData: string) {
+    layoutFile = path.join(userData, "si-layout.yaml"); oldLayoutFile = path.join(userData, "si-layout.json");
+    setLineStyle(loadLayout().style);
+}
 export function loadLayout(): Layout {
-    try { const l = JSON.parse(fs.readFileSync(layoutFile, "utf8")); if (Array.isArray(l.blocks)) return { ...DEFAULT_LAYOUT, ...l }; } catch { /* Standard */ }
+    try {
+        const f = firstExisting(layoutFile, oldLayoutFile);
+        const l = f ? readYamlFile(f) : null;
+        if (Array.isArray(l?.blocks)) return { ...DEFAULT_LAYOUT, ...l };
+    } catch { /* Standard */ }
     return JSON.parse(JSON.stringify(DEFAULT_LAYOUT));
 }
-export function saveLayout(l: Layout) { setLineStyle(l.style); if (layoutFile) fs.writeFileSync(layoutFile, JSON.stringify(l, null, 1)); }
+export function saveLayout(l: Layout) { setLineStyle(l.style); if (layoutFile) writeYamlFile(layoutFile, l, oldLayoutFile); }
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, style = "", text = ""): HTMLElementTagNameMap[K] {
     const el = document.createElement(tag); if (style) el.style.cssText = style; if (text) el.textContent = text; return el;

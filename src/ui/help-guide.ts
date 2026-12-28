@@ -200,16 +200,19 @@ const SECTIONS: Section[] = [
     },
     {
         id: "cli", title: "Command line and AI", where: "Terminal: chemable --scheme-help",
-        body: `<p>Chemable draws structures and reaction schemes from a short JSON description: compounds as SMILES or by name,
+        body: `<p>Chemable draws structures and reaction schemes from a short YAML (or JSON) description: compounds as SMILES or by name,
                <b>+</b>, and arrows with text above and below. The result is a PNG or SVG (editable later, like a copied structure)
                or a .chem drawing.</p>
-               <pre style="background:#f6f7f9;border-radius:6px;padding:8px 10px;font-size:12px;white-space:pre-wrap;">chemable --scheme reaction.json --out reaction.png
+               <pre style="background:#f6f7f9;border-radius:6px;padding:8px 10px;font-size:12px;white-space:pre-wrap;">chemable --scheme reaction.yaml --out reaction.png
 
-{"items": [
-  {"smiles": "CC(=O)c1ccccc1", "name": "Acetophenone"},
-  {"arrow": "forward", "above": "NaBH4", "below": "MeOH, 0 °C"},
-  {"smiles": "CC(O)c1ccccc1", "name": "1-Phenylethanol"}
-]}</pre>
+items:
+  - smiles: CC(=O)c1ccccc1
+    name: Acetophenone
+  - arrow: forward
+    above: NaBH4
+    below: MeOH, 0 °C
+  - smiles: CC(O)c1ccccc1
+    name: 1-Phenylethanol</pre>
                <ul><li>Works while Chemable is open and uses your saved style.</li>
                <li>AI assistants with a terminal: ask them to read <b>chemable --scheme-help</b> first; it describes the format and
                    reports formula and molar mass of each compound, so mistakes in SMILES show up.</li>

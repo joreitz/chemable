@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "electron-updater": "^6.3.9",
+    "js-yaml": "^4.3.3",
     "jspdf": "^4.2.0",
     "ml-matrix": "6.5.3",
     "nmr-simulation": "^1.0.21",

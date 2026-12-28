@@ -1,7 +1,7 @@
 // src/analytics/model.ts
 // Analytik zu einer Verbindung: Messmethoden (eingebaut oder selbst angelegt) beschreiben Felder und die
 // Textzeile fürs SI; Einträge enthalten die Werte und angehängte Dateien (Spektren als Bild/PDF, Rohdaten).
-// Ablage im Projektordner: analytics/<Name>/data.json + Dateien daneben. Format: docs/analytics-format.md
+// Ablage im Projektordner: analytics/<Name>/data.yaml + Dateien daneben. Format: docs/analytics-format.md
 
 export type FieldType = "text" | "number" | "choice" | "table" | "image";
 export interface ColumnDef { key: string; label: string; options?: string[]; width?: number }

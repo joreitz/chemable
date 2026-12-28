@@ -1,5 +1,6 @@
 // src/analytics/methods.ts
 // Eingebaute Messmethoden. Eigene Methoden haben dasselbe Format und liegen in <userData>/analytics-methods.
+import { readYamlFile, writeYamlFile } from "../io/yaml";
 import * as fs from "fs";
 import * as path from "path";
 import { MethodDef, FieldDef } from "./model";
@@ -134,10 +135,12 @@ export function initMethods(userData: string) {
 function loadCustom() {
     custom = [];
     try {
-        for (const f of fs.readdirSync(methodsDir).filter(n => n.endsWith(".json"))) {
+        // .yaml vor .json (ältere Fassung derselben Methode)
+        const files = fs.readdirSync(methodsDir).filter(n => /\.(ya?ml|json)$/i.test(n)).sort((a, b) => Number(a.endsWith(".json")) - Number(b.endsWith(".json")));
+        for (const f of files) {
             try {
-                const m = JSON.parse(fs.readFileSync(path.join(methodsDir, f), "utf8")) as MethodDef;
-                if (m.id && m.label && Array.isArray(m.fields)) custom.push({ ...m, custom: true });
+                const m = readYamlFile(path.join(methodsDir, f)) as MethodDef;
+                if (m?.id && m.label && Array.isArray(m.fields) && !custom.some(c => c.id === m.id)) custom.push({ ...m, custom: true });
             } catch { /* kaputte Datei überspringen */ }
         }
     } catch { /* Ordner fehlt */ }
@@ -164,12 +167,14 @@ export const methodById = (id: string) => allMethods().find(m => m.id === id);
 export function saveCustomMethod(m: MethodDef) {
     fs.mkdirSync(methodsDir, { recursive: true });
     const clean = { ...m }; delete clean.custom;
-    fs.writeFileSync(path.join(methodsDir, `${m.id.replace(/[^\w.-]/g, "_")}.json`), JSON.stringify(clean, null, 1));
+    const base = path.join(methodsDir, m.id.replace(/[^\w.-]/g, "_"));
+    writeYamlFile(base + ".yaml", clean, base + ".json");
     loadCustom();
     listeners.forEach(f => f());
 }
 export function deleteCustomMethod(id: string) {
-    try { fs.unlinkSync(path.join(methodsDir, `${id.replace(/[^\w.-]/g, "_")}.json`)); } catch { /* weg */ }
+    for (const ext of [".yaml", ".yml", ".json"])
+        try { fs.unlinkSync(path.join(methodsDir, id.replace(/[^\w.-]/g, "_") + ext)); } catch { /* weg */ }
     loadCustom();
     listeners.forEach(f => f());
 }

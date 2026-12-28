@@ -1,10 +1,11 @@
 // src/analytics/store.ts
-// Ablage: <Projekt>/analytics/<Name>/data.json, angehängte Dateien im selben Ordner.
+// Ablage: <Projekt>/analytics/<Name>/data.yaml (früher data.json, wird beim Speichern ersetzt), angehängte Dateien im selben Ordner.
 // Wird eine Verbindung umbenannt, findet der Strukturschlüssel (key) den alten Ordner und benennt ihn um.
 import * as fs from "fs";
 import * as path from "path";
 import { project } from "../io/project";
 import { CompoundData, emptyData, AttachedFile } from "./model";
+import { readYamlFile, writeYamlFile, firstExisting } from "../io/yaml";
 
 const safe = (name: string) => name.trim().replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").replace(/^\.+/, "_") || "_";
 export const analyticsRoot = () => project.dir ? path.join(project.dir, "analytics") : null;
@@ -15,7 +16,9 @@ export function compoundFolder(name: string): string | null {
 
 function readData(dir: string): CompoundData | null {
     try {
-        const d = JSON.parse(fs.readFileSync(path.join(dir, "data.json"), "utf8"));
+        const f = firstExisting(path.join(dir, "data.yaml"), path.join(dir, "data.json"));
+        if (!f) return null;
+        const d = readYamlFile(f);
         return d?.type === "chemable-analytics" && Array.isArray(d.entries) ? d : null;
     } catch { return null; }
 }
@@ -39,13 +42,14 @@ export function onDataSaved(fn: () => void) { onSave.push(fn); }
 export interface OverviewSettings { columns: string[]; starred: string[]; onlyStarred?: boolean }
 export function loadOverview(): OverviewSettings | null {
     const r = analyticsRoot();
-    try { return r ? JSON.parse(fs.readFileSync(path.join(r, "overview.json"), "utf8")) : null; } catch { return null; }
+    const f = r ? firstExisting(path.join(r, "overview.yaml"), path.join(r, "overview.json")) : null;
+    try { return f ? readYamlFile(f) : null; } catch { return null; }
 }
 export function saveOverview(o: OverviewSettings) {
     const r = analyticsRoot();
     if (!r) return;
     fs.mkdirSync(r, { recursive: true });
-    fs.writeFileSync(path.join(r, "overview.json"), JSON.stringify(o, null, 1));
+    writeYamlFile(path.join(r, "overview.yaml"), o, path.join(r, "overview.json"));
 }
 // Hat ein Eintrag schon Inhalt (Werte oder Dateien)? Sonst ist er nur "gemessen" markiert.
 export function hasContent(e: { values: Record<string, string | string[][]>; files: unknown[] }): boolean {
@@ -77,7 +81,7 @@ export function saveData(d: CompoundData) {
     const dir = compoundFolder(d.compound);
     if (!dir) throw new Error("Open a project folder first (File → Open Folder).");
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "data.json"), JSON.stringify(d, null, 1));
+    writeYamlFile(path.join(dir, "data.yaml"), d, path.join(dir, "data.json"));
     cache = null;
     for (const fn of onSave) fn();
 }
@@ -90,7 +94,7 @@ export function copyIn(d: CompoundData, src: string, wantName?: string): string 
     const base = safe(wantName ?? path.basename(src));
     let name = base, i = 2;
     const ext = path.extname(base), stem = base.slice(0, base.length - ext.length);
-    while (fs.existsSync(path.join(dir, name)) || name === "data.json") name = `${stem}-${i++}${ext}`;
+    while (fs.existsSync(path.join(dir, name)) || name === "data.json" || name === "data.yaml") name = `${stem}-${i++}${ext}`;
     const st = fs.statSync(src);
     if (st.isDirectory()) fs.cpSync(src, path.join(dir, name), { recursive: true });
     else fs.copyFileSync(src, path.join(dir, name));

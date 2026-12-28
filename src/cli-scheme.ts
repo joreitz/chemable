@@ -2,24 +2,25 @@
 // Kommandozeile: "chemable --scheme schema.json --out bild.png" zeichnet ein Schema ohne sichtbares Fenster.
 // Gedacht für Skripte und KI-Assistenten; das Format beschreibt "chemable --scheme-help".
 // Läuft mit eigenem Chromium-Profil (<userData>/cli-profile, geht also auch, während Chemable offen ist) und liest
-// den Stil des Nutzers aus <userData>/style.json.
+// den Stil des Nutzers aus <userData>/style.yaml. Die Beschreibung darf YAML oder JSON sein.
 import { app, BrowserWindow } from "electron";
 import * as fs from "fs";
 import * as path from "path";
+import { parseYaml, readYamlFile, firstExisting } from "./io/yaml";
 
-export const SCHEME_HELP = `Chemable scheme CLI: draws structures and reaction schemes from a JSON description.
+export const SCHEME_HELP = `Chemable scheme CLI: draws structures and reaction schemes from a YAML or JSON description.
 
 Usage
-  chemable --scheme <file.json | - | '<json>'> [--out <file>]... [--report <file.json>]
+  chemable --scheme <file.yaml | file.json | - | '<text>'> [--out <file>]... [--report <file.json>]
   chemable --scheme-help
 
-  --scheme   the description: a JSON file, "-" for stdin, or the JSON itself
+  --scheme   the description: a YAML or JSON file, "-" for stdin, or the text itself
   --out      output file; the extension sets the format (repeat for several):
                .png   print-size picture at 768 dpi, like "Copy for Word"
                .svg   vector graphic
                .chem  Chemable drawing
              PNG and SVG carry the drawing, so Chemable (Open, Ctrl+V) and the Office add-ins can edit them later.
-             Default: <scheme file>.png, or scheme.png for stdin and inline JSON.
+             Default: <scheme file>.png, or scheme.png for stdin and inline text.
   --report   also write the report (see below) to a file
 
 Description
@@ -43,7 +44,17 @@ Items
       one string ("\\n" breaks lines) or a list of lines. Digits in formulas (NaBH4) become subscripts.
   Shorthand: a plain string is a SMILES, "->" a forward arrow without text.
 
-Example
+Example (YAML)
+  items:
+    - smiles: CC(=O)c1ccccc1
+      name: Acetophenone
+    - arrow: forward
+      above: NaBH4 (1.2 eq)
+      below: MeOH, 0 °C
+    - smiles: CC(O)c1ccccc1
+      name: 1-Phenylethanol
+
+The same in JSON
   {"items": [
     {"smiles": "CC(=O)c1ccccc1", "name": "Acetophenone"},
     {"arrow": "forward", "above": "NaBH4 (1.2 eq)", "below": "MeOH, 0 °C"},
@@ -54,7 +65,7 @@ Report (stdout, JSON)
   {"ok": true, "files": [...], "widthMm": ..., "heightMm": ...,
    "compounds": [{"item": 0, "name": ..., "smiles": <canonical>, "formula": "C8H8O", "mw": 120.15, "source": "smiles"}],
    "warnings": [], "errors": []}
-  Exit code 0 on success, 1 on errors (bad JSON, unknown item, SMILES RDKit cannot read, name not found).
+  Exit code 0 on success, 1 on errors (unreadable description, unknown item, SMILES RDKit cannot read, name not found).
 
 Tips for AI assistants
   - Check "formula" in the report against the compound you meant; fix the SMILES if it differs.
@@ -111,22 +122,26 @@ export async function runSchemeCli(indexHtml: string, prep: CliPrep) {
     setTimeout(() => fail("timed out after 120 s"), 120000);
 
     const src = values("--scheme")[0];
-    if (!src) return fail("--scheme needs a JSON file, - for stdin, or the JSON itself (see --scheme-help)");
-    const inline = /^\s*[{[]/.test(src);
+    if (!src) return fail("--scheme needs a YAML or JSON file, - for stdin, or the description itself (see --scheme-help)");
+    // Text statt Dateiname: JSON-Klammer, mehrere Zeilen oder "schlüssel: wert" ohne passende Datei
+    const inline = /^\s*[{[]/.test(src) || src.includes("\n") || (/^\s*\w+\s*:\s/.test(src) && !fs.existsSync(path.resolve(base, src)));
     let text: string;
     try { text = src === "-" ? await readStdin() : inline ? src : fs.readFileSync(path.resolve(base, src), "utf8"); }
     catch (e) { return fail(`cannot read ${src}: ${(e as Error).message}`); }
     let spec: unknown;
-    try { spec = JSON.parse(text); } catch (e) { return fail("the description is not valid JSON: " + (e as Error).message); }
+    try { spec = parseYaml(text); } catch (e) { return fail("the description is neither valid YAML nor JSON: " + (e as Error).message); }
 
     let outs = values("--out").map(o => path.resolve(base, o));
-    if (!outs.length) outs = [src === "-" || inline ? path.resolve(base, "scheme.png") : path.resolve(base, src).replace(/\.json$/i, "") + ".png"];
+    if (!outs.length) outs = [src === "-" || inline ? path.resolve(base, "scheme.png") : path.resolve(base, src).replace(/\.(json|ya?ml)$/i, "") + ".png"];
     const kindOf = (f: string) => path.extname(f).slice(1).toLowerCase();
     const bad = outs.find(o => !["png", "svg", "chem"].includes(kindOf(o)));
     if (bad) return fail(`unknown output type for ${bad} (use .png, .svg or .chem)`);
 
     let style: unknown = null;
-    try { style = JSON.parse(fs.readFileSync(path.join(prep.realUserData, "style.json"), "utf8")); } catch { /* Standardstil */ }
+    try {
+        const sf = firstExisting(path.join(prep.realUserData, "style.yaml"), path.join(prep.realUserData, "style.json"));
+        if (sf) style = readYamlFile(sf);
+    } catch { /* Standardstil */ }
 
     win = new BrowserWindow({ show: false, width: 1200, height: 800,
         webPreferences: { nodeIntegration: true, contextIsolation: false, backgroundThrottling: false } });

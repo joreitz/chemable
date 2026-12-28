@@ -54,7 +54,7 @@ class UIState {
     }
     public resetStyle() { Object.assign(this, STYLE_DEFAULTS); localStorage.removeItem(STYLE_KEY); this.writeMirror(); }
 
-    // Kopie des Stils als Datei (<userData>/style.json) für "chemable --scheme"
+    // Kopie des Stils als Datei (<userData>/style.yaml) für "chemable --scheme"
     private mirror: string | null = null;
     public setStyleMirror(file: string) { this.mirror = file; this.writeMirror(); }
     private styleObject() {
@@ -64,7 +64,7 @@ class UIState {
     }
     private writeMirror() {
         if (!this.mirror) return;
-        try { require("fs").writeFileSync(this.mirror, JSON.stringify(this.styleObject())); } catch { /* egal */ }
+        try { require("../io/yaml").writeYamlFile(this.mirror, this.styleObject(), this.mirror.replace(/\.yaml$/, ".json")); } catch { /* egal */ }
     }
 }
 

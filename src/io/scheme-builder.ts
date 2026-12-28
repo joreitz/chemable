@@ -2,6 +2,7 @@
 // Reaktionsschema aus einer Beschreibung (Kommandozeile "--scheme", KI-Werkzeuge): Verbindungen als SMILES oder Name,
 // "+" und Pfeile mit Text darüber/darunter. RDKit liefert die 2D-Koordinaten (wie "Clean up"), Chemable setzt alles
 // nebeneinander und exportiert PNG/SVG (mit Chemable-Daten, also später bearbeitbar) oder eine .chem-Zeichnung.
+import { readYamlFile, firstExisting } from "./yaml";
 import * as fs from "fs";
 import * as path from "path";
 import { state } from "../state";
@@ -158,7 +159,7 @@ function applyStyle(style: Record<string, unknown> | undefined) {
 }
 
 // spec: Beschreibung (siehe --scheme-help), kinds: gewünschte Ausgaben ("png", "svg", "chem"),
-// userStyle: gespeicherter Stil des Nutzers (style.json), wird von spec.style überschrieben
+// userStyle: gespeicherter Stil des Nutzers (style.yaml), wird von spec.style überschrieben
 export async function runScheme(spec: any, kinds: string[], userStyle?: Record<string, unknown>): Promise<SchemeResult> {
     const res: SchemeResult = { ok: false, errors: [], warnings: [], compounds: [], outputs: {} };
     const items: any[] = Array.isArray(spec) ? spec : spec?.items;
@@ -294,5 +295,6 @@ export async function runScheme(spec: any, kinds: string[], userStyle?: Record<s
 
 // Gespeicherten Stil des Nutzers lesen (wird beim Speichern des Stils in Chemable geschrieben)
 export function readUserStyle(userData: string): Record<string, unknown> | undefined {
-    try { return JSON.parse(fs.readFileSync(path.join(userData, "style.json"), "utf8")); } catch { return undefined; }
+    const f = firstExisting(path.join(userData, "style.yaml"), path.join(userData, "style.json"));
+    try { return f ? readYamlFile(f) ?? undefined : undefined; } catch { return undefined; }
 }

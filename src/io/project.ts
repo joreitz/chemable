@@ -84,7 +84,7 @@ function indexTable(p: string) {
     try { mtime = fs.statSync(p).mtimeMs; } catch { tableIndex.delete(p); return; }
     if (tableIndex.get(p)?.mtime === mtime) return;
     try {
-        const t = JSON.parse(fs.readFileSync(p, "utf8")) as ReactionTable;
+        const t = readTable(p);
         tableIndex.set(p, { mtime, title: t.title || path.basename(p, ".chemtable"),
                             keys: (t.rows ?? []).map(r => compoundKey(r.name ?? "")).filter(Boolean),
                             drawing: t.drawing ? path.resolve(path.dirname(p), t.drawing) : null });
