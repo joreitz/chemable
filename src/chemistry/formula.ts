@@ -58,7 +58,7 @@ export function massOf(c: Counts): number | null {
 
 // Chemable-Labels können Markup (_(2), ^(+)) und Unicode-Hoch/Tiefstellung enthalten
 function cleanLabel(s: string): string {
-    return s.replace(/⁠/g, "")
+    return s.replace(/⁠/g, "").replace(/~/g, "")
         .replace(/_\((.*?)\)/g, "$1").replace(/\^\((.*?)\)/g, "")
         .replace(/[₀-₉]/g, c => String(c.charCodeAt(0) - 0x2080))
         .replace(/[⁰¹²³⁴-⁹⁺⁻⊕⊖]/g, "")

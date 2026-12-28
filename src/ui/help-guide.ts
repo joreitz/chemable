@@ -50,7 +50,8 @@ const SECTIONS: Section[] = [
         id: "hotkeys", title: "Hotkeys", where: "Edit → Change hotkeys",
         body: `<p>Point at an atom or bond and type:</p><ul>
             <li>a letter sets the element (${k("Shift")} for the capital letter, e.g. Cl)</li>
-            <li>capitals add groups: ${k("P")} Ph, ${k("M")} Me, ${k("E")} Et, ${k("O")} OMe, ${k("A")} Ac, ${k("T")} TMS.
+            <li>capitals add groups: ${k("P")} Ph, ${k("M")} Me, ${k("E")} Et, ${k("O")} OMe, ${k("A")} Ac, ${k("T")} TMS. Such labels sit on the bonded atom and mirror in blocks when the bond
+                comes from the right (OTBS → TBSO); mark your own blocks with ~ (O~BOM → BOMO, the ~ is not shown).
                 Set your own in the dialog, also as SMILES, e.g. <code>4={C1CCC1}</code></li>
             <li>${k("1")} ${k("2")} ${k("3")} add a carbon with a single, double or triple bond; on a bond they set its order</li>
             <li>${k("+")} ${k("−")} ${k("*")} ${k(":")} charge, radical, lone pair; ${k("Del")} deletes</li></ul>

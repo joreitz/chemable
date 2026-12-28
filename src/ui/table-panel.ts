@@ -532,7 +532,7 @@ export function initTablePanel(render: () => void = () => {}) {
             // Nur eine Beschriftung (Pd(OAc)2, tBuI, NBS): die Beschriftung ist der Name
             const lone = s.atomIds.length === 1 ? atoms.find(a => a.id === s.atomIds[0]) : undefined;
             // Markup der Beschriftung (_(2) tief, ^(+) hoch) als Klartext: "Pd(OAc)_(2)" → "Pd(OAc)2"
-            const label = lone?.customLabel?.replace(/<[^>]+>/g, "").replace(/[_^]\((.*?)\)/g, "$1").replace(/\u2060/g, "").trim();
+            const label = lone?.customLabel?.replace(/<[^>]+>/g, "").replace(/[_^]\((.*?)\)/g, "$1").replace(/\u2060/g, "").replace(/~/g, "").trim();
             if (label) { renameStructure(s.id, label); used.add(compoundKey(label)); named.push(label); continue; }
             const ids = new Set(s.atomIds);
             const smi = generateSmiles(atoms.filter(a => ids.has(a.id)), bonds.filter(b => ids.has(b.id1) && ids.has(b.id2) && b.type !== 4));

@@ -1,4 +1,4 @@
-import { flipLabel, anchorSymbol } from "./chemistry/label-flip";
+import { displayLabel, anchorSymbol } from "./chemistry/label-flip";
 import { wedgeHalfWidth, hashMarks } from "./core/stereo-geometry";
 import { atomNumberLabels } from "./chemistry/atom-numbers";
 import { crossingBands, visiblePieces, insideBands } from "./core/bond-crossings";
@@ -188,7 +188,7 @@ export function drawScene(
         } else {
             bondOnRight = isBondOnRightSide(atom, bonds, atoms);
             let rawLabel = atom.customLabel || getAtomLabel(atom, bonds, bondOnRight, options.showImplicitHydrogens);
-            if (atom.customLabel && atom.autoFlip && bondOnRight) rawLabel = flipLabel(rawLabel);   // OTBS → TBSO
+            if (atom.customLabel) rawLabel = displayLabel(rawLabel, !!atom.autoFlip && bondOnRight);   // OTBS → TBSO, ohne ~
             label = parseChemicalRichText(rawLabel);
         }
 

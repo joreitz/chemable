@@ -1,5 +1,5 @@
 // src/export.ts
-import { flipLabel, anchorSymbol } from "./chemistry/label-flip";
+import { displayLabel, anchorSymbol } from "./chemistry/label-flip";
 import { wedgeHalfWidth, hashMarks } from "./core/stereo-geometry";
 import { crossingBands, visiblePieces, insideBands } from "./core/bond-crossings";
 import { Atom, Bond } from "./types";
@@ -83,7 +83,7 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
         const showH = uiState ? uiState.showImplicitHydrogens : true;
         
         let rawLabel = atom.customLabel || getAtomLabel(atom, allBonds, bondOnRight, showH);
-        if (atom.customLabel && atom.autoFlip && bondOnRight) rawLabel = flipLabel(rawLabel);
+        if (atom.customLabel && atom.element !== "TEXT") rawLabel = displayLabel(rawLabel, !!atom.autoFlip && bondOnRight);
         
         const unicodeLabel = parseChemicalRichText(rawLabel);
         const isHidden = unicodeLabel === "";

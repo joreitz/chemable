@@ -120,7 +120,7 @@ function render() {
         ctx.font = `${uiState.currentFontSize}px sans-serif`;
         pendingTemplatePreview.atoms.forEach(a => {
             // Beschriftete Atome (Rest als Label, O, N …) mit Text, sonst ein Punkt
-            const label = a.customLabel || (a.element !== "C" ? a.element : "");
+            const label = (a.customLabel ?? "").replace(/~/g, "") || (a.element !== "C" ? a.element : "");
             if (label) { ctx.fillText(label, a.x, a.y); return; }
             ctx.beginPath();
             ctx.arc(a.x, a.y, 4, 0, 2*Math.PI);
