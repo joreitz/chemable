@@ -21,6 +21,9 @@ import { cycleRadical, toggleLonePair } from "../chemistry/electrons";
 let rotationSaved = false;
 let lassoAdds = false;                    // Strg+Lasso: zur Auswahl hinzufügen
 let movingAtom: Atom | null = null;
+// Undo-Schritt erst beim ersten echten Verschieben/Drehen anlegen, aber vor der Änderung
+let changeSaved = false;
+const saveOnce = () => { if (!changeSaved) { state.saveState(); changeSaved = true; } };
 let bowingBond: Bond | null = null;      // Move-Modus: Mitte einer Einfachbindung ziehen = krümmen
 let lastPanMouseX = 0;
 let lastPanMouseY = 0;
@@ -110,7 +113,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
         }
 
         if (e.button === 2 && e.shiftKey) {
-            isRotating3D = true;
+            isRotating3D = true; changeSaved = false;
             lastMouseX = e.clientX; lastMouseY = e.clientY;
             canvas.style.cursor = "grabbing";
             return;
@@ -178,7 +181,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
         }
 
         if (uiState.editMode === "rotate_3d" && e.button === 0) {
-            isRotating3D = true;
+            isRotating3D = true; changeSaved = false;
             lastMouseX = e.clientX;
             lastMouseY = e.clientY;
             return;
@@ -282,6 +285,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
                 }
             }
             else if (uiState.editMode === "move") {
+                changeSaved = false;
                 movingAtom = findAtomNearPosition(x, y, atoms, px(20));
                 if (!movingAtom) {
                     const b = getBondAtCoords(x, y, bonds, atoms, px(10));
@@ -342,6 +346,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
         if (isRotating3D) {
             const dx = e.clientX - lastMouseX;
             const dy = e.clientY - lastMouseY;
+            if (dx || dy) saveOnce();
             lastMouseX = e.clientX;
             lastMouseY = e.clientY;
 
@@ -448,6 +453,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
             render();
         }
         else if (uiState.editMode === "move" && movingAtom) {
+            saveOnce();
             let targetX = uiState.currentMouseX;
             let targetY = uiState.currentMouseY;
     
@@ -524,9 +530,8 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
         }
         
         if (isRotating3D) {
-            isRotating3D = false;
-            setMode(uiState.editMode);        
-            state.saveState();
+            isRotating3D = false; changeSaved = false;
+            setMode(uiState.editMode);
             return;
         }
 
@@ -545,8 +550,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
         if (geometryMouseUp(render)) return;
 
         if (isRotating3D) {
-            isRotating3D = false;
-            state.saveState(); 
+            isRotating3D = false; changeSaved = false;
             return;
         }
 
@@ -571,8 +575,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
         }
     
         if (uiState.editMode === "move") {
-            if (movingAtom) state.saveState(); 
-            movingAtom = null;
+            movingAtom = null; changeSaved = false;
             bowingBond = null;
             return;
         }

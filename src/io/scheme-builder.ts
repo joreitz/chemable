@@ -79,7 +79,7 @@ export function fragFromMol(mol: string, bondLength: number, fontSize: number): 
     });
     const bonds: Bond[] = rb.map(b => ({
         id1: ids[b.a], id2: ids[b.b],
-        type: b.order === 2 ? 2 : b.order === 3 ? 3 : b.stereo === 1 ? 5 : b.stereo === 6 ? 6 : 1,
+        type: b.order === 2 ? 2 : b.order === 3 ? 3 : b.order === 9 ? 8 : b.stereo === 1 ? 5 : b.stereo === 6 ? 6 : 1,   // 9 = dativ → Koordination
     }));
     // Mehrere Teile (Salze, "[NH4+].[Cl-]"): RDKit legt sie oft übereinander -> nebeneinander, Reihenfolge wie im SMILES
     const parts = components(atoms, bonds);

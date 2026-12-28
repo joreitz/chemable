@@ -41,15 +41,53 @@ def layout_keeps_ez(mol, want):
     except Exception:
         return True
 
+def uneven_bonds(mol):
+    # Wie ungleich sind die Bindungen? Anzahl stark (über 40 %) vom Median abweichender, dann größte Abweichung.
+    # Kleine Abweichungen (Makrozyklen in CoordGen) zählen nicht.
+    if mol.GetNumConformers() == 0 or mol.GetNumBonds() == 0:
+        return (0, 0.0)
+    c = mol.GetConformer()
+    ls = []
+    for b in mol.GetBonds():
+        p, q = c.GetAtomPosition(b.GetBeginAtomIdx()), c.GetAtomPosition(b.GetEndAtomIdx())
+        ls.append(((p.x - q.x) ** 2 + (p.y - q.y) ** 2) ** 0.5)
+    med = sorted(ls)[len(ls) // 2] or 1.0
+    dev = [abs(l / med - 1) for l in ls]
+    return (sum(d > 0.4 for d in dev), round(max(dev), 2))
+
 def compute_2d(mol):
-    # CoordGen (schöne Ringe, Makrozyklen auf dem Wabengitter); hält es E/Z nicht ein, RDKits klassisches Layout
+    # CoordGen (schöne Ringe, Makrozyklen auf dem Wabengitter) und RDKits klassisches Layout; genommen wird
+    # das, das E/Z einhält und die gleichmäßigeren Bindungen hat (CoordGen verzieht Metallkomplexe), bei Gleichstand CoordGen
     want = ez_bonds(mol)
+    best = None
     for coordgen in (True, False):
         rdDepictor.SetPreferCoordGen(coordgen)
         res = rdDepictor.Compute2DCoords(mol)
-        if layout_keeps_ez(mol, want):
+        score = (0 if layout_keeps_ez(mol, want) else 1,) + uneven_bonds(mol)
+        if best is None or score < best[0]:
+            best = (score, res, Chem.Conformer(mol.GetConformer()))
+        if score[0] == 0 and score[1] == 0:
             break
-    return res
+    mol.RemoveAllConformers()
+    mol.AddConformer(best[2], assignId=True)
+    return best[1]
+
+def molblock_v2000(mol):
+    # Dative Bindungen (Ru<-O, Ligand -> Metall) erzwingen sonst V3000; als V2000-Bindungstyp 9 (Koordination,
+    # erstes Atom = Donor) schreiben, Chemable liest ihn als Koordinationsbindung
+    dative = [b.GetIdx() for b in mol.GetBonds() if b.GetBondType() == Chem.BondType.DATIVE]
+    if not dative:
+        return Chem.MolToMolBlock(mol)
+    rw = Chem.RWMol(mol)
+    for i in dative:
+        rw.GetBondWithIdx(i).SetBondType(Chem.BondType.SINGLE)
+    lines = Chem.MolToMolBlock(rw, kekulize=False).split("\n")
+    ci = next(i for i, l in enumerate(lines) if "V2000" in l)
+    na = int(lines[ci][:3])
+    for i in dative:
+        l = lines[ci + 1 + na + i]
+        lines[ci + 1 + na + i] = l[:6] + "  9" + l[9:]
+    return "\n".join(lines)
 
 def generate_structure(smiles, mode="3d"):
     try:
@@ -107,7 +145,7 @@ def generate_structure(smiles, mode="3d"):
                         # Z-Achse ausradieren für den 2D Canvas!
                         conf.SetAtomPosition(i, Point3D(pos.x, pos.y, 0.0))
 
-        print(Chem.MolToMolBlock(mol))
+        print(molblock_v2000(mol) if mode == "2d" else Chem.MolToMolBlock(mol))
         
     except Exception as e:
         print(f"ERROR: {str(e)}", file=sys.stderr)
