@@ -1,4 +1,5 @@
 // src/export.ts
+import { flipLabel, anchorSymbol } from "./chemistry/label-flip";
 import { wedgeHalfWidth, hashMarks } from "./core/stereo-geometry";
 import { crossingBands, visiblePieces, insideBands } from "./core/bond-crossings";
 import { Atom, Bond } from "./types";
@@ -82,9 +83,7 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
         const showH = uiState ? uiState.showImplicitHydrogens : true;
         
         let rawLabel = atom.customLabel || getAtomLabel(atom, allBonds, bondOnRight, showH);
-        if (atom.customLabel && atom.autoFlip && bondOnRight) {
-            rawLabel = rawLabel.split('').reverse().join('');
-        }
+        if (atom.customLabel && atom.autoFlip && bondOnRight) rawLabel = flipLabel(rawLabel);
         
         const unicodeLabel = parseChemicalRichText(rawLabel);
         const isHidden = unicodeLabel === "";
@@ -96,14 +95,14 @@ export function generateSVG(allAtoms: Atom[], allBonds: Bond[], selectedIds: Set
         let shiftX = 0;
         const isTextElement = atom.element === "TEXT";
         if (!isHidden && ((atom.customLabel && atom.alignFirstLetter) || (!atom.customLabel && unicodeLabel.length > atom.element.length))) {
-            const firstChar = atom.customLabel ? unicodeLabel.charAt(0) : (isTextElement ? unicodeLabel.charAt(0) : atom.element);
+            const firstChar = atom.customLabel ? (isTextElement ? unicodeLabel.charAt(0) : anchorSymbol(atom.customLabel)) : atom.element;
             const elementWidth = ctx.measureText(firstChar).width;
             const offset = (textWidth / 2) - (elementWidth / 2);
             shiftX = bondOnRight ? -offset : offset;
         }
 
         // Breite des Element-Symbols: bestimmt die Lücke zwischen Bindung und Label (wie im Canvas)
-        const elemWidth = ctx.measureText(atom.customLabel ? unicodeLabel.charAt(0) : atom.element).width;
+        const elemWidth = ctx.measureText(atom.customLabel ? (isTextElement ? unicodeLabel.charAt(0) : anchorSymbol(atom.customLabel)) : atom.element).width;
 
         atomData.set(atom.id, {
             rawLabel, unicodeLabel, isHidden, textWidth, bgRadiusX, bgRadiusY, 

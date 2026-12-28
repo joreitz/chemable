@@ -43,6 +43,8 @@ function applyLabel(atom: Atom, label: string) {
     }
     target.element = "R";
     target.customLabel = label;
+    // Bündig am ersten Atom (O von OMe) und von rechts gespiegelt in Blöcken (TBSO, MeO)
+    target.alignFirstLetter = true; target.autoFlip = true;
     delete target.charge; delete target.radical; delete target.lonePairs;
 }
 

@@ -1,3 +1,4 @@
+import { flipLabel, anchorSymbol } from "./chemistry/label-flip";
 import { wedgeHalfWidth, hashMarks } from "./core/stereo-geometry";
 import { atomNumberLabels } from "./chemistry/atom-numbers";
 import { crossingBands, visiblePieces, insideBands } from "./core/bond-crossings";
@@ -187,9 +188,7 @@ export function drawScene(
         } else {
             bondOnRight = isBondOnRightSide(atom, bonds, atoms);
             let rawLabel = atom.customLabel || getAtomLabel(atom, bonds, bondOnRight, options.showImplicitHydrogens);
-            if (atom.customLabel && atom.autoFlip && bondOnRight) {
-                rawLabel = rawLabel.split('').reverse().join('');
-            }
+            if (atom.customLabel && atom.autoFlip && bondOnRight) rawLabel = flipLabel(rawLabel);   // OTBS → TBSO
             label = parseChemicalRichText(rawLabel);
         }
 
@@ -197,13 +196,15 @@ export function drawScene(
         const isError = options.showValenceWarnings && hasValenceError(atom, bonds);
         const textWidth = ctx.measureText(label || "C").width;
         
-        const elemWidth = ctx.measureText(atom.customLabel ? label.charAt(0) : atom.element).width;
+        // Symbol, an dem die Bindung ansetzt (OTBS: O, auch gespiegelt als TBSO)
+        const anchor = atom.customLabel && !isTextElement ? anchorSymbol(atom.customLabel) : label.charAt(0);
+        const elemWidth = ctx.measureText(atom.customLabel ? anchor : atom.element).width;
         const bgRadiusX = Math.max(currentFontSize * 0.75, (elemWidth / 2) + (currentFontSize * 0.25));
         const bgRadiusY = currentFontSize * 0.85; 
 
         let shiftX = 0;
         if (!isHidden && ((atom.customLabel && atom.alignFirstLetter) || (!atom.customLabel && label.length > atom.element.length))) {
-            const elementWidth = ctx.measureText(atom.customLabel ? label.charAt(0) : (isTextElement ? label.charAt(0) : atom.element)).width;
+            const elementWidth = ctx.measureText(atom.customLabel ? anchor : (isTextElement ? label.charAt(0) : atom.element)).width;
             const offset = (textWidth / 2) - (elementWidth / 2);
             shiftX = bondOnRight ? -offset : offset;
         }

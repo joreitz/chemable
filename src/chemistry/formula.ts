@@ -49,6 +49,7 @@ export function setUserAbbreviations(m: Record<string, Counts>) {
     ABBR_KEYS = [...keys].sort((a, b) => b.length - a.length || (a in USER ? -1 : 1));
 }
 export const isBuiltinAbbreviation = (name: string) => name in ABBR;
+export const abbreviationKeys = () => ABBR_KEYS;
 export function massOf(c: Counts): number | null {
     let m = 0;
     for (const e in c) { if (!ATOMIC_MASS[e]) return null; m += ATOMIC_MASS[e] * c[e]; }
