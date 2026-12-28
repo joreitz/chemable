@@ -21,7 +21,7 @@ const SECTIONS: Section[] = [
                ${k("Ctrl+B")} hides the side panel. Drag a bar to another edge of the window to dock it there.
                Right-click the canvas for the most common actions on the selection.</p>`,
         img: "overview.webp",
-        marks: [[11, 2.6, "Menus: File, Edit, View, Templates, Data, Help"],
+        marks: [[10, 2.6, "Menus: File, Edit, View, Data, Help"],
                 [42, 2.6, "Options of the active tool: bond types, elements, charges …"],
                 [1.6, 38, "Tools: select, draw, text, charges, eraser, templates, name search, shapes, 3D"],
                 [30, 25, "Canvas: your drawing"],
@@ -76,7 +76,7 @@ const SECTIONS: Section[] = [
         img: "shapes.webp",
     },
     {
-        id: "templates", title: "Templates and residues", where: "Templates menu or the ring tool · Ctrl+T or / searches · right-click → Save as template / residue",
+        id: "templates", title: "Templates and residues", where: "Ring tool in the tools · Ctrl+T or / searches · right-click → Save as template / residue",
         body: `<ul>
             <li><b>Templates</b> ${k("Ctrl+T")} or ${k("/")}: type to search, ${k("Enter")} takes the first hit. <b>Rings</b>, <b>3D</b> drawings in perspective
                 (chair with axial and equatorial H, boat, decalin, adamantane, norbornane, cubane, glucose …) and your own templates.</li>
@@ -93,7 +93,7 @@ const SECTIONS: Section[] = [
         id: "structures", title: "Structures, names, atom numbers", where: "Side panel → Structures · right-click a structure",
         body: `<p>Every structure gets its formula and molar mass. Name it here; the same name means the same compound
                in every drawing and table of the project folder. <b>Show names on canvas</b> writes the names under the structures.</p>
-               <p><b>Insert by name</b>: type a compound name in the search under <b>Templates</b> (${k("Ctrl+T")}) and press Enter
+               <p><b>Insert by name</b>: type a compound name in the template search (ring tool, ${k("Ctrl+T")}) and press Enter
                when no template matches. It is looked up in the local database, then on PubChem. <b>KnowItAll</b> (magnifier in the tools,
                ${k("Ctrl+K")}) lists your named structures and PubChem suggestions while you type.</p>
                <p><b>Atom numbers</b> (right-click a structure): <b>Number atoms</b> numbers the carbons, rings first;

@@ -71,6 +71,7 @@
         #toolbar .rail-btn { width: 40px; height: 38px; padding: 0; justify-content: center; border-radius: 8px; flex: 0 1 38px; min-height: 28px; color: #4b5563; font-size: 0; }
         #toolbar .rail-btn svg { width: 21px; height: 21px; }
         #toolbar .rail-btn.active { color: var(--primary); }
+        #toolbar .rail-btn.open { background: var(--primary-bg); color: var(--primary); }
         .rail-sep { height: 1px; background: rgba(0,0,0,0.1); margin: 4px 6px; flex: 0 0 1px; }
         .rail-fill { flex: 1; min-height: 6px; }
 
@@ -167,9 +168,9 @@
         .dropdown-content .menu-key { color: #999; font-size: 11px; }
 
         /* --- TEMPLATES-MENÜ (Suche, Vorschaubilder) --- */
-        #template-dropdown { width: 336px; padding: 0; }
-        .dropdown:focus-within #template-dropdown, #template-dropdown.kbd-open { display: block; }
-        #template-dropdown.force-closed { display: none !important; }
+        #template-dropdown { display: none; position: fixed; z-index: 2000; width: 336px; padding: 0; background: rgba(255,255,255,0.98);
+                             border: 1px solid rgba(0,0,0,0.1); border-radius: 10px; box-shadow: var(--shadow); }
+        #template-dropdown.open { display: block; }
         #tpl-search { display: block; width: calc(100% - 16px); margin: 8px; box-sizing: border-box; padding: 6px 9px;
                       border: 1px solid #d1d5db; border-radius: 6px; font-size: 13px; background: #fff; outline: none; }
         #tpl-search:focus { border-color: var(--primary); }
@@ -338,12 +339,6 @@
         </div>
 
         <div class="dropdown">
-            <button class="menu-btn">Templates</button>
-            <div class="dropdown-content" id="template-dropdown">
-                </div>
-        </div>
-
-        <div class="dropdown">
             <button class="menu-btn">Data</button>
             <div class="dropdown-content">
                 <button id="btn-structures" title="Name and organize the structures of this drawing"> Structures</button>
@@ -427,6 +422,9 @@
         <button id="btn-rail-undo" class="rail-btn" data-icon="undo" title="Undo (Ctrl+Z)">Undo</button>
         <button id="btn-rail-redo" class="rail-btn" data-icon="redo" title="Redo (Ctrl+Y)">Redo</button>
     </div>
+
+    <!-- Vorlagen: klappt am Ring-Werkzeug der Werkzeugleiste auf (Strg+T, /) -->
+    <div id="template-dropdown"></div>
 
     <div id="side-panel" class="glass-panel">
         <div id="side-tabs">

@@ -55,14 +55,29 @@ export function templateThumb(t: TemplateData, W = 84, Hh = 54): string {
            `<g font-size="8" text-anchor="middle" fill="currentColor" font-family="Arial, sans-serif">${texts}</g></svg>`;
 }
 
-// Nach dem Einfügen zu, bis die Maus das Menü verlässt (sonst hielte :hover es offen)
+// Vorlagen-Panel: klappt neben dem Ring-Werkzeug der Werkzeugleiste auf
 function closeMenu() {
-    (document.activeElement as HTMLElement | null)?.blur();
     const dd = document.getElementById("template-dropdown");
-    if (!dd) return;
-    dd.classList.add("force-closed");
-    dd.parentElement?.addEventListener("mouseleave", () => dd.classList.remove("force-closed"), { once: true });
+    if (dd?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    dd?.classList.remove("open");
+    document.getElementById("btn-rail-templates")?.classList.remove("open");
 }
+function openMenu() {
+    const dd = document.getElementById("template-dropdown");
+    const btn = document.getElementById("btn-rail-templates");
+    if (!dd) return;
+    dd.classList.add("open");
+    btn?.classList.add("open");
+    const b = btn?.getBoundingClientRect();
+    const top0 = (document.getElementById("menubar")?.getBoundingClientRect().bottom ?? 0) + 6;
+    if (b && b.width) {
+        const right = b.left > innerWidth / 2;          // Werkzeugleiste rechts angedockt
+        dd.style.left = right ? `${Math.max(6, b.left - dd.offsetWidth - 8)}px` : `${b.right + 8}px`;
+        dd.style.top = `${Math.max(top0, Math.min(b.top - 8, innerHeight - dd.offsetHeight - 10))}px`;
+    } else { dd.style.left = "70px"; dd.style.top = `${top0}px`; }
+}
+export const isTemplateMenuOpen = () => !!document.getElementById("template-dropdown")?.classList.contains("open");
+export function toggleTemplateMenu() { if (isTemplateMenuOpen()) closeMenu(); else focusTemplateSearch(); }
 
 interface Item { key: string; name: string; sub?: string; data: TemplateData; run: () => void; del?: () => void; label?: () => void }
 
@@ -164,7 +179,7 @@ export function refreshTemplateMenu(render: () => void) {
     if (!container) return;
     if (!document.getElementById("tpl-search")) {
         container.innerHTML =
-            `<input id="tpl-search" type="search" placeholder="Templates, residues or a compound name   Ctrl+T or /" autocomplete="off" spellcheck="false">` +
+            `<input id="tpl-search" type="search" placeholder="Templates, residues or a name   Ctrl+T" autocomplete="off" spellcheck="false">` +
             `<div id="tpl-list"></div>`;
         const inp = document.getElementById("tpl-search") as HTMLInputElement;
         inp.addEventListener("input", () => { query = inp.value; renderList(); });
@@ -181,17 +196,25 @@ export function refreshTemplateMenu(render: () => void) {
 export function focusTemplateSearch() {
     const inp = document.getElementById("tpl-search") as HTMLInputElement | null;
     if (!inp) return;
-    // Menü erst zeigen (ein verstecktes Feld nimmt keinen Fokus), danach hält :focus-within es offen
-    const dd = document.getElementById("template-dropdown");
-    dd?.classList.remove("force-closed");
-    dd?.classList.add("kbd-open");
+    openMenu();
     inp.focus(); inp.select();
-    dd?.classList.remove("kbd-open");
 }
 
 export function initTemplateMenu(render: () => void) {
     mergeUserTemplates();
     refreshTemplateMenu(render);
+    // Klick daneben schließt das Panel (das Ring-Werkzeug schaltet selbst um)
+    addEventListener("mousedown", e => {
+        const t = e.target as HTMLElement;
+        if (isTemplateMenuOpen() && !t.closest("#template-dropdown, #btn-rail-templates")) {
+            closeMenu();
+            // Klick auf die Zeichenfläche schließt nur, statt gleich ein Atom zu setzen
+            if (t.id === "chemBoard") { e.stopPropagation(); swallowUp = true; swallowClick = true; }
+        }
+    }, true);
+    let swallowUp = false, swallowClick = false;
+    addEventListener("mouseup", e => { if (swallowUp) { swallowUp = false; e.stopPropagation(); } }, true);
+    addEventListener("click", e => { if ((e.target as HTMLElement).id === "chemBoard" && swallowClick) { swallowClick = false; e.stopPropagation(); } }, true);
     onResiduesChanged(() => refreshTemplateMenu(renderFn));
 
     const smilesDialog = document.getElementById('smiles-dialog');

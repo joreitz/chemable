@@ -5,7 +5,7 @@ import { uiState } from "../core/ui-state";
 import { state } from "../state";
 import { generateHighResPNG } from "../export";
 import { ICONS } from "./icons";
-import { focusTemplateSearch } from "./template-menu";
+import { toggleTemplateMenu } from "./template-menu";
 
 const isElectron = typeof window !== 'undefined' && (window as any).process && (window as any).process.type;
 
@@ -188,7 +188,7 @@ export function initToolbar(render: () => void, performUndo: () => void, perform
 
     // Werkzeugleiste: Ladungen (zuletzt benutzte Art), Vorlagen, Rückgängig
     document.getElementById('btn-atom-tools')?.addEventListener('click', () => setMode(lastCharge));
-    document.getElementById('btn-rail-templates')?.addEventListener('click', () => focusTemplateSearch());
+    document.getElementById('btn-rail-templates')?.addEventListener('click', () => toggleTemplateMenu());
     document.getElementById('btn-rail-undo')?.addEventListener('click', performUndo);
     document.getElementById('btn-rail-redo')?.addEventListener('click', performRedo);
     // Knöpfe der Kontextzeile, die einen Menüpunkt auslösen
