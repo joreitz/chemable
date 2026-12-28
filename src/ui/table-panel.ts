@@ -697,8 +697,11 @@ export function initTablePanel(render: () => void = () => {}) {
                     const tok = procedureToTemplate(t, results);
                     if (tok.text) {
                         const v = await askText({ title: "Procedure for the template", multiline: true, allowEmpty: true, value: tok.text, ok: "Save",
-                            hint: `${tok.count} names and amounts became placeholders: {SM} / {P} starting material / product, {SM.m} mg, ` +
-                                  `{SM.n} mmol, {TBSCl.equiv} … They are filled in when the template is used. Leave empty to save without procedure.` });
+                            hint: (tok.count === 0 ? "No names or amounts were found in the text to turn into placeholders. You can write them yourself: "
+                                  : tok.count === 1 ? "1 name or amount became a placeholder. Placeholders: "
+                                  : `${tok.count} names and amounts became placeholders: `) +
+                                  `{SM} / {P} starting material / product, {SM.m} mg, {SM.n} mmol, {TBSCl.equiv} … ` +
+                                  `They are filled in when the template is used. Leave empty to save without procedure.` });
                         if (v === null) return;
                         procedure = v;
                     }
