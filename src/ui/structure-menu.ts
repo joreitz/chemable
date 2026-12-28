@@ -3,6 +3,7 @@
 // Klick aufs Bild wählt die Struktur aus und holt sie in die Mitte; gelöschte, benannte Strukturen
 // bleiben unter "Not in drawing" und lassen sich wieder einfügen.
 import { state } from "../state";
+import { isSideTabVisible, onSideTabShown, showSideTab } from "./side-panel";
 import { centerOn, viewCenter } from "../core/view";
 import { uiState } from "../core/ui-state";
 import { generateSVG } from "../export";
@@ -87,16 +88,12 @@ function link(text: string, title: string, fn: () => void) {
 
 export function initStructureMenu(render: () => void) {
     renderRef = render;
-    const dialog = document.getElementById("structure-dialog");
     const panel = document.getElementById("structure-panel");
-    if (!dialog || !panel) return;
-    const isOpen = () => dialog.style.display === "block";
-
-    document.getElementById("btn-structures")?.addEventListener("click", () => {
-        dialog.style.display = isOpen() ? "none" : "block";
-        if (isOpen()) refresh(true);
-    });
-    document.getElementById("structure-close")?.addEventListener("click", () => { dialog.style.display = "none"; });
+    if (!panel) return;
+    // Sitzt im Tab "Structures" der Seitenleiste
+    const isOpen = () => isSideTabVisible("structures");
+    document.getElementById("btn-structures")?.addEventListener("click", () => showSideTab("structures"));
+    onSideTabShown("structures", () => refresh(true));
 
     panel.innerHTML = "";
     const opts = css(document.createElement("label"), "display:flex;align-items:center;gap:6px;font-size:12px;margin:4px 0 8px;cursor:pointer;");
@@ -105,7 +102,7 @@ export function initStructureMenu(render: () => void) {
     opts.append(show, document.createTextNode("Show names on canvas"));
     const tableBtn = css(document.createElement("button"),
         "margin-left:auto;padding:3px 9px;font-size:11.5px;border:1px solid #3d6be0;border-radius:6px;background:#fff;color:#2a62d4;cursor:pointer;");
-    tableBtn.textContent = "▦ New reaction table";
+    tableBtn.textContent = "▦ New table";
     tableBtn.title = "Batch table for this drawing – molar masses come from the named structures";
     tableBtn.onclick = e => { e.preventDefault(); document.getElementById("btn-new-table")?.click(); };
     opts.appendChild(tableBtn);

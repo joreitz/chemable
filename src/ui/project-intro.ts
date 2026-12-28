@@ -3,8 +3,8 @@
 const KEY = "chemable-project-intro-hidden";
 
 const STEPS: [string, string][] = [
-    ["Files", "Open drawings, ChemDraw files and tables in the explorer. <b>＋</b> new drawing, <b>▦</b> new table."],
-    ["Names", "Name structures in <b>Data → Structures</b>. Same name = same compound, across all files."],
+    ["Files", "Open drawings, ChemDraw files and tables in the side panel (<b>Files</b>). <b>＋</b> new drawing, <b>▦</b> new table."],
+    ["Names", "Name structures in the side panel (<b>Structures</b>). Same name = same compound, across all files."],
     ["Tables", "M comes from the drawing. Pick a reference (<b>Ref</b>), enter its amount, set equivalents."],
     ["Saving", "<b>Ctrl+S</b> saves the drawing. Tables save automatically."],
 ];

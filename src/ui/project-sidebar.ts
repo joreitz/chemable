@@ -5,27 +5,21 @@ import * as path from "path";
 import { project, onProjectChanged, getTree, TreeNode, openPath, openFolderDialog, setProjectDir, rescan, newDrawing, newTable, openTable, onFolderOpened, tableDrawing, renameProjectFile, trashProjectFile } from "../io/project";
 import { askText } from "./prompt";
 import { showProjectIntro } from "./project-intro";
+import { showSideTab } from "./side-panel";
 
-const KEY = "chemable-explorer";
 const css = (el: HTMLElement, s: string) => { el.style.cssText = s; return el; };
 const BADGE: Record<string, [string, string]> = { ".chem": ["CHEM", "#3d6be0"], ".cdxml": ["CDX", "#8a5cd6"], ".chemtable": ["TAB", "#2a9d6a"] };
 
 export function initProjectSidebar() {
     const el = document.getElementById("project-sidebar");
     if (!el) return;
-    onFolderOpened(() => showProjectIntro());
-    let visible = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? "true"); } catch { return true; } })();
     const collapsed = new Set<string>();
     let creating: false | "drawing" | "table" = false;
-    let explicit = false;      // ohne Projektordner nur zeigen, wenn ausdrücklich geöffnet
 
-    const setVisible = (v: boolean) => {
-        visible = v;
-        try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* ignore */ }
-        draw();
-    };
-    document.getElementById("btn-project-toggle")?.addEventListener("click", () => { explicit = true; setVisible(el.style.display !== "flex"); });
-    document.getElementById("btn-open-folder")?.addEventListener("click", () => { if (!visible) setVisible(true); });
+    // Sitzt im Tab "Files" der Seitenleiste
+    document.getElementById("btn-project-toggle")?.addEventListener("click", () => showSideTab("files"));
+    document.getElementById("btn-open-folder")?.addEventListener("click", () => showSideTab("files"));
+    onFolderOpened(() => { showSideTab("files"); showProjectIntro(); });
 
     function iconBtn(text: string, title: string, fn: () => void) {
         const b = css(document.createElement("button"),
@@ -107,9 +101,6 @@ export function initProjectSidebar() {
     }
 
     function draw() {
-        const show = visible && (!!project.dir || explicit);
-        el!.style.display = show ? "flex" : "none";
-        if (!show) return;
         el!.innerHTML = "";
         const head = css(document.createElement("div"),
             "display:flex;align-items:center;gap:2px;padding:9px 8px 7px 12px;border-bottom:1px solid rgba(0,0,0,0.07);");
@@ -123,7 +114,7 @@ export function initProjectSidebar() {
                         iconBtn("?", "How projects work", () => showProjectIntro(true)),
                         iconBtn("⟳", "Refresh", () => rescan()),
                         iconBtn("✕", "Close folder", () => setProjectDir(null)));
-        } else head.append(iconBtn("✕", "Hide explorer", () => setVisible(false)));
+        }
         el!.appendChild(head);
 
         const body = css(document.createElement("div"), "flex:1;overflow-y:auto;padding:6px 0;");

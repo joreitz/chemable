@@ -16,21 +16,23 @@ const k = (s: string) => `<kbd>${s}</kbd>`;
 
 const SECTIONS: Section[] = [
     {
-        id: "overview", title: "Where things are", where: "Everything starts from these five areas.",
-        body: `<p>Drag the menu bar or the toolbar to another edge of the window to dock it there.
+        id: "overview", title: "Where things are", where: "Everything starts from these areas.",
+        body: `<p>Tools on the left, their options in the bar on top, project and structures on the right.
+               ${k("Ctrl+B")} hides the side panel. Drag a bar to another edge of the window to dock it there.
                Right-click the canvas for the most common actions on the selection.</p>`,
         img: "overview.webp",
-        marks: [[46.5, 2.6, "Menu bar: files, templates, edit, view, plugins, help"],
-                [8.7, 29, "Project explorer: drawings and tables of the open folder"],
-                [66, 30, "Canvas: your drawing"],
-                [94, 35, "Toolbar: drawing tools, atom marks, data tools"],
-                [52.7, 65.6, "Reaction table of the drawing"]],
+        marks: [[11, 2.6, "Menus: File, Edit, View, Templates, Data, Help"],
+                [42, 2.6, "Options of the active tool: bond types, elements, charges …"],
+                [1.6, 38, "Tools: select, draw, text, charges, eraser, templates, name search, shapes, 3D"],
+                [30, 25, "Canvas: your drawing"],
+                [90, 14, "Side panel: project files, structures, analytics"],
+                [50, 75, "Reaction table of the drawing"]],
     },
     {
-        id: "draw", title: "Drawing", where: "Toolbar → Tools",
+        id: "draw", title: "Drawing", where: "Tools on the left · options in the bar on top",
         body: `<ul>
             <li><b>Draw</b> ${k("D")}: drag from an atom or the empty canvas for a bond. Click a bond again for double and triple.
-                Below it: <b>Wedge</b> ${k("W")}, <b>Dash</b> ${k("Q")} and <b>Attach</b> bonds. Over a bond, ${k("W")} / ${k("Q")} turn it into a
+                The bar on top has the bond types: normal, <b>wedge</b> ${k("W")}, <b>hash</b> ${k("Q")}, <b>attach</b> (wavy) and <b>coord</b>, and four element slots. Over a bond, ${k("W")} / ${k("Q")} turn it into a
                 wedge or hash (again: flip); over an atom, ${k("1")} adds a carbon (keep pressing for a zigzag chain). Reaction arrows
                 snap to 15° (${k("Ctrl")}: free). <b>Coord</b> draws a dashed coordination bond from a ligand to a metal; neither side loses a hydrogen.</li>
             <li><b>Lasso</b> ${k("L")} selects atoms, arrows and shapes. ${k("Ctrl")}+click or ${k("Ctrl")}+lasso adds to the selection,
@@ -39,7 +41,8 @@ const SECTIONS: Section[] = [
             <li><b>Zoom</b>: ${k("Ctrl")}+mouse wheel zooms to the pointer, ${k("Ctrl++")} ${k("Ctrl+−")}, ${k("Ctrl+0")} back to 100 %.
                 Double-click the percentage at the bottom right to fit the drawing.</li>
             <li><b>Pan</b> moves the view. Anytime: the mouse wheel, hold ${k("Space")} and drag, or use the middle mouse button.</li>
-            <li><b>Chosen atom</b>: four element slots for drawing. <b>Open PSE</b> for any other element.</li>
+            <li><b>Element slots</b> (C, N, O, S) in the bar on top set the element for new atoms; <b>PSE…</b> puts any other element into the selected slot.</li>
+            <li><b>Charges</b> (⊕ in the tools): charge, radical and lone pair, chosen in the bar on top.</li>
             <li><b>Styles → Bond length</b> sets the bond length. <b>Edit → Scale to standard bond length</b> brings small
                 structures (e.g. from ChemDraw) to that length. <b>Edit → Clean up structure</b> ${k("Ctrl+Shift+K")}
                 tidies lengths, angles and rings. Macrocycles drawn as a chain with a long closing bond become round;
@@ -47,7 +50,7 @@ const SECTIONS: Section[] = [
         img: "draw.webp",
     },
     {
-        id: "hotkeys", title: "Hotkeys", where: "Edit → Change hotkeys",
+        id: "hotkeys", title: "Hotkeys", where: "Edit → Hotkeys…",
         body: `<p>Point at an atom or bond and type:</p><ul>
             <li>a letter sets the element (${k("Shift")} for the capital letter, e.g. Cl)</li>
             <li>capitals add groups: ${k("P")} Ph, ${k("M")} Me, ${k("E")} Et, ${k("O")} OMe, ${k("A")} Ac, ${k("T")} TMS. Such labels sit on the bonded atom and mirror in blocks when the bond
@@ -59,12 +62,12 @@ const SECTIONS: Section[] = [
         img: "hotkeys.webp",
     },
     {
-        id: "pse", title: "Periodic table", where: "Toolbar → Open PSE",
+        id: "pse", title: "Periodic table", where: "Draw → PSE… in the bar on top",
         body: `<p>Pick any element. It becomes the chosen atom, so the next atoms you draw use it.</p>`,
         img: "pse.webp",
     },
     {
-        id: "shapes", title: "Arrows, shapes and orbitals", where: "Toolbar → Shapes, Orbitals, Geometry · Atom marks",
+        id: "shapes", title: "Arrows, shapes and orbitals", where: "Tools on the left: arrow, orbital, geometry · ⊕ charges",
         body: `<ul>
             <li><b>Shapes</b>: reaction, equilibrium and curved arrows, boxes, brackets, line width and corner radius.</li>
             <li><b>Orbitals</b>: s, p, d, f and hybrid orbitals in glass, comic or flat style, tilted and rotated.</li>
@@ -73,7 +76,7 @@ const SECTIONS: Section[] = [
         img: "shapes.webp",
     },
     {
-        id: "templates", title: "Templates and residues", where: "Templates menu · Ctrl+T or / searches · right-click → Save as template / residue",
+        id: "templates", title: "Templates and residues", where: "Templates menu or the ring tool · Ctrl+T or / searches · right-click → Save as template / residue",
         body: `<ul>
             <li><b>Templates</b> ${k("Ctrl+T")} or ${k("/")}: type to search, ${k("Enter")} takes the first hit. <b>Rings</b>, <b>3D</b> drawings in perspective
                 (chair with axial and equatorial H, boat, decalin, adamantane, norbornane, cubane, glucose …) and your own templates.</li>
@@ -87,29 +90,29 @@ const SECTIONS: Section[] = [
         img: "templates.webp",
     },
     {
-        id: "structures", title: "Structures, names, atom numbers", where: "Toolbar → Data → Structures · right-click a structure",
+        id: "structures", title: "Structures, names, atom numbers", where: "Side panel → Structures · right-click a structure",
         body: `<p>Every structure gets its formula and molar mass. Name it here; the same name means the same compound
                in every drawing and table of the project folder. <b>Show names on canvas</b> writes the names under the structures.</p>
                <p><b>Insert by name</b>: type a compound name in the search under <b>Templates</b> (${k("Ctrl+T")}) and press Enter
-               when no template matches. It is looked up in the local database, then on PubChem. <b>KnowItAll</b> in the sidebar
-               (${k("Ctrl+K")}) lists your named structures and PubChem suggestions while you type.</p>
+               when no template matches. It is looked up in the local database, then on PubChem. <b>KnowItAll</b> (magnifier in the tools,
+               ${k("Ctrl+K")}) lists your named structures and PubChem suggestions while you type.</p>
                <p><b>Atom numbers</b> (right-click a structure): <b>Number atoms</b> numbers the carbons, rings first;
                <b>Number atoms by clicking</b> sets 1, 2, 3 … in the order you click. The numbers stay with the atoms,
                new carbons get the next number, and they appear in print and export.</p>`,
         img: "structures.webp",
     },
     {
-        id: "project", title: "Project folder", where: "File → Open Folder · explorer on the left",
+        id: "project", title: "Project folder", where: "File → Open Folder · side panel → Files",
         body: `<ul>
             <li>The explorer shows the drawings, ChemDraw files (.cdxml) and tables of the folder. Each table sits
                 under the drawing it belongs to. <b>＋</b> new drawing, <b>▦</b> new table, <b>?</b> how projects work.</li>
             <li>Switching drawings saves the open one, together with its undo history. ${k("Ctrl+S")} saves anytime.
                 Tables save automatically. Files outside the folder still ask before closing.</li>
-            <li><b>File → Project explorer</b> shows or hides it.</li></ul>`,
+            <li><b>Data → Project files</b> or ${k("Ctrl+B")} shows or hides the side panel.</li></ul>`,
         img: "project.webp",
     },
     {
-        id: "table", title: "Reaction tables", where: "Toolbar → Data → Reaction table · ▦ in the explorer",
+        id: "table", title: "Reaction tables", where: "Data → New reaction table · ▦ in Files or Structures",
         body: `<ul>
             <li><b>Fill from drawing</b> adds the compounds of the scheme with their molar masses, reagents and solvents from the arrow text.
                 Unnamed structures get the name or number they already have elsewhere in the project, else the next free number.
@@ -134,7 +137,7 @@ const SECTIONS: Section[] = [
         img: "export.webp",
     },
     {
-        id: "analytics", title: "Analytics and SI", where: "Toolbar → Data → Analytics · Structures → Analytics · right-click a structure",
+        id: "analytics", title: "Analytics and SI", where: "Side panel → Analytics · Data → Analytics · right-click a structure",
         body: `<ul>
             <li><b>Overview</b>: one row per compound, one column per method. Rf, mp and [α] are typed into the cell;
                 click a cell to mark a measurement as done (○), double-click to enter the data. ★ marks important compounds.</li>
@@ -149,7 +152,7 @@ const SECTIONS: Section[] = [
                 <b>SI document…</b> lays out all compounds: print, PDF or copy to Word.</li></ul>`,
     },
     {
-        id: "reactions", title: "Reaction templates and graph", where: "Toolbar → Data → Apply reaction template, Reaction graph",
+        id: "reactions", title: "Reaction templates and graph", where: "Data → Apply reaction template…, Reaction graph",
         body: `<ul>
             <li>Save a table as a reaction type: <b>More ▾ → Save as reaction template</b>. The procedure comes along:
                 names and amounts become placeholders, so it fits the next batch.</li>
@@ -159,14 +162,14 @@ const SECTIONS: Section[] = [
         img: "graph.webp",
     },
     {
-        id: "3d", title: "3D, orbitals and calculations", where: "Toolbar → 3D tools · Data → Molecule Data · File → .xyz",
+        id: "3d", title: "3D, orbitals and calculations", where: "3D in the tools · Data → Molecule data · File → .xyz",
         body: `<ul>
-            <li><b>Rotate</b> turns a structure in 3D, <b>Align</b> puts a bond onto the y-axis.</li>
+            <li><b>3D</b> (cube in the tools): <b>Rotate</b> turns a structure in 3D, <b>Align</b> puts a bond onto the y-axis.</li>
             <li><b>3D view</b> builds a force-field geometry; use it back on the canvas.</li>
             <li><b>Cube</b> shows cube files and molecular orbitals in several panels; export PNG or project them onto the canvas.</li>
             <li><b>Molecule Data</b> collects ORCA outputs and cube files per species: energies, NMR shifts and EPR parameters
                 with simulated spectra.</li>
-            <li><b>File → Import / Export .xyz</b> for coordinates.</li></ul>`,
+            <li><b>File → Import / Export → .xyz</b> for coordinates.</li></ul>`,
         img: "view3d.webp",
     },
     {
@@ -183,16 +186,15 @@ const SECTIONS: Section[] = [
         id: "files", title: "Files, import and export", where: "File menu",
         body: `<ul>
             <li><b>Open…</b> drawings (.chem), ChemDraw (.cdxml) and Chemable SVGs. <b>Save</b> / <b>Save As…</b></li>
-            <li><b>Export as SVG / PNG</b> for posters and slides.</li>
-            <li><b>SMILES in-/export</b> and <b>.xyz</b> import and export.</li></ul>`,
+            <li><b>Export → SVG / PNG</b> for posters and slides.</li>
+            <li><b>Import → SMILES…</b> (also shows the SMILES of the drawing) and <b>.xyz</b>.</li></ul>`,
         img: "files.webp",
     },
     {
-        id: "view", title: "Styles and view", where: "Toolbar → Data → Styles · View menu · Plugins menu",
+        id: "view", title: "Styles and view", where: "Edit → Styles… · View menu",
         body: `<ul>
-            <li><b>Styles</b>: font, sizes, line widths and colors for the document or the selection.</li>
-            <li><b>View</b>: valence <b>Warnings</b>, <b>Grid</b>, and <b>Hydrogens</b> on heteroatoms (OH, NH<sub>2</sub>).</li>
-            <li><b>Plugins</b> adds extra tools.</li>
+            <li><b>Edit → Styles…</b>: font, sizes, line widths and colors for the document or the selection.</li>
+            <li><b>View</b>: side panel, <b>Hydrogens</b> on heteroatoms (OH, NH<sub>2</sub>), valence <b>Warnings</b>, <b>Grid</b> and the interface size.</li>
             <li><b>Help → Check for updates…</b></li></ul>`,
         img: "styles.webp",
     },

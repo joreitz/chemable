@@ -18,6 +18,8 @@ import { makeDockable } from "./ui/dock";
 
 // --- MODULE IMPORTS ---
 import { initToolbar } from "./ui/toolbar";
+import { initSidePanel } from "./ui/side-panel";
+import { initAnalyticsSide } from "./ui/analytics-side";
 import { initMouseHandler } from "./core/mouse-interactions";
 import { initHotkeys } from "./core/hotkeys";
 import { initFileManager } from "./io/file-manager";
@@ -181,7 +183,7 @@ makeDraggable("pse-menu");
 makeDraggable("style-panel");
 
 
-registerPlugin(analyzerPlugin); 
+// Formel/Masse zeigt die Seitenleiste (Structures); das alte Analyse-Plugin bleibt im Code, aber ohne Menüpunkt
 
 initMoleculeData();
 initRDKit();
@@ -213,7 +215,8 @@ document.getElementById("btn-office")?.addEventListener("click", openOfficeDialo
 const menubarEl = document.getElementById("menubar");
 if (menubarEl) makeDockable(menubarEl, { key: "menubar", zones: ["top", "bottom", "left", "right"], scroll: false, initial: { mode: "top" }, z: 95 });   // Menüs über Explorer (80) und Tabelle (85)
 const toolbarEl = document.getElementById("toolbar");
-if (toolbarEl) makeDockable(toolbarEl, { key: "toolbar", zones: ["left", "right"], initial: { mode: "right" } });
+// Icon-Leiste: links (neuer Schlüssel, damit die alte Lage rechts nicht übernommen wird – dort sitzt jetzt die Seitenleiste)
+if (toolbarEl) makeDockable(toolbarEl, { key: "rail", zones: ["left", "right"], scroll: false, initial: { mode: "left" } });
 document.getElementById("btn-shapes")?.addEventListener("click", () => {
     const d = document.getElementById("shape-dialog"); if (d) d.style.display = "block";
 });
@@ -226,6 +229,8 @@ initUiSizeControl();
 
 // Projektordner zuletzt: stellt ggf. Ordner und zuletzt geöffnete Datei wieder her
 initProjectSidebar();
+initAnalyticsSide();
+initSidePanel();
 initTablePanel(render);
 if (embedId) {
     // Struktur aus ONLYOFFICE/LibreOffice bearbeiten

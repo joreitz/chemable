@@ -35,7 +35,7 @@ export function initPSEMenu() {
         }
     }
 
-    const slots = ["C", "C", "C", "C"];
+    const slots = ["C", "N", "O", "S"];
     let activeSlot = 0;
     const slotBtns = document.querySelectorAll<HTMLButtonElement>(".atom-slot");
 

@@ -2,7 +2,7 @@
 // Zoom-Anzeige unten rechts: Klick = 100 %, Doppelklick = ganze Zeichnung einpassen
 import { state } from "../state";
 import { uiState } from "../core/ui-state";
-import { onViewChange, resetZoom, fitBounds } from "../core/view";
+import { onViewChange, resetZoom, fitBounds, freeArea } from "../core/view";
 
 export function fitDrawing() {
     const atoms = state.getAtoms(), gs = state.getGraphics();
@@ -18,6 +18,14 @@ export function initZoomBadge(render: () => void) {
     const paint = () => { el.textContent = `${Math.round(uiState.zoom * 100)} %`; };
     onViewChange(paint);
     paint();
+    // unten rechts im freien Teil (nicht unter der Seitenleiste)
+    const place = () => requestAnimationFrame(() => {
+        const a = freeArea();
+        el.style.right = `${Math.max(12, innerWidth - a.right + 12)}px`;
+        el.style.bottom = `${Math.max(12, innerHeight - a.bottom + 12)}px`;
+    });
+    addEventListener("resize", place);
+    place();
     let timer: ReturnType<typeof setTimeout> | null = null;
     // Einfacher Klick erst nach kurzer Pause, damit ein Doppelklick nicht vorher auf 100 % springt
     el.addEventListener("click", () => {

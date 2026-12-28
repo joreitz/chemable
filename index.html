@@ -61,38 +61,52 @@
         #menubar {
             top: 20px;
             right: 20px;
-            padding: 5px 15px;
+            padding: 4px 10px;
             align-items: center;
-            gap: 10px;
+            gap: 0;
         }
 
-        /* Side Bar (Werkzeuge zum Zeichnen) */
-        #toolbar { gap: 4px; }
-        #toolbar .tb-group { display: flex; flex-direction: column; gap: 3px; padding: 0 2px 6px; }
-        #toolbar .tb-label {
-            font-size: 10.5px; text-transform: uppercase; font-weight: bold;
-            color: #9ca3af; letter-spacing: 0.5px; padding: 4px 6px 1px; user-select: none;
-        }
-        #toolbar .tool-btn { padding: 6px 10px; font-size: 13px; border-radius: 7px; white-space: nowrap; }
-        #toolbar .tb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
-        /* Untermenü (Bindungsarten, 3D): nur sichtbar, solange das Werkzeug aktiv ist */
-        #toolbar .tb-sub {
-            grid-column: 1 / -1; display: none; grid-template-columns: 1fr 1fr; gap: 2px;
-            padding: 3px; margin-bottom: 3px; background: rgba(79, 70, 229, 0.07); border-radius: 8px;
-        }
-        #toolbar .tb-sub.open { display: grid; }
-        #toolbar .tb-sub .tool-btn { padding: 4px 6px; font-size: 12px; justify-content: center; }
-        #toolbar .tb-sub .tool-btn.active { background: #fff !important; box-shadow: inset 0 0 0 1px var(--primary); }
-        .group-body { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 2px 0; }
-        .group-row  { display: flex; gap: 6px; }
-        .group-row .tool-btn { flex: 1; justify-content: center; }
+        /* Werkzeugleiste: schmale Icon-Leiste (Standard links) */
+        #toolbar { flex-direction: column; gap: 2px; padding: 6px 5px; box-sizing: border-box; }
+        #toolbar .rail-btn { width: 40px; height: 38px; padding: 0; justify-content: center; border-radius: 8px; flex: 0 1 38px; min-height: 28px; color: #4b5563; font-size: 0; }
+        #toolbar .rail-btn svg { width: 21px; height: 21px; }
+        #toolbar .rail-btn.active { color: var(--primary); }
+        .rail-sep { height: 1px; background: rgba(0,0,0,0.1); margin: 4px 6px; flex: 0 0 1px; }
+        .rail-fill { flex: 1; min-height: 6px; }
+
+        /* Kontextzeile in der Menüleiste: Optionen des aktiven Werkzeugs */
+        #context-bar { display: flex; align-items: center; gap: 4px; margin-left: 8px; padding-left: 12px; border-left: 1px solid rgba(0,0,0,0.1); min-height: 34px; flex-wrap: wrap; }
+        .ctx-group { display: none; align-items: center; gap: 2px; }
+        .ctx-group.open { display: flex; }
+        #context-bar .tool-btn { width: auto; }
+        .ctx-icon { width: 34px !important; height: 30px; padding: 0; justify-content: center; font-size: 0; color: #4b5563; }
+        .ctx-icon svg { width: 19px; height: 19px; }
+        .ctx-sym { width: 30px !important; height: 30px; padding: 0; justify-content: center; font-size: 16px; }
+        .ctx-text { padding: 4px 9px; font-size: 12.5px; border-radius: 6px; white-space: nowrap; }
+        .ctx-sep { width: 1px; height: 20px; background: rgba(0,0,0,0.12); margin: 0 6px; }
+        #atom-slots { display: flex; gap: 3px; }
+        .atom-slot { width: 30px; height: 28px; padding: 0; justify-content: center; font-weight: 700; font-size: 13px; border: 1px solid #e5e7eb; background: #fff; }
+        #ctx-hint { font-size: 12px; color: #6b7280; margin-left: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        #menubar.dock-left #context-bar, #menubar.dock-right #context-bar { margin: 8px 0 0; padding: 8px 0 0; border-left: none; border-top: 1px solid rgba(0,0,0,0.1); flex-direction: column; align-items: stretch; }
+        #menubar.dock-left .ctx-group, #menubar.dock-right .ctx-group { flex-wrap: wrap; }
+        #menubar.dock-left #ctx-hint, #menubar.dock-right #ctx-hint { white-space: normal; margin: 0; }
+        .menu-head { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: #9ca3af; font-weight: 700; padding: 6px 16px 2px; }
+
+        /* Seitenleiste rechts: Files / Structures / Analytics */
+        #side-panel { width: 300px; flex-direction: column; padding: 0; overflow: hidden; }
+        #side-panel:not(.dock-left):not(.dock-right) { height: 72vh; }
+        #side-tabs { display: flex; align-items: center; gap: 2px; padding: 6px 6px 0; border-bottom: 1px solid rgba(0,0,0,0.08); flex: none; }
+        #side-tabs [data-tab] { padding: 6px 10px 5px; font-size: 12.5px; font-weight: 600; color: #6b7280; border-radius: 6px 6px 0 0; border-bottom: 2px solid transparent; }
+        #side-tabs [data-tab].active { color: var(--primary); border-bottom-color: var(--primary); }
+        #side-close { margin-left: auto; padding: 2px 8px; font-size: 17px; color: #888; }
+        .side-body { flex: 1; min-height: 0; overflow-y: auto; flex-direction: column; padding: 10px 12px; font-size: 12.5px; }
+        #project-sidebar { display: flex; flex-direction: column; flex: 1; min-height: 0; font-size: 12px; }
+
         .atom-slot.active {
             background-color: #c7d2fe !important;   /* dunkleres Indigo als --primary-bg */
             color: var(--primary) !important;
             border-color: var(--primary) !important;
         }
-        #toolbar { gap: 4px; padding: 6px; box-sizing: border-box; }
-        #toolbar, #menubar { max-height: 100vh; }
         #menubar.dock-bottom .dropdown-content { top: auto; bottom: 100%; margin: 0; }
         #menubar.dock-right  .dropdown-content { right: 0; left: auto; }
         #menubar.dock-left,  #menubar.dock-right { padding: 10px 8px; gap: 6px; }
@@ -135,10 +149,10 @@
         .dropdown { position: relative; display: inline-block; }
         .dropdown-content { 
             display: none; position: absolute; 
-            background: var(--glass-bg);
+            background: rgba(255, 255, 255, 0.98);
             backdrop-filter: blur(12px);
             border: 1px solid rgba(0,0,0,0.1);
-            min-width: 200px; 
+            min-width: 240px; 
             box-shadow: var(--shadow); 
             z-index: 2000; 
             border-radius: 8px;
@@ -148,8 +162,9 @@
             overflow: hidden;
         }
         .dropdown:hover .dropdown-content { display: block; }
-        .dropdown-content button { width: 100%; border-radius: 0; padding: 10px 16px; }
-        .dropdown-content .menu-key { float: right; margin-left: 18px; color: #999; font-size: 11px; }
+        .dropdown-content button { width: 100%; border-radius: 0; padding: 7px 16px; white-space: nowrap; font-size: 13.5px; }
+        .dropdown-content button .menu-key { margin-left: auto; padding-left: 18px; }
+        .dropdown-content .menu-key { color: #999; font-size: 11px; }
 
         /* --- TEMPLATES-MENÜ (Suche, Vorschaubilder) --- */
         #template-dropdown { width: 336px; padding: 0; }
@@ -270,48 +285,48 @@
             <div class="dropdown-content">
                 <button id="btn-load"> Open…            <span class="menu-key">Ctrl+O</span></button>
                 <button id="btn-open-folder"> Open Folder… <span class="menu-key">Ctrl+Shift+O</span></button>
-                <button id="btn-project-toggle"> Project explorer</button>
-                <button id="btn-residues-folder" title="Your saved residues (OTf …) – one .chem file each"> Residues folder…</button>
                 <button id="btn-save"> Save             <span class="menu-key">Ctrl+S</span></button>
                 <button id="btn-save-as"> Save As…      <span class="menu-key">Ctrl+Shift+S</span></button>
                 <hr class="divider">
-                <button id="btn-export-svg"> Export as SVG</button>
-                <button id="btn-export-png"> Export as PNG</button>
-                <button id="btn-import-xyz"> Import .xyz</button>
-                <button id="btn-export-xyz"> Export as .xyz</button>
-                <button id="btn-smiles"> SMILES in-/export</button>
+                <div class="menu-head">Import</div>
+                <button id="btn-smiles"> SMILES…</button>
+                <button id="btn-import-xyz"> .xyz file…</button>
+                <div class="menu-head">Export</div>
+                <button id="btn-export-svg"> SVG</button>
+                <button id="btn-export-png"> PNG</button>
+                <button id="btn-export-xyz"> .xyz</button>
                 <hr class="divider">
                 <button id="btn-office" title="Word, ONLYOFFICE and LibreOffice: double-click a structure to edit it in Chemable"> Office integration…</button>
+                <button id="btn-residues-folder" title="Your saved residues (OTf …) – one .chem file each"> Residues folder…</button>
             </div>
         </div>
 
         <div class="dropdown">
-            <button class="menu-btn">Templates</button>
-            <div class="dropdown-content" id="template-dropdown">
-                </div>
-        </div>
-
-        <div class="dropdown">
-            <button class="menu-btn"> Edit</button>
+            <button class="menu-btn">Edit</button>
             <div class="dropdown-content">
-                <button id="btn-undo"> Undo (Ctrl+Z)</button>
-                <button id="btn-redo"> Redo (Ctrl+Y)</button>
+                <button id="btn-undo"> Undo <span class="menu-key">Ctrl+Z</span></button>
+                <button id="btn-redo"> Redo <span class="menu-key">Ctrl+Y</span></button>
+                <hr class="divider">
                 <button id="btn-copy-word" title="Image in print size for Word and other Office apps. Selection, or everything."> Copy for Word (image)</button>
                 <button id="btn-copy-svg" title="Vector graphic for Office 365, LibreOffice or Inkscape. Selection, or everything."> Copy as SVG (vector)</button>
-                <button id="btn-clean" title="Tidy up the selected structures (or all): bond lengths, angles, rings"> Clean up structure <span class="menu-key">Ctrl+Shift+K</span></button>
-                <button id="btn-scale-bonds" title="Scale the selection (or everything) so its bonds have the bond length set in Styles, e.g. small structures from ChemDraw">Scale to standard bond length</button>
-                <button id="btn-clear"> Clear All</button>
                 <hr class="divider">
-                <button id="btn-hotkeys">Change hotkeys</button>
+                <button id="btn-clean" title="Tidy up the selected structures (or all): bond lengths, angles, rings"> Clean up structure <span class="menu-key">Ctrl+Shift+K</span></button>
+                <button id="btn-scale-bonds" title="Scale the selection (or everything) so its bonds have the bond length set in Styles, e.g. small structures from ChemDraw"> Scale to standard bond length</button>
+                <button id="btn-clear"> Clear all</button>
+                <hr class="divider">
+                <button id="btn-style-menu" title="Bond length, font, line width – for the drawing or the selection"> Styles…</button>
+                <button id="btn-hotkeys"> Hotkeys…</button>
             </div>
         </div>
 
         <div class="dropdown">
-            <button class="menu-btn"> View </button>
+            <button class="menu-btn">View</button>
             <div class="dropdown-content">
+                <button id="btn-side-toggle">Side panel: On <span class="menu-key">Ctrl+B</span></button>
+                <hr class="divider">
+                <button id="btn-toggle-hydrogens" title="Show H on heteroatoms (OH, NH₂) – like ChemDraw">Hydrogens: On</button>
                 <button id="btn-warnings">Warnings: On</button>
                 <button id="btn-grid">Grid: Off</button>
-                <button id="btn-toggle-hydrogens" title="Show H on heteroatoms (OH, NH₂) – like ChemDraw">Hydrogens: On</button>
                 <hr class="divider">
                 <div class="ui-size-row" title="Size of menus, panels and dialogs. The drawing keeps its size.">
                     <span>Interface size</span>
@@ -323,86 +338,108 @@
         </div>
 
         <div class="dropdown">
-            <button class="menu-btn"> Plugins</button>
-            <div class="dropdown-content" id="plugin-dropdown-content">
+            <button class="menu-btn">Templates</button>
+            <div class="dropdown-content" id="template-dropdown">
                 </div>
+        </div>
+
+        <div class="dropdown">
+            <button class="menu-btn">Data</button>
+            <div class="dropdown-content">
+                <button id="btn-structures" title="Name and organize the structures of this drawing"> Structures</button>
+                <button id="btn-project-toggle"> Project files</button>
+                <hr class="divider">
+                <button id="btn-new-table" title="New reaction table (batch table) for this drawing"> New reaction table</button>
+                <button id="btn-apply-template" title="Arrow, reagents and a filled reaction table from a saved reaction type – select starting material and product first"> Apply reaction template…</button>
+                <button id="btn-reaction-graph" title="All reaction tables of the project as a graph: compounds and the reactions between them"> Reaction graph</button>
+                <hr class="divider">
+                <button id="btn-analytics" title="Analytical data per compound (NMR, IR, MS, EPR …), SI lines and the SI document"> Analytics</button>
+                <button id="btn-moldata" title="Calculated data sets per molecule (energies, spectra, coordinates)"> Molecule data</button>
+                <div id="plugin-dropdown-content"></div>
+            </div>
             <div id="plugin-info-area" style="display:none;"></div>
         </div>
 
         <div class="dropdown">
-            <button id="menu-help" class="menu-btn"> Help </button>
+            <button id="menu-help" class="menu-btn">Help</button>
             <div class="dropdown-content">
                 <button id="btn-help-guide">Feature guide… <span class="menu-key">F1</span></button>
-<button id="btn-check-update">Check for updates…</button>
+                <button id="btn-check-update">Check for updates…</button>
             </div>
         </div>
 
+        <div id="context-bar">
+            <div class="ctx-group" data-modes="draw" id="draw-sub">
+                <button id="btn-bond"   class="tool-btn ctx-icon" data-bond="1" title="Normal bond – click a bond again for double and triple">Normal</button>
+                <button id="btn-wedge"  class="tool-btn ctx-icon" data-bond="5" title="Wedge bond, toward the viewer (W)">Wedge</button>
+                <button id="btn-dash"   class="tool-btn ctx-icon" data-bond="6" title="Hashed bond, away from the viewer (Q)">Hash</button>
+                <button id="btn-attach" class="tool-btn ctx-icon" data-bond="7" title="Attachment point (wavy end). Draw a residue with it, then select it → right-click → Save as residue.">Attach</button>
+                <button id="btn-coord"  class="tool-btn ctx-icon" data-bond="8" title="Coordination bond (dashed): ligand to metal, the ligand keeps its hydrogens (COD, PPh3, η-bonds)">Coord</button>
+            </div>
+            <div class="ctx-group" data-modes="draw" id="atom-slot-group">
+                <span class="ctx-sep"></span>
+                <div id="atom-slots">
+                    <button class="atom-slot" data-slot="0" title="Element for new atoms">C</button>
+                    <button class="atom-slot" data-slot="1" title="Element for new atoms">N</button>
+                    <button class="atom-slot" data-slot="2" title="Element for new atoms">O</button>
+                    <button class="atom-slot" data-slot="3" title="Element for new atoms">S</button>
+                </div>
+                <button id="btn-pse" class="ctx-text" title="Periodic table: puts the element into the selected slot">PSE…</button>
+            </div>
+            <div class="ctx-group" data-modes="charge_plus charge_minus radical lone_pair" id="atom-sub">
+                <button id="btn-charge-plus"  class="tool-btn ctx-sym" title="Positive charge (+): click an atom">⊕</button>
+                <button id="btn-charge-minus" class="tool-btn ctx-sym" title="Negative charge (−): click an atom">⊖</button>
+                <button id="btn-radical"      class="tool-btn ctx-sym" title="Radical (*): click cycles 1 → 2 → none">•</button>
+                <button id="btn-lone_pair"    class="tool-btn ctx-sym" title="Lone pair (:): click beside an atom to add, click a pair to remove, drag to move. Carbene = C with one pair.">:</button>
+            </div>
+            <div class="ctx-group" data-modes="rotate_3d align_3d" id="tools3d-sub">
+                <button id="btn-rotate-3d" class="tool-btn ctx-text" title="Drag to rotate the structure in 3D">Rotate</button>
+                <button id="btn-align-3d"  class="tool-btn ctx-text" title="Click two atoms: their bond is turned onto the y-axis">Align</button>
+                <span class="ctx-sep"></span>
+                <button id="btn-3d"        class="ctx-text" title="3D view with force-field geometry">3D view…</button>
+                <button id="btn-cube"      class="ctx-text" title="Cube files and molecular orbitals">Cube files…</button>
+            </div>
+            <div class="ctx-group" data-modes="select">
+                <button class="ctx-text" data-click="btn-clean" title="Tidy up the selected structures (or all)">Clean up</button>
+                <button class="ctx-text" data-click="btn-copy-word" title="Copy the selection (or everything) as an image for Word">Copy for Word</button>
+            </div>
+            <span id="ctx-hint"></span>
+        </div>
     </div>
 
     <div id="toolbar" class="glass-panel">
+        <button id="btn-select"   class="tool-btn rail-btn" data-icon="select"    title="Lasso: select and move (L)">Lasso</button>
+        <button id="btn-move"     class="tool-btn rail-btn" data-icon="move"      title="Move atoms (M). Drag the middle of a single bond to curve it.">Move</button>
+        <button id="btn-draw"     class="tool-btn rail-btn active" data-icon="draw" title="Draw bonds and atoms (D). Bond types and elements in the bar on top.">Draw</button>
+        <button id="btn-text"     class="tool-btn rail-btn" data-icon="text"      title="Text (T): click on the canvas to write">Text</button>
+        <button id="btn-atom-tools" class="tool-btn rail-btn" data-icon="charge"  title="Charges, radicals, lone pairs">Charges</button>
+        <button id="btn-erase"    class="tool-btn rail-btn" data-icon="erase"     title="Eraser (E)">Eraser</button>
+        <span class="rail-sep"></span>
+        <button id="btn-rail-templates" class="rail-btn" data-icon="templates" title="Templates and rings (Ctrl+T or /)">Templates</button>
+        <button id="btn-knowitall" class="rail-btn" data-icon="search"         title="KnowItAll: insert a compound by name, CAS or abbreviation (Ctrl+K)">KnowItAll</button>
+        <button id="btn-shapes"   class="tool-btn rail-btn" data-icon="shapes"    title="Arrows, boxes, brackets">Shapes</button>
+        <button id="btn-orbitals" class="tool-btn rail-btn" data-icon="orbitals"  title="Orbital drawings (s, p, d, f, hybrids)">Orbitals</button>
+        <button id="btn-geometry" class="tool-btn rail-btn" data-icon="geometry"  title="Coordination geometries (tetrahedral, octahedral, …)">Geometry</button>
+        <button id="btn-3d-tools" class="tool-btn rail-btn" data-icon="cube"      title="3D: rotate, align, 3D view and cube files">3D</button>
+        <span class="rail-sep"></span>
+        <button id="btn-pan"      class="tool-btn rail-btn" data-icon="pan"       title="Move the view. Anytime: hold Space and drag, or use the middle mouse button.">Pan</button>
+        <span class="rail-fill"></span>
+        <button id="btn-rail-undo" class="rail-btn" data-icon="undo" title="Undo (Ctrl+Z)">Undo</button>
+        <button id="btn-rail-redo" class="rail-btn" data-icon="redo" title="Redo (Ctrl+Y)">Redo</button>
+    </div>
 
-    <div class="tb-group">
-        <div class="tb-label">Tools</div>
-        <div class="tb-grid">
-            <button id="btn-draw"   class="tool-btn active" title="Draw bonds and atoms (D). Bond types below; after another tool Draw starts with normal bonds again.">Draw</button>
-            <button id="btn-select" class="tool-btn" title="Lasso selection (L)">Lasso</button>
-            <div id="draw-sub" class="tb-sub open">
-                <button id="btn-bond"   class="tool-btn" data-bond="1" title="Normal bonds – click a bond again for double and triple">Normal</button>
-                <button id="btn-wedge"  class="tool-btn" data-bond="5" title="Wedge bond (toward the viewer)">Wedge</button>
-                <button id="btn-dash"   class="tool-btn" data-bond="6" title="Hashed bond (away from the viewer)">Dash</button>
-                <button id="btn-attach" class="tool-btn" data-bond="7" title="Attachment point (wavy end). Draw a residue with it, then select it → right-click → Save as residue.">Attach ≀</button>
-                <button id="btn-coord"  class="tool-btn" data-bond="8" title="Coordination bond (dashed): ligand to metal, the ligand keeps its hydrogens (COD, PPh3, η-bonds)">Coord ┄</button>
-            </div>
-            <button id="btn-move"   class="tool-btn" title="Move atoms (M). Drag the middle of a single bond to curve it.">Move</button>
-            <button id="btn-erase"  class="tool-btn" title="Eraser (E)">Eraser</button>
-            <button id="btn-text"   class="tool-btn" title="Text (T): click on the canvas to write">Text</button>
-            <button id="btn-pan"    class="tool-btn" title="Move the view. Anytime: hold Space (or Shift) and drag, or use the middle mouse button.">Pan</button>
-            <button id="btn-shapes" class="tool-btn" title="Arrows, boxes, brackets">Shapes</button>
-            <button id="btn-orbitals" class="tool-btn" title="Orbital drawings (s, p, d, f, hybrids)">Orbitals</button>
-            <button id="btn-geometry" class="tool-btn" title="Coordination geometries (tetrahedral, octahedral, …)">Geometry</button>
-            <button id="btn-3d-tools" class="tool-btn" title="3D rotation, alignment, 3D view and cube files">3D tools</button>
-            <div id="tools3d-sub" class="tb-sub">
-                <button id="btn-rotate-3d" class="tool-btn" title="Drag to rotate the structure in 3D">Rotate</button>
-                <button id="btn-align-3d"  class="tool-btn" title="Click two atoms: their bond is turned onto the y-axis">Align</button>
-                <button id="btn-3d"        class="tool-btn" title="3D view with force-field geometry">3D view</button>
-                <button id="btn-cube"      class="tool-btn" title="Cube files and molecular orbitals">Cube</button>
-            </div>
+    <div id="side-panel" class="glass-panel">
+        <div id="side-tabs">
+            <button data-tab="files" title="Project folder: drawings and reaction tables">Files</button>
+            <button data-tab="structures" title="Names, formulas and molar masses of the structures">Structures</button>
+            <button data-tab="analytics" title="Analytical data of the named compounds">Analytics</button>
+            <button id="side-close" title="Hide the side panel (Ctrl+B)">×</button>
         </div>
-    </div>
-
-    <div class="tb-group">
-        <div class="tb-label">Atom</div>
-        <div class="group-row">
-            <button id="btn-charge-plus"  class="tool-btn" title="Positive charge (+)">⊕</button>
-            <button id="btn-charge-minus" class="tool-btn" title="Negative charge (−)">⊖</button>
-            <button id="btn-radical"      class="tool-btn" title="Radical (*): click cycles 1 → 2 → none">•</button>
-            <button id="btn-lone_pair"    class="tool-btn" title="Lone pair (:): click beside an atom to add, click a pair to remove, drag to move. Carbene = C with one pair.">:</button>
+        <div class="side-body" data-tab="files" style="padding:0;">
+            <div id="project-sidebar"></div>
         </div>
-    </div>
-
-    <div class="tb-group">
-        <div class="tb-label">Data</div>
-        <button id="btn-structures" class="tool-btn" title="Name and organize the structures of this drawing">Structures</button>
-        <button id="btn-new-table" class="tool-btn" title="New reaction table (batch table) for this drawing">Reaction table</button>
-        <button id="btn-apply-template" class="tool-btn" title="Arrow, reagents and a filled reaction table from a saved reaction type – select starting material and product first">Apply reaction template</button>
-        <button id="btn-analytics" class="tool-btn" title="Analytical data per compound (NMR, IR, MS, EPR …), SI lines and the SI document">Analytics</button>
-        <button id="btn-reaction-graph" class="tool-btn" title="All reaction tables of the project as a graph: compounds and the reactions between them">Reaction graph</button>
-        <button id="btn-knowitall" class="tool-btn" title="Find a compound by name, CAS number or abbreviation and insert it (Ctrl+K)">KnowItAll</button>
-        <button id="btn-moldata" class="tool-btn" title="Molecule Data Hub">Molecule Data</button>
-        <button id="btn-style-menu" class="tool-btn" title="Document &amp; Selection Styles">Styles</button>
-    </div>
-
-    <div style="background: rgba(0,0,0,0.03); border-radius: 8px; padding: 10px; margin-top: 6px; text-align: center;">
-        <div style="font-size: 12px; color: #6b7280; margin-bottom: 5px;">Chosen atom</div>
-        <div id="atom-slots" style="display:flex; gap:4px; justify-content:center;">
-            <button class="atom-slot" data-slot="0" style="flex:1; justify-content:center; font-weight:800; border:1px solid #ddd; padding:6px 0;">C</button>
-            <button class="atom-slot" data-slot="1" style="flex:1; justify-content:center; font-weight:800; border:1px solid #ddd; padding:6px 0;">C</button>
-            <button class="atom-slot" data-slot="2" style="flex:1; justify-content:center; font-weight:800; border:1px solid #ddd; padding:6px 0;">C</button>
-            <button class="atom-slot" data-slot="3" style="flex:1; justify-content:center; font-weight:800; border:1px solid #ddd; padding:6px 0;">C</button>
-        </div>
-        <button id="btn-pse" style="width: 100%; justify-content: center; background: white; border: 1px solid #ddd; margin-top: 8px; font-size: 12px; padding: 4px;">Open PSE</button>
-    </div>
-
+        <div class="side-body" data-tab="structures"><div id="structure-panel"></div></div>
+        <div class="side-body" data-tab="analytics"><div id="analytics-side"></div></div>
     </div>
 
     <canvas id="chemBoard" width="800" height="600"></canvas>
@@ -675,18 +712,6 @@
         Coordination geometry <button id="geometry-close" style="border:none;background:none;cursor:pointer;">×</button>
         </div>
         <div id="geometry-panel"></div>
-    </div>
-
-    <div id="project-sidebar" class="glass-panel"
-        style="display:none;position:absolute;left:12px;top:62px;bottom:12px;width:240px;overflow:hidden;z-index:80;
-               flex-direction:column;font-size:12px;padding:0;"></div>
-
-    <div id="structure-dialog" class="modal glass-panel"
-        style="display:none;position:absolute;top:90px;right:270px;width:330px;max-height:calc(100vh - 120px);overflow-y:auto;padding:14px;z-index:900;">
-        <div style="display:flex;justify-content:space-between;align-items:center;font-weight:600;">
-        Structures <button id="structure-close" style="border:none;background:none;cursor:pointer;">×</button>
-        </div>
-        <div id="structure-panel"></div>
     </div>
 
     <div id="orbital-dialog" class="modal glass-panel"

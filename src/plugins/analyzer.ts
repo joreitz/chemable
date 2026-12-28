@@ -130,7 +130,7 @@ const ATOMIC_MASSES: Record<string, number> = {
 
 export const analyzerPlugin: ChemablePlugin = {
     id: "com.chemable.analyzer",
-    name: "Molekül-Analyse",
+    name: "Formula and mass (plugin)",
     version: "1.1.0",
     
     onLoad: (context: ChemableContext) => {

@@ -3,11 +3,12 @@
 // Ansatztabellen (.chemtable). Chemable merkt sich Ordner und Datei, speichert echt (Save / Save As)
 // und indiziert alle benannten Strukturen des Projekts. Gleicher Name = gleiche Verbindung.
 import * as fs from "fs";
-import { resetZoom, placeAt as placeView } from "../core/view";
+import { resetZoom, placeAt as placeView, freeArea } from "../core/view";
 import * as path from "path";
 import { ipcRenderer } from "electron";
 import { state } from "../state";
 import { uiState } from "../core/ui-state";
+import { generateSVG } from "../export";
 import { Atom, Bond } from "../types";
 import { serializeStructures, loadStructures, getRecords, getLive, onStructuresEdited, StructureRecord } from "../chemistry/structures";
 import { parseCdxml, placeAt } from "./cdxml";
@@ -329,11 +330,15 @@ export function applyDrawing(content: string, fileName: string): boolean {
     // Zeichnung links oben ins Bild holen
     const xs = atoms.map(a => a.x).concat(graphics.flatMap((g: any) => [g.x1, g.x2]));
     const ys = atoms.map(a => a.y).concat(graphics.flatMap((g: any) => [g.y1, g.y2]));
-    // (rechts neben dem Explorer, falls der offen ist)
-    const side = document.getElementById("project-sidebar");
-    const left = side && side.style.display !== "none" ? side.getBoundingClientRect().right + 50 : 80;
+    // (in den freien Teil, nicht unter die angedockten Leisten)
+    const fa = freeArea();
     resetZoom();
-    if (xs.length) placeView(Math.min(...xs), Math.min(...ys), left, 90);
+    if (xs.length) {
+        // Ausdehnung samt Beschriftungen und Texten (lange Texte reichen weit über den Atompunkt hinaus)
+        let minX = Math.min(...xs), minY = Math.min(...ys);
+        try { generateSVG(atoms, bonds, new Set(), uiState.currentFontSize, { onBounds: b => { minX = b.minX; minY = b.minY; } }); } catch { /* Atompunkte genügen */ }
+        placeView(minX, minY, fa.left + 30, fa.top + 24);
+    }
     return true;
 }
 

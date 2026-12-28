@@ -30,7 +30,7 @@ export function registerPlugin(plugin: ChemablePlugin) {
     const pluginMenu = document.getElementById('plugin-dropdown-content');
     if (pluginMenu && plugin.execute) {
         const btn = document.createElement('button');
-        btn.innerText = `🌍 ${plugin.name}`;
+        btn.innerText = plugin.name;
         btn.addEventListener('click', async () => {
             try { await plugin.execute!(); } catch (err) { console.error(err); }
         });

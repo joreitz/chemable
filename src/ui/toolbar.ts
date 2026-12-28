@@ -4,6 +4,8 @@ import { copyForWord, copyAsSvg } from "../core/office-clipboard";
 import { uiState } from "../core/ui-state";
 import { state } from "../state";
 import { generateHighResPNG } from "../export";
+import { ICONS } from "./icons";
+import { focusTemplateSearch } from "./template-menu";
 
 const isElectron = typeof window !== 'undefined' && (window as any).process && (window as any).process.type;
 
@@ -29,18 +31,39 @@ export function setMode(mode: any, activeBtnId?: string) {
         }
     }
 
-// Hervorhebung und Untermenüs aus dem Modus ableiten: Draw zeigt die Bindungsarten, 3D tools die 3D-Werkzeuge
+// Hervorhebung in der Werkzeugleiste und Inhalt der Kontextzeile (oben) aus dem Modus ableiten
+const CHARGE_MODES = ["charge_plus", "charge_minus", "radical", "lone_pair"];
+const CHARGE_BTN: Record<string, string> = { charge_plus: "btn-charge-plus", charge_minus: "btn-charge-minus", radical: "btn-radical", lone_pair: "btn-lone_pair" };
+let lastCharge = "charge_plus";
+const HINTS: Record<string, string> = {
+    draw: "Hover an atom: letters set the element, 1/2/3 add bonds",
+    select: "Shift adds · double-click selects a molecule",
+    move: "Drag atoms · drag the middle of a single bond to curve it",
+    erase: "Click atoms, bonds or shapes to delete them",
+    text: "Click on the canvas to write",
+    pan: "Drag to move the view · anytime: Space + drag",
+    shape: "Drag on the canvas · pick another shape in the panel",
+    geometry: "Click on the canvas to place the geometry",
+    arrow: "Drag to draw an arrow",
+    charge_plus: "Click an atom", charge_minus: "Click an atom", radical: "Click an atom", lone_pair: "Click beside an atom",
+    rotate_3d: "Drag to rotate", align_3d: "Click two atoms",
+};
 export function refreshTools() {
     const mode = uiState.editMode as string;
     const is3d = mode === "rotate_3d" || mode === "align_3d";
-    document.querySelectorAll('#toolbar .tool-btn').forEach(el => el.classList.remove('active'));
-    const main = mode === "draw" ? "btn-draw" : is3d ? "btn-3d-tools"
+    const isCharge = CHARGE_MODES.includes(mode);
+    if (isCharge) lastCharge = mode;
+    document.querySelectorAll('#toolbar .tool-btn, #context-bar .tool-btn').forEach(el => el.classList.remove('active'));
+    const main = mode === "draw" ? "btn-draw" : is3d ? "btn-3d-tools" : isCharge ? "btn-atom-tools"
         : modeBtn ?? (mode === "shape" ? "btn-shapes" : `btn-${mode.replace(/_/g, "-")}`);
     (document.getElementById(main) ?? document.getElementById(`btn-${mode}`))?.classList.add('active');
-    document.getElementById('draw-sub')?.classList.toggle('open', mode === "draw");
-    document.getElementById('tools3d-sub')?.classList.toggle('open', is3d);
+    document.querySelectorAll<HTMLElement>('#context-bar .ctx-group').forEach(g =>
+        g.classList.toggle('open', (g.dataset.modes ?? "").split(" ").includes(mode)));
     if (mode === "draw") document.querySelector(`#draw-sub [data-bond="${uiState.currentBondType}"]`)?.classList.add('active');
     if (is3d) document.getElementById(mode === "rotate_3d" ? 'btn-rotate-3d' : 'btn-align-3d')?.classList.add('active');
+    if (isCharge) document.getElementById(CHARGE_BTN[mode])?.classList.add('active');
+    const hint = document.getElementById('ctx-hint');
+    if (hint) hint.textContent = HINTS[mode] ?? "";
 }
 
 // Zeichnen mit einer Bindungsart (1 normal, 5 Keil, 6 gestrichelt, 7 Anknüpfungspunkt)
@@ -162,6 +185,18 @@ export function initToolbar(render: () => void, performUndo: () => void, perform
     // Aufräumen: nur die Atompositionen der gewählten (sonst aller) Moleküle, alles andere bleibt
     document.getElementById('btn-clean')?.addEventListener('click', () => cleanUp(render));
     document.getElementById('btn-scale-bonds')?.addEventListener('click', () => scaleToBondLength(render));
+
+    // Werkzeugleiste: Ladungen (zuletzt benutzte Art), Vorlagen, Rückgängig
+    document.getElementById('btn-atom-tools')?.addEventListener('click', () => setMode(lastCharge));
+    document.getElementById('btn-rail-templates')?.addEventListener('click', () => focusTemplateSearch());
+    document.getElementById('btn-rail-undo')?.addEventListener('click', performUndo);
+    document.getElementById('btn-rail-redo')?.addEventListener('click', performRedo);
+    // Knöpfe der Kontextzeile, die einen Menüpunkt auslösen
+    document.querySelectorAll<HTMLElement>('#context-bar [data-click]').forEach(b =>
+        b.addEventListener('click', () => document.getElementById(b.dataset.click!)?.click()));
+    document.querySelectorAll<HTMLElement>('[data-icon]').forEach(b => { if (ICONS[b.dataset.icon!]) { b.setAttribute('aria-label', b.textContent?.trim() ?? ""); b.innerHTML = ICONS[b.dataset.icon!]; } });
+    const BOND_ICON: Record<string, string> = { "1": "bond", "5": "wedge", "6": "hash", "7": "wavy", "8": "coord" };
+    document.querySelectorAll<HTMLElement>('#draw-sub [data-bond]').forEach(b => { b.setAttribute('aria-label', b.textContent?.trim() ?? ""); b.innerHTML = ICONS[BOND_ICON[b.dataset.bond!]] ?? b.innerHTML; });
 
     // Charges
     document.getElementById('btn-charge-plus')?.addEventListener('click', () => setMode("charge_plus"));

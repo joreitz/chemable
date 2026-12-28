@@ -120,11 +120,15 @@ export function initTablePanel(render: () => void = () => {}) {
     const status = css(document.createElement("span"), "color:#888;font-size:11px;min-width:60px;");
 
     // --- Position: zwischen Explorer (links) und Werkzeugleiste (rechts) ---
+    // Platz zwischen den angedockten Leisten (Werkzeugleiste, Seitenleiste)
     function place() {
-        const side = document.getElementById("project-sidebar");
-        const left = side && side.style.display !== "none" ? side.getBoundingClientRect().right + 10 : 12;
-        const tb = document.getElementById("toolbar")?.getBoundingClientRect();
-        const right = tb && tb.left > innerWidth / 2 ? innerWidth - tb.left + 10 : 12;
+        let left = 12, right = 12;
+        for (const id of ["toolbar", "side-panel"]) {
+            const e = document.getElementById(id);
+            if (!e || e.style.display === "none" || !/dock-(left|right)/.test(e.className)) continue;
+            const r = e.getBoundingClientRect();
+            if (r.left < innerWidth / 2) left = Math.max(left, r.right + 10); else right = Math.max(right, innerWidth - r.left + 10);
+        }
         root.style.left = left + "px"; root.style.right = right + "px";
         root.style.bottom = "12px"; root.style.height = Math.max(160, Math.min(innerHeight - 120, height)) + "px";
     }
@@ -275,13 +279,13 @@ export function initTablePanel(render: () => void = () => {}) {
         };
 
         // Kopfzeile
-        const head = css(document.createElement("div"), "display:flex;align-items:flex-start;gap:8px;padding:2px 12px 8px;flex:none;");
-        // Links Titel & Infos (dürfen umbrechen), rechts die Knöpfe (bleiben zusammen)
-        const info = css(document.createElement("div"), "display:flex;align-items:center;gap:8px;flex:1;min-width:0;flex-wrap:wrap;");
-        const tools = css(document.createElement("div"), "display:flex;align-items:center;gap:6px;flex:none;");
+        // Schmal (Seitenleiste offen): Knöpfe rutschen als Ganzes in die zweite Zeile, statt dass der Titel zerfällt
+        const head = css(document.createElement("div"), "display:flex;align-items:center;gap:6px 8px;padding:2px 12px 8px;flex:none;flex-wrap:wrap;");
+        const info = css(document.createElement("div"), "display:flex;align-items:center;gap:8px;flex:1 1 300px;min-width:0;");
+        const tools = css(document.createElement("div"), "display:flex;align-items:center;gap:6px;flex:none;margin-left:auto;");
         const icon = css(document.createElement("span"), "font-size:10px;font-weight:700;color:#fff;background:#2a9d6a;border-radius:3px;padding:1px 4px;");
         icon.textContent = "TABLE";
-        const title = css(document.createElement("input"), "font-size:15px;font-weight:600;border:none;border-bottom:1px solid transparent;background:transparent;width:200px;padding:2px;") as HTMLInputElement;
+        const title = css(document.createElement("input"), "font-size:15px;font-weight:600;border:none;border-bottom:1px solid transparent;background:transparent;width:200px;flex:0 1 200px;min-width:90px;padding:2px;") as HTMLInputElement;
         title.value = t.title; title.placeholder = "Title, e.g. JR-042";
         title.onfocus = () => title.style.borderBottomColor = "#ccc"; title.onblur = () => title.style.borderBottomColor = "transparent";
         title.oninput = () => { t.title = title.value; scheduleSave(); };
@@ -291,7 +295,7 @@ export function initTablePanel(render: () => void = () => {}) {
         fname.textContent = path.basename(file); fname.title = file;
         if (t.title.trim() === path.basename(file, ".chemtable")) fname.style.display = "none";     // steht schon im Titel
         // Zugehörige Zeichnung (beim Anlegen verknüpft)
-        const drawingLink = css(document.createElement("a"), "color:#2a62d4;font-size:11px;cursor:pointer;");
+        const drawingLink = css(document.createElement("a"), "color:#2a62d4;font-size:11px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;");
         if (t.drawing) {
             const dp = path.resolve(path.dirname(file), t.drawing);
             drawingLink.textContent = `↗ ${path.basename(dp)}`;
