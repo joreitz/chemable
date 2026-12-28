@@ -89,8 +89,16 @@ function bindUI(ctx: ChemableContext) {
 
     // --- KNOWITALL DIALOG ---
     const dialog = document.getElementById('knowitall-dialog');
-    document.getElementById('btn-knowitall')?.addEventListener('click', () => {
-        if (dialog) dialog.style.display = 'block';
+    const open = () => {
+        if (!dialog) return;
+        dialog.style.display = 'block';
+        input?.focus(); input?.select();
+    };
+    document.getElementById('btn-knowitall')?.addEventListener('click', open);
+    // Strg+K öffnet die Suche, Esc schließt sie
+    document.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "k") { e.preventDefault(); open(); }
+        else if (e.key === "Escape" && dialog?.style.display === "block") dialog.style.display = "none";
     });
     document.getElementById('btn-close-knowitall')?.addEventListener('click', () => {
         if (dialog) dialog.style.display = 'none';
@@ -120,11 +128,18 @@ function bindUI(ctx: ChemableContext) {
         }
         return hits.length;
     }
-    input?.addEventListener('input', () => showLocal(input.value.trim()));
+    // Beim Tippen: eigene Strukturen sofort, PubChem-Vorschläge kurz danach
+    let timer: any = null, seq = 0;
+    input?.addEventListener('input', () => {
+        showLocal(input.value.trim());
+        clearTimeout(timer);
+        if (input.value.trim().length >= 3) timer = setTimeout(() => suggest(false), 400);
+    });
 
-    searchBtn?.addEventListener('click', async () => {
+    const suggest = async (importIfNone: boolean) => {
         const query = input.value.trim();
         if (!query || !resultsList) return;
+        const my = ++seq;
 
         const nLocal = showLocal(query);
         const wait = document.createElement('li');
@@ -134,12 +149,14 @@ function bindUI(ctx: ChemableContext) {
         try {
             const res = await fetch(`https://pubchem.ncbi.nlm.nih.gov/rest/autocomplete/compound/${encodeURIComponent(query)}/json`);
             const data = await res.json();
+            if (my !== seq) return;           // inzwischen weitergetippt
             const terms = data.dictionary_terms?.compound || [];
             wait.remove();
 
             if (terms.length === 0) {
                 if (nLocal) return;           // eigene Treffer reichen
-                resultsList.innerHTML = "<li style='padding:10px;'>Keine Treffer. Versuche direkten Import...</li>";
+                if (!importIfNone) { resultsList.innerHTML = "<li style='padding:10px;color:#666;'>No suggestions. Enter tries the name directly.</li>"; return; }
+                resultsList.innerHTML = "<li style='padding:10px;'>No suggestions, trying the name directly…</li>";
                 await importByName(query, ctx);
                 if (dialog) dialog.style.display = 'none';
                 return;
@@ -160,11 +177,12 @@ function bindUI(ctx: ChemableContext) {
                 });
                 resultsList.appendChild(li);
             });
-        } catch (e) { wait.style.color = "red"; wait.textContent = nLocal ? "PubChem not reachable – your structures are listed above." : "PubChem not reachable (offline?)."; }
-    });
+        } catch (e) { if (my === seq) { wait.style.color = "red"; wait.textContent = nLocal ? "PubChem not reachable – your structures are listed above." : "PubChem not reachable (offline?)."; } }
+    };
+    searchBtn?.addEventListener('click', () => { clearTimeout(timer); suggest(true); });
 
     input?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') searchBtn?.click();
+        if (e.key === 'Enter') { clearTimeout(timer); suggest(true); }
     });
 }
 

@@ -152,7 +152,14 @@ export function insertRecord(id: string, x: number, y: number): boolean {
 export interface StructureLabel { x: number; y: number; text: string }
 export function structureLabels(fontSize: number, onlyAtoms?: Set<number>): StructureLabel[] {
     if (!showNames) return [];
-    return live.filter(s => records.get(s.id)?.name.trim() && (!onlyAtoms || s.atomIds.every(id => onlyAtoms.has(id))))
+    // Nur ein Label (PPh3, I2 an einem Pfeil) mit gleichem Namen: der Name stünde doppelt da
+    const plain = (t: string) => t.replace(/[_^]\((.*?)\)/g, "$1").replace(/[~\u2060\s]/g, "").toLowerCase();
+    const sameAsLabel = (s: LiveStructure) => {
+        if (s.atomIds.length !== 1) return false;
+        const a = state.getAtoms().find(x => x.id === s.atomIds[0]);
+        return !!a?.customLabel && plain(a.customLabel) === plain(records.get(s.id)!.name);
+    };
+    return live.filter(s => records.get(s.id)?.name.trim() && !sameAsLabel(s) && (!onlyAtoms || s.atomIds.every(id => onlyAtoms.has(id))))
         .map(s => ({ x: (s.minX + s.maxX) / 2, y: s.maxY + fontSize * 1.5, text: records.get(s.id)!.name.trim() }));
 }
 

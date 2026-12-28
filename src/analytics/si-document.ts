@@ -279,6 +279,8 @@ export function openLayoutEditor() {
         sel("NMR heading", [["0", "¹H NMR (400 MHz, CDCl₃) δ 7.26"], ["1", "¹H-NMR (400 MHz, CDCl₃): δ = 7.26"]],
             () => st.nmrHyphen && st.colon && st.deltaEq ? "1" : "0", v => { st.nmrHyphen = st.colon = st.deltaEq = v === "1"; });
         sel("Assignments", [["1", "include"], ["0", "leave out"]], () => st.assignments ? "1" : "0", v => st.assignments = v === "1");
+        sel("HRMS ion formula", [["merged", "C₃H₇O [M+H]⁺"], ["adduct", "C₃H₆OH [M+H]⁺ (formula + adduct)"]],
+            () => st.ionFormula ?? "merged", v => st.ionFormula = v as LineStyle["ionFormula"]);
         sel("Between methods", [["; ", "separated by ;"], [". ", "separated by ."], ["<br>", "one per line"]], () => st.sep, v => st.sep = v);
         box.appendChild(grid);
         // Reihenfolge: Liste mit ↑, eingeklappt

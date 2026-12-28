@@ -77,6 +77,19 @@ export function ionOf(formula: string, ion: string): { formula: string; mz: numb
     return { formula: hillString(c), mz: (mass - sign * z * ELECTRON) / z };
 }
 
+// Ionenformel als Formel + Addukt ("C3H6OH" für [M+H]+, "C3H6ONa"), damit man das Molekül wiedererkennt.
+// Verluste ([M−H]−, [M+H−H2O]+) lassen sich so nicht schreiben: dann null (die zusammengefasste Formel gilt)
+export function adductFormula(formula: string, ion: string): string | null {
+    const M = parseFormula(formula);
+    const m = /^\[(\d*)M((?:\s*[+\-−]\s*\d*[A-Za-z0-9()]+)*)\]/.exec(ion.trim());
+    if (!M || !m || /[\-−]/.test(m[2])) return null;
+    const n = m[1] ? +m[1] : 1;
+    const c: Counts = {};
+    for (const e in M) c[e] = M[e] * n;
+    const adds = [...m[2].matchAll(/\+\s*(\d*)([A-Za-z0-9()]+)/g)].map(p => !p[1] || p[1] === "1" ? p[2] : /^[A-Z][a-z]?$/.test(p[2]) ? p[2] + p[1] : `(${p[2]})${p[1]}`);
+    return adds.length ? hillString(c) + adds.join("") : null;
+}
+
 // Berechnete Elementaranalyse (C, H, N, S – wie üblich angegeben)
 export function eaCalcd(formula: string, elements = ["C", "H", "N", "S"]): string {
     const c = parseFormula(formula); if (!c) return "";

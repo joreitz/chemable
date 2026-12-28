@@ -17,6 +17,7 @@ export interface FieldDef {
     auto?: "ms-calcd" | "ms-formula" | "ea-calcd" | "formula";   // wird berechnet, wenn leer
     format?: "solvent" | "formula" | "ion" | "nucleus";      // Satz im SI (Standard nach Schlüssel: solvent, ion, …formula, nucleus)
     placeholder?: string;
+    default?: string;            // gilt, wenn leer und der Eintrag sonst Daten hat (Drehwert: 20 °C, D-Linie)
 }
 export interface MethodDef {
     id: string;

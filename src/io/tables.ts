@@ -2,6 +2,7 @@
 // Ansatztabellen (.chemtable): Datenmodell, Laden/Speichern und Stöchiometrie-Rechnung.
 // Einheiten: n in mmol, m in mg, V in mL, c in mol/L, ρ in g/mL, M in g/mol.
 import * as fs from "fs";
+import { parseLabel } from "../chemistry/formula";
 
 export type Role = "reactant" | "reagent" | "catalyst" | "solvent" | "product";
 export const ROLES: { key: Role; label: string }[] = [
@@ -150,6 +151,16 @@ export type OutCol = typeof OUT_COLS[number]["key"];
 export interface OutOptions { cols: Partial<Record<OutCol, boolean>>; skipEmpty: boolean; decimalComma: boolean }
 const TEXT_COLS = new Set<OutCol>(["role", "name", "formula", "note"]);
 
+// Name wie eine Formel gesetzt, wenn er eine ist (PPh3 → PPh₃, I2 → I₂, TsOH·H2O); Nummern und Namen ("11", "3a",
+// "2,4,6-Trichlorobenzoyl chloride") bleiben, wie sie sind
+export function nameAsFormula(name: string): string {
+    const n = name.trim();
+    if (!/\d/.test(n) || /\s/.test(n) || !/^[A-Z(]/.test(n)) return name;
+    const parts = n.split(/[·•*.](?=\d*[A-Z(])/);
+    if (!parts.every(p => parseLabel(p.replace(/^\d+/, "")))) return name;
+    return n.replace(/(?<=[A-Za-z)\]])\d+/g, d => d.replace(/\d/g, c => "₀₁₂₃₄₅₆₇₈₉"[+c])).replace(/[*•]/g, "·");
+}
+
 // Zellen der Tabelle als Text. Produkt: equiv = Ausbeute in %, n/m isoliert (sonst theoretisch).
 // Lösungsmittel: equiv = Reaktionskonzentration.
 export function tableCells(t: ReactionTable, results: Map<string, RowResult>, o: OutOptions) {
@@ -161,7 +172,7 @@ export function tableCells(t: ReactionTable, results: Map<string, RowResult>, o:
         const isP = r.role === "product", isS = r.role === "solvent";
         const v: Record<OutCol, string> = {
             role: ROLES.find(q => q.key === r.role)?.label ?? r.role,
-            name: r.name, formula: x?.formula ?? "",
+            name: nameAsFormula(r.name), formula: x?.formula ?? "",
             M: x?.M != null ? (o.decimalComma ? x.M.toFixed(2).replace(".", ",") : x.M.toFixed(2)) : "",
             equiv: isP ? unit(f(x?.yieldPct, 3), "%") : isS ? unit(f(x?.cRxn), "M") : f(x?.equiv),
             // Lösungsmittel: nur Volumen und Konzentration, keine mmol/mg

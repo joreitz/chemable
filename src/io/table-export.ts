@@ -195,7 +195,9 @@ export function texEscape(s: string): string {
     return s.replace(/[\\{}&%$#_~^]/g, ch => ({ "\\": "\\textbackslash{}", "~": "\\textasciitilde{}", "^": "\\textasciicircum{}" } as Record<string, string>)[ch] ?? "\\" + ch)
         .replace(/[αβγδεηκλμµνπρστφχωΔΣΩ]/g, ch => `$${GREEK[ch]}$`)
         .replace(/−/g, "$-$").replace(/–/g, "--").replace(/—/g, "---").replace(/°/g, "$^\\circ$").replace(/×/g, "$\\times$")
-        .replace(/±/g, "$\\pm$").replace(/</g, "$<$").replace(/>/g, "$>$").replace(/\|/g, "$|$").replace(/≤/g, "$\\le$").replace(/≥/g, "$\\ge$").replace(/→/g, "$\\rightarrow$").replace(/·/g, "$\\cdot$").replace(/[“”]/g, "\"");
+        .replace(/±/g, "$\\pm$").replace(/</g, "$<$").replace(/>/g, "$>$").replace(/\|/g, "$|$").replace(/≤/g, "$\\le$").replace(/≥/g, "$\\ge$").replace(/→/g, "$\\rightarrow$").replace(/·/g, "$\\cdot$").replace(/[“”]/g, "\"")
+        // tiefgestellte Ziffern (PPh₃, C₁₈H₄₀) für pdflatex
+        .replace(/[₀-₉]+/g, d => `\\textsubscript{${[...d].map(c => c.charCodeAt(0) - 0x2080).join("")}}`);
 }
 const texRuns = (c: Cell) => runsOf(c).map(x => x.pos === "sub" ? `\\textsubscript{${texEscape(x.t)}}` : x.pos === "sup" ? `\\textsuperscript{${texEscape(x.t)}}` : texEscape(x.t)).join("");
 // Größen kursiv: "n (mmol)" → "$n$ (mmol)"

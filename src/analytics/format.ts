@@ -3,8 +3,9 @@
 // (fällt weg, wenn ein Feld direkt darin leer ist), <i> <sup> <sub> <b> bleiben als Satz erhalten,
 // \[ und \] sind eckige Klammern im Text. Tabellenfelder setzen jede Zeile mit field.row zusammen.
 import { MethodDef, DataEntry, FieldDef } from "./model";
-import { ionOf, eaCalcd, parseFormula, hillString } from "./mass";
+import { ionOf, eaCalcd, parseFormula, hillString, adductFormula } from "./mass";
 import { methodById } from "./methods";
+import { tidyNmrCells } from "./parse-text";
 
 type Node = { t: "text"; v: string } | { t: "field"; key: string } | { t: "opt"; nodes: Node[] };
 
@@ -99,7 +100,8 @@ function fmtAssign(s: string, method: string): string {
 // Kopplungen mit Angabe der Kerne: "3J2,3 = 7.2", "3J(2-3) 7.2", "4J = 1.5" → ³J₂,₃ = 7.2 (Hz hängt die Vorlage an)
 function fmtCoupling(s: string): string {
     if (!/\dJ/.test(s.replace(/\s+/g, ""))) return s;
-    return s.replace(/(\d)\s*J\s*(?:\(\s*)?([A-Za-z]{0,2}\d+[a-z]?['′]*\s*[,–-]\s*[A-Za-z]{0,2}\d+[a-z]?['′]*)?(?:\s*\))?\s*(?:=\s*)?/g,
+    // Kerne auch mit Strich und E/Z: "3 J5, 6E", "3J1', 2", "2J6E,6Z"
+    return s.replace(/(?<![\w.])(\d)\s*J\s*(?:\(\s*)?([A-Za-z]{0,2}\d+[A-Za-z]?['′’]*\s*[,–-]\s*[A-Za-z]{0,2}\d+[A-Za-z]?['′’]*)?(?:\s*\))?\s*(?:=\s*)?/g,
         (_w, n: string, sub?: string) => `<sup>${n}</sup><i>J</i>${sub ? `<sub>${sub.replace(/\s+/g, "").replace(/[–-]/, ",")}</sub>` : ""} = `)
         .replace(/ = (?=$|[,;])/g, "");
 }
@@ -115,6 +117,7 @@ export interface LineStyle {
     assignments: boolean;        // Zuordnungen aus den Tabellen mit ausgeben
     sep: string;                 // zwischen den Methoden: "; ", ". " oder "<br>"
     order: string[];             // Reihenfolge der Methoden (ids); nicht genannte danach, wie eingegeben
+    ionFormula?: "merged" | "adduct";   // HRMS: "C3H7O" oder "C3H6OH" für [M+H]+
 }
 export const DEFAULT_ORDER = ["rf", "mp", "rotation", "nmr-1h", "nmr-13c", "nmr-x", "nmr-2d", "ir", "uvvis", "fluor", "cd", "epr", "ms", "hrms", "ea", "xray", "other"];
 export const STYLE_PRESETS: { id: string; label: string; style: LineStyle }[] = [
@@ -150,6 +153,9 @@ function applyStyle(html: string): string {
 export function resolvedValues(m: MethodDef, e: DataEntry, ctx: LineContext): Record<string, string | string[][]> {
     const v: Record<string, string | string[][]> = { ...e.values };
     const s = (k: string) => typeof v[k] === "string" ? (v[k] as string).trim() : "";
+    // Standardwerte (Drehwert bei 20 °C und der D-Linie), sobald sonst etwas eingetragen ist
+    const own = m.fields.some(f => !f.default && (typeof v[f.key] === "string" ? !!s(f.key) : Array.isArray(v[f.key]) && (v[f.key] as string[][]).some(r => r.some(c => c?.trim()))));
+    if (own) for (const f of m.fields) if (f.default && !s(f.key)) v[f.key] = f.default;
     for (const f of m.fields) {
         if (!f.auto || s(f.key)) continue;
         if (f.auto === "formula" && ctx.formula) { const c = parseFormula(ctx.formula); v[f.key] = c ? hillString(c) : ""; }
@@ -160,7 +166,7 @@ export function resolvedValues(m: MethodDef, e: DataEntry, ctx: LineContext): Re
     if ((ionField || calcField) && ctx.formula && s("ion")) {
         const r = ionOf(ctx.formula, s("ion"));
         if (r) {
-            if (ionField && !s(ionField.key)) v[ionField.key] = r.formula;
+            if (ionField && !s(ionField.key)) v[ionField.key] = (style.ionFormula === "adduct" && adductFormula(ctx.formula, s("ion"))) || r.formula;
             if (calcField && !s(calcField.key)) {
                 const dec = (s("found").split(".")[1] ?? "").length || 4;
                 v[calcField.key] = r.mz.toFixed(Math.max(4, dec));
@@ -209,7 +215,15 @@ export function lineHtml(m: MethodDef, e: DataEntry, ctx: LineContext = {}): str
             if (!rows.length) return null;
             const tpl = parse(f.row ?? (f.columns ?? []).map(c => `{${c.key}}`).join(" "));
             const cols = f.columns ?? [];
-            return rows.map(r => evalNodes(tpl, ck => {
+            const ix = (k: string) => cols.findIndex(c => c.key === k);
+            const [iM, iJ, iN, iA] = [ix("mult"), ix("J"), ix(cols.some(c => c.key === "nH") ? "nH" : "n"), ix("assign")];
+            return rows.map(r0 => {
+              let r = r0;
+              if (iM >= 0 && iJ >= 0 && iA >= 0) {
+                  const t = tidyNmrCells({ mult: r[iM] ?? "", J: r[iJ] ?? "", n: iN >= 0 ? r[iN] ?? "" : "", assign: r[iA] ?? "" });
+                  r = [...r]; r[iM] = t.mult; r[iJ] = t.J; r[iA] = t.assign; if (iN >= 0) r[iN] = t.n;
+              }
+              return evalNodes(tpl, ck => {
                 const ci = cols.findIndex(c => c.key === ck);
                 if (ci >= 0) {
                     if (!style.assignments && /^(assign|note)$/.test(ck)) return null;
@@ -218,17 +232,18 @@ export function lineHtml(m: MethodDef, e: DataEntry, ctx: LineContext = {}): str
                     if (style.decimal === ",") c = c.replace(/(\d)\s*,\s+(?=[−-]?\d)/g, "$1; ");
                     if (!c) return null;
                     const out = fmtValue(c, undefined, ck);
-                    return ck === "assign" ? fmtAssign(out, m.id) : ck === "J" ? fmtCoupling(out) : out;
+                    // Kopplungen stehen manchmal mit in der Zuordnung ("3J2,3 = 4.3 Hz, H-2")
+                    return ck === "assign" ? fmtCoupling(fmtAssign(out, m.id)) : ck === "J" ? fmtCoupling(out) : out;
                 }
                 return scalar(ck);
-            }).html.replace(/<i>J<\/i> = (?=<sup>\d<\/sup><i>J<\/i>)/g, "")).join(style.decimal === "," && (f.join ?? ", ") === ", " ? "; " : f.join ?? ", ");
+            }).html.replace(/<i>J<\/i> = (?=<sup>\d<\/sup><i>J<\/i>)/g, ""); }).join(style.decimal === "," && (f.join ?? ", ") === ", " ? "; " : f.join ?? ", ");
         }
         if (f?.type === "image") return null;
         return scalar(key);
     };
     const r = evalNodes(parse(m.line), get);
     if (!r.filled) return "";          // nichts eingetragen (nur "gemessen" markiert)
-    const html = r.html.replace(/\s+([,.;)])/g, "$1").replace(/\(\s*\)/g, "").replace(/\s{2,}/g, " ").trim();
+    const html = r.html.replace(/\(\s*,\s*/g, "(").replace(/\s+([,.;)])/g, "$1").replace(/\(\s*\)/g, "").replace(/\s{2,}/g, " ").trim();
     return html ? applyStyle(html) : "";
 }
 

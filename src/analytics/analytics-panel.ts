@@ -496,7 +496,10 @@ function massInterpreter(m: MethodDef, e: DataEntry, inputs: Map<string, HTMLInp
             e.values.ion = all[0].ion; ionIn.value = all[0].ion; cur = all[0]; setTimeout(changed, 0);
         }
         const ok = (x: IonMatch) => Math.abs(x.ppm) <= tol;
-        const fmtP = (x: IonMatch) => `${x.ppm >= 0 ? "+" : "−"}${Math.abs(x.ppm).toFixed(1)} ppm`;
+        // Große Abweichungen in Da (−270809 ppm sagt wenig), kleine in ppm
+        const fmtP = (x: IonMatch) => Math.abs(x.ppm) > 1000
+            ? `${v - x.mz >= 0 ? "+" : "−"}${Math.abs(v - x.mz).toFixed(4)} Da`
+            : `${x.ppm >= 0 ? "+" : "−"}${Math.abs(x.ppm).toFixed(1)} ppm`;
         if (cur) {
             found.style.background = ok(cur) ? "#eaf7ef" : "#fdeeee"; found.style.borderColor = ok(cur) ? "#62b37f" : "#d97a7a";
             hint.appendChild(h("span", `color:${ok(cur) ? "#2a7a4f" : "#b03a3a"};font-weight:600;`, `${cur.ion}: calcd ${cur.mz.toFixed(4)}, Δ ${fmtP(cur)}`));
@@ -510,6 +513,16 @@ function massInterpreter(m: MethodDef, e: DataEntry, inputs: Map<string, HTMLInp
         } else if (!ok(best) && !cur) {
             hint.appendChild(h("span", "color:#b03a3a;", `No ion within ±${tol} ppm (closest ${best.ion}, Δ ${fmtP(best)})`));
         }
+        // Vertippt? Eine Ziffer anders oder zwei vertauscht – passt es dann zu einem Ion?
+        if (!(cur ? ok(cur) : ok(best))) {
+            const typo = typoFix(String(e.values.found ?? "").trim(), formula, ions, tol, cur?.ion);
+            if (typo) {
+                const a = h("a", LINK + "color:#b45309;", `Typo? ${typo.text} fits ${typo.ion} (Δ ${typo.ppm >= 0 ? "+" : "−"}${Math.abs(typo.ppm).toFixed(1)} ppm)`);
+                a.title = "Click to use this value";
+                a.onclick = () => { e.values.found = typo.text; found.value = typo.text; if (!String(e.values.ion ?? "").trim()) { e.values.ion = typo.ion; ionIn.value = typo.ion; } changed(); };
+                hint.appendChild(a);
+            }
+        }
         const t = h("a", LINK + "color:#888;", `±${tol} ppm`);
         t.title = "Tolerance for the match – click to change";
         t.onclick = async () => {
@@ -520,6 +533,24 @@ function massInterpreter(m: MethodDef, e: DataEntry, inputs: Map<string, HTMLInp
         hint.appendChild(t);
     };
     return update;
+}
+
+// Eingabe mit einer geänderten Ziffer oder zwei vertauschten Nachbarziffern, die zu einem Ion passt (bestes zuerst)
+function typoFix(text: string, formula: string, ions: string[], tol: number, ion?: string): { text: string; ion: string; ppm: number } | null {
+    const cands = new Set<string>();
+    for (let i = 0; i < text.length; i++) {
+        if (!/\d/.test(text[i])) continue;
+        for (let d = 0; d <= 9; d++) if (String(d) !== text[i]) cands.add(text.slice(0, i) + d + text.slice(i + 1));
+        if (i + 1 < text.length && /\d/.test(text[i + 1]) && text[i] !== text[i + 1]) cands.add(text.slice(0, i) + text[i + 1] + text[i] + text.slice(i + 2));
+    }
+    let best: { text: string; ion: string; ppm: number } | null = null;
+    for (const c of cands) {
+        const x = parseFloat(c.replace(",", "."));
+        if (!(x > 0)) continue;
+        for (const mt of matchIons(formula, x, ion ? [ion] : ions))
+            if (Math.abs(mt.ppm) <= tol && (!best || Math.abs(mt.ppm) < Math.abs(best.ppm))) best = { text: c, ion: mt.ion, ppm: mt.ppm };
+    }
+    return best;
 }
 
 function resolvedAuto(m: MethodDef, e: DataEntry) { return resolvedValues(m, e, { formula: currentInfo?.formula }); }

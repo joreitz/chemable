@@ -49,7 +49,7 @@ function dropLooseCarbons(ids: number[]) {
 
 let hotkeys = JSON.parse(localStorage.getItem('chemable-hotkeys') || '{"copy":"c","paste":"v","cut":"x","undo":"z","text":"t","draw":"d","move":"m","erase":"e","select":"l","arrow":"a"}');
 
-export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, performUndo: () => void) {
+export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, performUndo: () => void, performRedo: () => void = () => {}) {
 
     // Tasten über Atom/Bindung: Elemente, 1/2/3. Gibt true zurück, wenn die Taste etwas getan hat.
     let chain: { origin: number; tip: number; mx: number; my: number } | null = null;
@@ -132,9 +132,12 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
         if (isCtrl && key === hotkeys.copy) { copySelection(); event.preventDefault(); }
         else if (isCtrl && key === hotkeys.paste) { pasteSelection(render); event.preventDefault(); }
         else if (isCtrl && key === hotkeys.cut) { cutSelection(render); event.preventDefault(); }
+        else if (isCtrl && ((key === "y" && !event.shiftKey) || (key === hotkeys.undo && event.shiftKey))) { performRedo(); event.preventDefault(); }
         else if (isCtrl && key === hotkeys.undo) { performUndo(); event.preventDefault(); }
         else if (isCtrl && event.shiftKey && key === "k") { cleanUp(render); event.preventDefault(); }
         else if (isCtrl && !event.shiftKey && key === "t") { focusTemplateSearch(); event.preventDefault(); }
+        // "/" sucht auch (Strg+T fängt manchmal der Browser oder die VM ab)
+        else if (!isCtrl && !event.altKey && event.key === "/") { focusTemplateSearch(); event.preventDefault(); }
         // Zoom der Zeichenfläche (statt Seitenzoom der ganzen Oberfläche): Strg+Plus/Minus/0
         else if (isCtrl && (key === "+" || key === "=" || event.code === "NumpadAdd")) { event.preventDefault(); zoomAt(1.25); render(); }
         else if (isCtrl && (key === "-" || key === "_" || event.code === "NumpadSubtract")) { event.preventDefault(); zoomAt(0.8); render(); }

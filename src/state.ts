@@ -7,6 +7,11 @@ let nextId = 1;
 let currentElement = "C";
 let selectedAtomIDs = new Set<number>();
 let historyState: EditorState[] = [];
+let redoState: EditorState[] = [];      // Strg+Y: zurückgenommene Schritte, leer nach jeder neuen Änderung
+const snapshotNow = (): EditorState => ({
+    atoms: JSON.parse(JSON.stringify(atoms)), bonds: JSON.parse(JSON.stringify(bonds)),
+    graphics: JSON.parse(JSON.stringify(graphics)), nextId, currentElement,
+});
 let is3DMode = false;
 let graphics: Graphic[] = [];
 let selectedGraphicIDs = new Set<number>();
@@ -62,6 +67,7 @@ export const state = {
             currentElement: currentElement
         };
         historyState.push(snapshot);
+        redoState = [];
         emitChange();
         console.log("State saved. History size:", historyState.length);
     },
@@ -90,6 +96,7 @@ export const state = {
 
         const lastState = historyState.pop();
         if (!lastState) return false;
+        redoState.push(snapshotNow());
 
         atoms = lastState.atoms;
         bonds = lastState.bonds;
@@ -102,11 +109,22 @@ export const state = {
         return true; 
     },
 
+    // Wiederholen (Strg+Y / Strg+Umschalt+Z)
+    redo: (): boolean => {
+        const next = redoState.pop();
+        if (!next) return false;
+        historyState.push(snapshotNow());
+        atoms = next.atoms; bonds = next.bonds; graphics = next.graphics ?? [];
+        nextId = next.nextId; currentElement = next.currentElement;
+        emitChange();
+        return true;
+    },
+
     // Nach dem Öffnen einer Datei: kein Undo zurück in die vorherige Datei
-    resetHistory: () => { historyState = []; },
+    resetHistory: () => { historyState = []; redoState = []; },
     // Undo-Verlauf einer Zeichnung beim Wechsel im Projekt aufheben und wiederherstellen
     takeHistory: (): EditorState[] => historyState,
-    setHistory: (h: EditorState[]) => { historyState = h; },
+    setHistory: (h: EditorState[]) => { historyState = h; redoState = []; },
 
     get is3DMode() { return is3DMode; },
     set3DMode: (val: boolean) => { is3DMode = val; },

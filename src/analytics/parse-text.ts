@@ -54,7 +54,7 @@ function parseChunk(c: string): ParsedEntry | null {
     if ((m = /^(\d{1,3})([A-Z][a-z]?)(\s*\{\s*1H\s*\})?\s*NMR\s*\(([^)]*)\)\s*[:,]?\s*(?:δ|d|delta)?\s*(?:\/?\s*ppm|\(ppm\))?\s*[=:]?\s*(.*)$/i.exec(c))) {
         const [, mass, el, dec, head, body] = m;
         const nucleus = mass + el, v: Record<string, string | string[][]> = header(head);
-        const sigs = splitTop(body, /,|;/).map(parseSignal).filter((x): x is Signal => !!x);
+        const sigs = splitTop(body, /,|;/).map(s => parseSignal(s)).filter((x): x is Signal => !!x);
         if (nucleus === "1H") {
             v.peaks = sigs.map(s => [s.shift, s.mult, s.J, s.n, s.assign]);
             return { method: "nmr-1h", values: v };
@@ -116,24 +116,39 @@ function parseChunk(c: string): ParsedEntry | null {
 }
 
 interface Signal { shift: string; mult: string; J: string; n: string; assign: string }
+
+// Tabellenzeile, in der Multiplizität, Kopplungen oder nH in der Zuordnung stehen ("ddddd, 2J4,4' = 13.9 Hz, H-4"):
+// in die richtigen Spalten verteilen (leere Spalten werden gefüllt, sonst bleibt alles, wie es ist)
+export function tidyNmrCells(c: { mult: string; J: string; n: string; assign: string }): { mult: string; J: string; n: string; assign: string } {
+    if (!c.assign || !/^(br\.?\s*)?[sdtqpm]{1,6}\s*(,|$)|\d\s*J|\bJ\s*=|\b\d+\s*H\b/.test(c.assign)) return c;
+    const s = parseSignal(`0 (${c.assign})`, true);
+    if (!s || (s.mult && c.mult) || (s.J && c.J) || (s.n && c.n)) return c;
+    return { mult: c.mult || s.mult, J: c.J || s.J, n: c.n || s.n, assign: s.assign };
+}
 // "7.26 (d, J = 8.0 Hz, 2H, H-3)", "7.30-7.25 (m, 2H)", "128.5 (2C)", "161.2 (d, J = 245.1 Hz)", "170.1"
-function parseSignal(s: string): Signal | null {
+function parseSignal(s: string, strict = false): Signal | null {
     const m = /^(-?[\d.]+(?:\s*-\s*-?[\d.]+)?)\s*(?:\((.*)\))?\s*(.*)$/.exec(s.trim());
     if (!m) return null;
     const sig: Signal = { shift: m[1].replace(/\s*-\s*(?=\d)/, "–"), mult: "", J: "", n: "", assign: m[3] ?? "" };
-    const parts = m[2] ? splitTop(m[2], /,/) : [];
+    // Kopplung mit Kernen ("3J5,6E = 17.2 Hz", "3 J1', 2 = 9.0"): das Komma zwischen den Kernen trennt keine Teile
+    const NUC = "[A-Za-z]{0,2}\\d+[A-Za-z]?['′’]*";
+    const inner = (m[2] ?? "").replace(new RegExp(`(\\d\\s*J\\s*\\(?\\s*${NUC})\\s*,\\s*(?=${NUC}\\s*\\)?\\s*=)`, "g"), "$1\u0001");
+    const parts = inner ? splitTop(inner, /,/) : [];
     let jParts: string[] = [];
     for (let i = 0; i < parts.length; i++) {
         const p = parts[i];
         let q: RegExpExecArray | null;
-        if ((q = /^(?:J|3J|2J|1J|nJ|JH-?H|JC-?F|JH-?F|JP-?H)?\s*(?:\([^)]*\))?\s*=\s*([\d.]+)(?:\s*Hz)?$/i.exec(p))) {
+        if ((q = new RegExp(`^(\\d)\\s*J\\s*\\(?\\s*(${NUC})\\s*[\u0001,–-]\\s*(${NUC})\\s*\\)?\\s*=\\s*([\\d.]+)(?:\\s*Hz)?$`).exec(p))) {
+            jParts.push(`${q[1]}J${q[2]},${q[3]} = ${q[4]}`);
+        } else if ((q = /^(?:J|3J|2J|1J|nJ|JH-?H|JC-?F|JH-?F|JP-?H)?\s*(?:\([^)]*\))?\s*=\s*([\d.]+)(?:\s*Hz)?$/i.exec(p))) {
             jParts.push(q[1]);
             // weitere Kopplungen "J = 7.1, 2.0 Hz" stehen als eigene Teile
             while (i + 1 < parts.length && /^[\d.]+(\s*Hz)?$/.test(parts[i + 1])) jParts.push(parts[++i].replace(/\s*Hz/, ""));
         } else if ((q = /^([\d.]+)\s*([HCFNP])$/i.exec(p))) sig.n = q[1];
-        else if (/^(br\.?\s*)?(s|d|t|q|p|quint|sext|sept|hept|m|dd|dt|td|tt|ddd|dddd|dq|qd|ddt|dtd|tdd|br|app\s*\w+|AB|ABq|AA'BB'|virt\.?\s*\w+)$/i.test(p)) sig.mult = p;
-        else if (!sig.mult && !jParts.length && /^[a-z]{1,4}$/i.test(p)) sig.mult = p;
-        else sig.assign = sig.assign ? sig.assign + ", " + p : p;
+        // beliebige Kombinationen bis sechsfach (ddddd, dddt, dtdd …)
+        else if (/^(br\.?\s*)?([sdtqpm]{1,6}|quint|sext|sept|hept|br|app\.?\s*\w+|AB|ABq|AA'BB'|virt\.?\s*\w+)$/i.test(p)) sig.mult = p;
+        else if (!strict && !sig.mult && !jParts.length && /^[a-z]{1,4}$/i.test(p)) sig.mult = p;
+        else { const a = p.replace(/\u0001/g, ","); sig.assign = sig.assign ? sig.assign + ", " + a : a; }
     }
     sig.J = jParts.join(", ");
     return sig;

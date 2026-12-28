@@ -17,7 +17,7 @@ export const BUILTIN_METHODS: MethodDef[] = [
         { key: "peaks", label: "Signals", type: "table", columns: [
             { key: "shift", label: "δ (ppm)", width: 90 }, { key: "mult", label: "Mult.", options: MULT, width: 60 },
             { key: "J", label: "J (Hz)", width: 90 }, { key: "nH", label: "nH", width: 40 }, { key: "assign", label: "Assignment" }],
-          row: "{shift}[ ({mult}[, <i>J</i> = {J} Hz][, {nH}H][, {assign}])]" },
+          row: "{shift}[ ([{mult}][, <i>J</i> = {J} Hz][, {nH}H][, {assign}])]" },
         spectrum],
       line: "<sup>1</sup>H NMR ({freq} MHz, {solvent}[, {temp} K]) <i>δ</i> {peaks}" },
     { id: "nmr-13c", label: "¹³C NMR", group: "NMR",
@@ -34,7 +34,7 @@ export const BUILTIN_METHODS: MethodDef[] = [
         { key: "peaks", label: "Signals", type: "table", columns: [
             { key: "shift", label: "δ (ppm)", width: 90 }, { key: "mult", label: "Mult.", options: MULT, width: 60 },
             { key: "J", label: "J (Hz)", width: 90 }, { key: "n", label: "n", width: 40 }, { key: "assign", label: "Assignment" }],
-          row: "{shift}[ ({mult}[, <i>J</i> = {J} Hz][, {n}{nucleusSymbol}][, {assign}])]" },
+          row: "{shift}[ ([{mult}][, <i>J</i> = {J} Hz][, {n}{nucleusSymbol}][, {assign}])]" },
         spectrum],
       line: "{nucleus}[{decoupled}] NMR ({freq} MHz, {solvent}[, {temp} K]) <i>δ</i> {peaks}" },
     { id: "nmr-2d", label: "2D NMR", group: "NMR",
@@ -104,8 +104,8 @@ export const BUILTIN_METHODS: MethodDef[] = [
         { key: "stain", label: "Stain", type: "choice", options: ["", "UV", "KMnO4", "CAM", "anisaldehyde", "vanillin", "ninhydrin", "PMA", "iodine"] }],
       line: "<i>R</i><sub>f</sub> = {value} ({eluent})[, {stain}]" },
     { id: "rotation", label: "Optical rotation", group: "Physical",
-      fields: [{ key: "value", label: "[α]", type: "text", placeholder: "+12.3" }, { key: "lambda", label: "Wavelength", type: "text", placeholder: "D" },
-        { key: "temp", label: "Temperature", type: "number", unit: "°C", placeholder: "20" }, { key: "conc", label: "c (g/100 mL)", type: "text" }, solvent],
+      fields: [{ key: "value", label: "[α]", type: "text", placeholder: "+12.3" }, { key: "lambda", label: "Wavelength", type: "text", placeholder: "D", default: "D" },
+        { key: "temp", label: "Temperature", type: "number", unit: "°C", placeholder: "20", default: "20" }, { key: "conc", label: "c (g/100 mL)", type: "text" }, solvent],
       line: "\\[<i>α</i>\\]<sub>{lambda}</sub><sup>{temp}</sup> = {value} (<i>c</i> {conc}, {solvent})" },
     { id: "ea", label: "Elemental analysis", group: "Physical",
       fields: [{ key: "formula", label: "Formula", type: "text", auto: "formula", placeholder: "from structure" },

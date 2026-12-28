@@ -98,7 +98,7 @@ export function initProjectSidebar() {
             if (v && v !== base) renameProjectFile(n.path, v);
         });
         item("Move to trash", async () => {
-            if (confirm(`Move "${n.name}" to the trash?`)) await trashProjectFile(n.path);
+            if (confirm(`Move "${n.name}" to the trash of your computer? You can restore it from there.`)) await trashProjectFile(n.path);
         }, "#b03a3a");
         document.body.appendChild(m);
         const r = m.getBoundingClientRect();

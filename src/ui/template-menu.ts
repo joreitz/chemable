@@ -164,7 +164,7 @@ export function refreshTemplateMenu(render: () => void) {
     if (!container) return;
     if (!document.getElementById("tpl-search")) {
         container.innerHTML =
-            `<input id="tpl-search" type="search" placeholder="Templates, residues or a compound name   Ctrl+T" autocomplete="off" spellcheck="false">` +
+            `<input id="tpl-search" type="search" placeholder="Templates, residues or a compound name   Ctrl+T or /" autocomplete="off" spellcheck="false">` +
             `<div id="tpl-list"></div>`;
         const inp = document.getElementById("tpl-search") as HTMLInputElement;
         inp.addEventListener("input", () => { query = inp.value; renderList(); });
@@ -181,7 +181,12 @@ export function refreshTemplateMenu(render: () => void) {
 export function focusTemplateSearch() {
     const inp = document.getElementById("tpl-search") as HTMLInputElement | null;
     if (!inp) return;
+    // Menü erst zeigen (ein verstecktes Feld nimmt keinen Fokus), danach hält :focus-within es offen
+    const dd = document.getElementById("template-dropdown");
+    dd?.classList.remove("force-closed");
+    dd?.classList.add("kbd-open");
     inp.focus(); inp.select();
+    dd?.classList.remove("kbd-open");
 }
 
 export function initTemplateMenu(render: () => void) {

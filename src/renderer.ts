@@ -133,6 +133,9 @@ function render() {
 }
 
 // --- UNDO ---
+function performRedo() {
+    if (state.redo()) render();
+}
 function performUndo() {
     if (state.undo()) render();
 }
@@ -184,9 +187,9 @@ initMoleculeData();
 initRDKit();
 if (!cliMode) initUpdater();
 init3DViewer(render);
-initToolbar(render, performUndo);
+initToolbar(render, performUndo, performRedo);
 initMouseHandler(canvas, render);
-initHotkeys(canvas, render, performUndo);
+initHotkeys(canvas, render, performUndo, performRedo);
 initFileManager(render);
 initTemplateMenu(render);
 initTextEditor(render);

@@ -12,7 +12,7 @@ import { Atom, Bond } from "../types";
 import { serializeStructures, loadStructures, getRecords, getLive, onStructuresEdited, StructureRecord } from "../chemistry/structures";
 import { parseCdxml, placeAt } from "./cdxml";
 import { ReactionTable, MolarInfo, emptyTable, writeTable, readTable } from "./tables";
-import { findReagent } from "../chemistry/reagents";
+import { findReagent, reagentFormula } from "../chemistry/reagents";
 
 const SHOWN_EXT = [".chem", ".cdxml", ".chemtable"];
 const KEY = "chemable-project";
@@ -119,12 +119,12 @@ export function resolveMolar(name: string, compounds = projectCompounds()): Mola
         // Nur ein Label (Et3N, NBS, KOCN): der Name zählt mehr als die als Formel gelesene Beschriftung
         const labelOnly = c.occurrences.every(q => { const a = q.atoms.filter(x => x.element !== "TEXT" && x.element !== "DUMMY"); return a.length === 1 && !!a[0].customLabel; });
         if (labelOnly && reagent) return { M: reagent.M, source: "database", rho: reagent.rho,
-                                           formula: o.mw != null && Math.abs(o.mw - reagent.M) < 0.5 ? o.formula : undefined };
+                                           formula: o.mw != null && Math.abs(o.mw - reagent.M) < 0.5 ? o.formula : reagentFormula(reagent) };
         if (labelOnly) return { M: o.mw, source: o.mw != null ? "drawing" : null, formula: o.formula, interpreted: o.mw != null };
         return { M: o.mw, source: o.mw != null ? "drawing" : null, formula: o.formula, rho: reagent?.rho,
                  warning: c.formulas.length > 1 ? `Same name, different formulas in the drawings: ${c.formulas.join(" / ")}` : undefined };
     }
-    if (reagent) return { M: reagent.M, source: "database", rho: reagent.rho };
+    if (reagent) return { M: reagent.M, source: "database", rho: reagent.rho, formula: reagentFormula(reagent) };
     return { M: null, source: null };
 }
 

@@ -55,7 +55,7 @@ const SECTIONS: Section[] = [
                 Set your own in the dialog, also as SMILES, e.g. <code>4={C1CCC1}</code></li>
             <li>${k("1")} ${k("2")} ${k("3")} add a carbon with a single, double or triple bond; on a bond they set its order</li>
             <li>${k("+")} ${k("−")} ${k("*")} ${k(":")} charge, radical, lone pair; ${k("Del")} deletes</li></ul>
-            <p>${k("Ctrl+Z")} undo, ${k("Ctrl+S")} save, ${k("Ctrl+C")} copy for Word and other Office programs.</p>`,
+            <p>${k("Ctrl+Z")} undo, ${k("Ctrl+Y")} redo, ${k("Ctrl+S")} save, ${k("Ctrl+C")} copy for Word and other Office programs.</p>`,
         img: "hotkeys.webp",
     },
     {
@@ -73,9 +73,9 @@ const SECTIONS: Section[] = [
         img: "shapes.webp",
     },
     {
-        id: "templates", title: "Templates and residues", where: "Templates menu · Ctrl+T searches · right-click → Save as template / residue",
+        id: "templates", title: "Templates and residues", where: "Templates menu · Ctrl+T or / searches · right-click → Save as template / residue",
         body: `<ul>
-            <li><b>Templates</b> ${k("Ctrl+T")}: type to search, ${k("Enter")} takes the first hit. <b>Rings</b>, <b>3D</b> drawings in perspective
+            <li><b>Templates</b> ${k("Ctrl+T")} or ${k("/")}: type to search, ${k("Enter")} takes the first hit. <b>Rings</b>, <b>3D</b> drawings in perspective
                 (chair with axial and equatorial H, boat, decalin, adamantane, norbornane, cubane, glucose …) and your own templates.</li>
             <li>Point at an atom to attach, at a bond to fuse, or at empty space; click, turn with the mouse, click again.</li>
             <li>Where bonds cross, the bond in front leaves a small gap in the one behind. The bond drawn last is in front.</li>
@@ -91,7 +91,8 @@ const SECTIONS: Section[] = [
         body: `<p>Every structure gets its formula and molar mass. Name it here; the same name means the same compound
                in every drawing and table of the project folder. <b>Show names on canvas</b> writes the names under the structures.</p>
                <p><b>Insert by name</b>: type a compound name in the search under <b>Templates</b> (${k("Ctrl+T")}) and press Enter
-               when no template matches. It is looked up in the local database, then on PubChem.</p>
+               when no template matches. It is looked up in the local database, then on PubChem. <b>KnowItAll</b> in the sidebar
+               (${k("Ctrl+K")}) lists your named structures and PubChem suggestions while you type.</p>
                <p><b>Atom numbers</b> (right-click a structure): <b>Number atoms</b> numbers the carbons, rings first;
                <b>Number atoms by clicking</b> sets 1, 2, 3 … in the order you click. The numbers stay with the atoms,
                new carbons get the next number, and they appear in print and export.</p>`,

@@ -50,7 +50,7 @@ export function drawWith(type: number) {
     refreshTools();
 }
 
-export function initToolbar(render: () => void, performUndo: () => void) {
+export function initToolbar(render: () => void, performUndo: () => void, performRedo: () => void = () => {}) {
 
     // --- WERKZEUGE ---
     document.getElementById('btn-draw')?.addEventListener('click', () => drawWith(1));
@@ -92,6 +92,7 @@ export function initToolbar(render: () => void, performUndo: () => void) {
     // --- AKTIONEN ---
     document.getElementById('btn-clear')?.addEventListener('click', () => { state.clear(); render(); });
     document.getElementById('btn-undo')?.addEventListener('click', performUndo);
+    document.getElementById('btn-redo')?.addEventListener('click', performRedo);
     document.getElementById('btn-export-png')?.addEventListener('click', () => {
     const atoms = state.getAtoms();
     const bonds = state.getBonds();
