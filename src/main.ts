@@ -39,7 +39,7 @@ function cmpSemver(a: string, b: string): number {
 function createWindow() {
   const mainWindow = new BrowserWindow({
     width: 1000, height: 800,
-    webPreferences: { nodeIntegration: true, contextIsolation: false }
+    webPreferences: { nodeIntegration: true, nodeIntegrationInWorker: true, contextIsolation: false }
   });
   mainWindow.loadFile(path.join(__dirname, '../index.html'));
 }

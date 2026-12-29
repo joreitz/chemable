@@ -56,6 +56,7 @@ import { initLayout } from "./analytics/si-document";
 import { openAnalytics } from "./analytics/analytics-panel";
 import { syncStructures, structureLabels } from "./chemistry/structures";
 import { extendNumbering } from "./chemistry/atom-numbers";
+import { drawNameOverlay, setNameRerender } from "./ui/name-overlay";
 import { drawGeometryPreview } from "./chemistry/coordination-tool";
 import { previewGraphic } from "./graphics/graphics-tool";
 
@@ -91,6 +92,7 @@ function render() {
         labelHalo: uiState.labelHalo,
         structureLabels: structureLabels(uiState.currentFontSize),
     });
+    drawNameOverlay(ctx, { zoom: uiState.zoom, panX: uiState.panX, panY: uiState.panY, fontSize: uiState.currentFontSize, fontFamily: uiState.globalFontFamily });
 
     if (pendingTemplatePreview) {
         ctx.save();
@@ -189,6 +191,9 @@ initMoleculeData();
 initRDKit();
 if (!cliMode) initUpdater();
 init3DViewer(render);
+// Namen kommen asynchron aus dem Worker: ein Neuzeichnen pro Frame
+let nameFrame = 0;
+setNameRerender(() => { if (!nameFrame) nameFrame = requestAnimationFrame(() => { nameFrame = 0; render(); }); });
 initToolbar(render, performUndo, performRedo);
 initMouseHandler(canvas, render);
 initHotkeys(canvas, render, performUndo, performRedo);

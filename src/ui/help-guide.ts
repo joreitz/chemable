@@ -98,7 +98,13 @@ const SECTIONS: Section[] = [
                ${k("Ctrl+K")}) lists your named structures and PubChem suggestions while you type.</p>
                <p><b>Atom numbers</b> (right-click a structure): <b>Number atoms</b> numbers the carbons, rings first;
                <b>Number atoms by clicking</b> sets 1, 2, 3 … in the order you click. The numbers stay with the atoms,
-               new carbons get the next number, and they appear in print and export.</p>`,
+               new carbons get the next number, and they appear in print and export.</p>
+               <p><b>IUPAC names</b> (View menu): the systematic name appears in light grey under each structure while you draw,
+               right-click → <b>Copy IUPAC name</b>. <b>Stereo labels</b> marks R/S at stereocentres and E/Z at double bonds,
+               taken from wedges and the drawn geometry. Both are for the screen only and never exported.
+               Covered: chains, rings, about 150 fused systems (steroids, sugar acetals, common heterocycles), bicyclic and spiro systems,
+               the usual functional groups including sulfonamides, carbamates, oximes and hydrazones.
+               Not yet: ureas, thiocarbonyls, amidines, charged species, metals and larger bridged systems.</p>`,
         img: "structures.webp",
     },
     {
@@ -194,7 +200,8 @@ const SECTIONS: Section[] = [
         id: "view", title: "Styles and view", where: "Edit → Styles… · View menu",
         body: `<ul>
             <li><b>Edit → Styles…</b>: font, sizes, line widths and colors for the document or the selection.</li>
-            <li><b>View</b>: side panel, <b>Hydrogens</b> on heteroatoms (OH, NH<sub>2</sub>), valence <b>Warnings</b>, <b>Grid</b> and the interface size.</li>
+            <li><b>View</b>: side panel, <b>Hydrogens</b> on heteroatoms (OH, NH<sub>2</sub>), valence <b>Warnings</b>, <b>Grid</b>,
+                <b>IUPAC names</b>, <b>Stereo labels</b> and the interface size.</li>
             <li><b>Help → Check for updates…</b></li></ul>`,
         img: "styles.webp",
     },

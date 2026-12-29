@@ -11,6 +11,19 @@ import { toWorld, px } from "../core/view";
 import { openAnalytics } from "../analytics/analytics-panel";
 import { getLive, getRecords } from "../chemistry/structures";
 import type { Atom } from "../types";
+import { clipboard } from "electron";
+import { nameOf } from "./name-overlay";
+
+// Systematische Namen der markierten Strukturen (sonst der unter dem Mauszeiger)
+function iupacNames(ids: Set<number>): { names: string[]; reason: string } {
+    const names: string[] = [];
+    let reason = "";
+    for (const s of getLive().filter(s => s.atomIds.some(id => ids.has(id)))) {
+        const r = nameOf(s);
+        if (r.name) names.push(r.name); else reason ||= r.reason === "pending" ? "still computing" : r.reason ?? "";
+    }
+    return { names, reason };
+}
 
 // Name der Struktur (markiert oder unter dem Mauszeiger) für die Analytik
 function analyticsName(mols: Atom[][], under: Atom | null | undefined): string | null {
@@ -84,11 +97,15 @@ export function openContextMenu(clientX: number, clientY: number) {
         { label: "Number atoms by clicking…", off: mols.length !== 1, run: () => { startRenumber(mols[0]); renderFn(); } },
         { label: "Remove atom numbers", off: !numbered, run: () => { state.saveState(); mols.forEach(clearNumbers); renderFn(); } },
     ];
-    const items = [
+    const iu = iupacNames(new Set(n ? sel : under ? [under.id] : []));
+    const items: { label: string; off: boolean; run: () => void; title?: string }[] = [
         { label: `Save as template…  (${n})`, off: n < 2, run: openSaveDialog },
         { label: "Save as residue…", off: !hasAttach, run: openResidueDialog },
         { label: n ? "Copy for Word (image)" : "Copy all for Word (image)", off: false, run: () => { copyForWord(); } },
         { label: n ? "Copy as SVG (vector)" : "Copy all as SVG (vector)", off: false, run: () => { copyAsSvg(); } },
+        { label: iu.names.length > 1 ? "Copy IUPAC names" : "Copy IUPAC name", off: !iu.names.length,
+          title: iu.names.length ? iu.names.join("\n") : iu.reason ? `Not supported yet: ${iu.reason}` : "Right-click a structure or select it",
+          run: () => { clipboard.writeText(iu.names.join("\n")); } },
         { label: "Clean up structure", off: n < 1, run: () => { cleanUp(renderFn); } },
         { label: "Scale to standard bond length", off: n < 2, run: () => { scaleToBondLength(renderFn); } },
         ...numberItems,
@@ -102,6 +119,7 @@ export function openContextMenu(clientX: number, clientY: number) {
     items.forEach(it => {
         const b = document.createElement("button");
         b.textContent = it.label; b.disabled = it.off;
+        if (it.title) b.title = it.title;
         b.onclick = () => { closeContextMenu(); it.run(); };
         menuEl!.appendChild(b);
     });

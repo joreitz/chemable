@@ -6,6 +6,7 @@ import { state } from "../state";
 import { generateHighResPNG } from "../export";
 import { ICONS } from "./icons";
 import { toggleTemplateMenu } from "./template-menu";
+import { namesVisible, stereoVisible, setNamesVisible, setStereoVisible } from "./name-overlay";
 
 const isElectron = typeof window !== 'undefined' && (window as any).process && (window as any).process.type;
 
@@ -156,6 +157,16 @@ export function initToolbar(render: () => void, performUndo: () => void, perform
     }
     });
     
+    // IUPAC-Namen und Stereo-Angaben (nur Anzeige)
+    const iupacBtn = document.getElementById('btn-iupac'), stereoBtn = document.getElementById('btn-stereo-labels');
+    const syncNameBtns = () => {
+        if (iupacBtn) iupacBtn.innerText = `IUPAC names: ${namesVisible() ? "On" : "Off"}`;
+        if (stereoBtn) stereoBtn.innerText = `Stereo labels: ${stereoVisible() ? "On" : "Off"}`;
+    };
+    syncNameBtns();
+    iupacBtn?.addEventListener('click', () => { setNamesVisible(!namesVisible()); syncNameBtns(); render(); });
+    stereoBtn?.addEventListener('click', () => { setStereoVisible(!stereoVisible()); syncNameBtns(); render(); });
+
     //  Toggle
     document.getElementById('btn-grid')?.addEventListener('click', () => {
         uiState.showGrid = !uiState.showGrid;
