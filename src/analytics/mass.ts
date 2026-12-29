@@ -17,7 +17,7 @@ const MONO: Record<string, number> = {
     Yb: 173.9388664, Lu: 174.9407752, Hf: 179.946557, Ta: 180.9479958, W: 183.95093092, Re: 186.9557501, Os: 191.961477,
     Ir: 192.9629216, Pt: 194.9647917, Au: 196.96656879, Hg: 201.9706434, Tl: 204.9744278, Pb: 207.9766525, Bi: 208.9803991,
 };
-const ELECTRON = 0.000548579909;
+export const ELECTRON = 0.000548579909;
 
 // "C₉H₁₀O₂", "C9H10NaO2", "(C6H5)3P" → Anzahlen
 export function parseFormula(f: string): Counts | null {

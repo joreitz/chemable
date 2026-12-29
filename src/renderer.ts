@@ -4,6 +4,7 @@ if (verboose) { console.log("Renderer will be loaded...") };
 // --- IMPORTS ---
 import { knowitallPlugin } from "./plugins/knowitall"; // KnowItAll als Plugin laden
 import { registerPlugin, triggerPluginStateChange, setPluginRenderHook } from "./plugin-manager";
+import { drawFragmentOverlay } from "./ui/fragment-tool";
 import { initUpdater } from "./io/updater";
 
 import { state } from "./state";
@@ -90,6 +91,7 @@ function render() {
         structureLabels: structureLabels(uiState.currentFontSize),
     });
     drawNameOverlay(ctx, { zoom: uiState.zoom, panX: uiState.panX, panY: uiState.panY, fontSize: uiState.currentFontSize, fontFamily: uiState.globalFontFamily });
+    if (uiState.editMode === "fragment") drawFragmentOverlay(ctx, { zoom: uiState.zoom, panX: uiState.panX, panY: uiState.panY, fontSize: uiState.currentFontSize, fontFamily: uiState.globalFontFamily });
 
     if (pendingTemplatePreview) {
         ctx.save();

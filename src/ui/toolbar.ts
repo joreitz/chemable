@@ -7,6 +7,7 @@ import { generateHighResPNG } from "../export";
 import { ICONS } from "./icons";
 import { toggleTemplateMenu } from "./template-menu";
 import { namesVisible, stereoVisible, setNamesVisible, setStereoVisible } from "./name-overlay";
+import { cutMode, setCutMode, flipCuts, clearCuts } from "./fragment-tool";
 
 const isElectron = typeof window !== 'undefined' && (window as any).process && (window as any).process.type;
 
@@ -19,6 +20,8 @@ export function setMode(mode: any, activeBtnId?: string) {
             if (mode === "draw") uiState.currentBondType = 1;
         }
         if (activeBtnId) modeBtn = activeBtnId;
+        // Schnitte sind eine Momentaufnahme und gehören nicht zur Zeichnung: beim Werkzeugwechsel weg
+        if (mode !== "fragment" && uiState.editMode === "fragment") clearCuts();
         uiState.editMode = mode;
         refreshTools();
 
@@ -48,6 +51,7 @@ const HINTS: Record<string, string> = {
     arrow: "Drag to draw an arrow",
     charge_plus: "Click an atom", charge_minus: "Click an atom", radical: "Click an atom", lone_pair: "Click beside an atom",
     rotate_3d: "Drag to rotate", align_3d: "Click two atoms",
+    fragment: "Click bonds to cut them · formula and mass appear above each piece · cuts are not saved",
 };
 export function refreshTools() {
     const mode = uiState.editMode as string;
@@ -63,6 +67,11 @@ export function refreshTools() {
     if (mode === "draw") document.querySelector(`#draw-sub [data-bond="${uiState.currentBondType}"]`)?.classList.add('active');
     if (is3d) document.getElementById(mode === "rotate_3d" ? 'btn-rotate-3d' : 'btn-align-3d')?.classList.add('active');
     if (isCharge) document.getElementById(CHARGE_BTN[mode])?.classList.add('active');
+    if (mode === "fragment") {
+        document.getElementById(`btn-frag-${cutMode()}`)?.classList.add('active');
+        const flip = document.getElementById('btn-frag-flip');
+        if (flip) flip.style.display = cutMode() === "ionic" ? "" : "none";
+    }
     const hint = document.getElementById('ctx-hint');
     if (hint) hint.textContent = HINTS[mode] ?? "";
 }
@@ -84,6 +93,12 @@ export function initToolbar(render: () => void, performUndo: () => void, perform
     document.getElementById('btn-3d-tools')?.addEventListener('click', () => setMode("rotate_3d"));
     document.getElementById('btn-move')?.addEventListener('click', () => setMode("move"));
     document.getElementById('btn-pan')?.addEventListener('click', () => setMode("pan"));
+    document.getElementById('btn-fragment')?.addEventListener('click', () => setMode("fragment"));
+    for (const m of ["radical", "ionic", "hydrogen"] as const) {
+        document.getElementById(`btn-frag-${m}`)?.addEventListener('click', () => { setCutMode(m); refreshTools(); render(); });
+    }
+    document.getElementById('btn-frag-flip')?.addEventListener('click', () => { flipCuts(); render(); });
+    document.getElementById('btn-frag-clear')?.addEventListener('click', () => { clearCuts(); render(); });
     document.getElementById('btn-erase')?.addEventListener('click', () => setMode("erase"));
     document.getElementById('btn-select')?.addEventListener('click', () => { setMode("select"); });
     document.getElementById('btn-arrow')?.addEventListener('click', () => setMode("arrow"));

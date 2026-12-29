@@ -104,7 +104,9 @@ export function hill(counts: Counts): string {
     return order.filter(e => counts[e]).map(e => e + sub(counts[e])).join("");
 }
 
-export function formulaOf(atoms: Atom[], bonds: Bond[]): FormulaInfo {
+// hFix: feste Zahl impliziter H je Atom-ID. Das Fragment-Werkzeug braucht das, weil ein Schnitt die
+// Wasserstoffe nicht verändern darf – das Valenzmodell würde sonst welche erfinden (O⁺ als Oxonium).
+export function formulaOf(atoms: Atom[], bonds: Bond[], hFix?: Map<number, number>): FormulaInfo {
     const counts: Counts = {}, unknown: string[] = [];
     let charge = 0;
     const add = (c: Counts) => { for (const e in c) counts[e] = (counts[e] ?? 0) + c[e]; };
@@ -118,7 +120,7 @@ export function formulaOf(atoms: Atom[], bonds: Bond[]): FormulaInfo {
         if (a.customLabel && cleanLabel(a.customLabel) && cleanLabel(a.customLabel) !== a.element) { unknown.push(cleanLabel(a.customLabel)); continue; }
         if (ATOMIC_MASS[a.element]) {
             add({ [a.element]: 1 });
-            const h = getImplicitHydrogens(a, bonds);
+            const h = hFix?.get(a.id) ?? getImplicitHydrogens(a, bonds);
             if (h) add({ H: h });
         } else unknown.push(a.customLabel || a.element);
     }

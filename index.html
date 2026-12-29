@@ -396,6 +396,13 @@
                 <button id="btn-3d"        class="ctx-text" title="3D view with force-field geometry">3D view…</button>
                 <button id="btn-cube"      class="ctx-text" title="Cube files and molecular orbitals">Cube files…</button>
             </div>
+            <div class="ctx-group" data-modes="fragment" id="fragment-sub">
+                <button id="btn-frag-radical"  class="tool-btn ctx-text" title="Homolytic: both pieces keep one electron and become radicals. The masses add up to the whole molecule.">Radical</button>
+                <button id="btn-frag-ionic"    class="tool-btn ctx-text" title="Heterolytic: the more electronegative side keeps the electron pair and becomes the anion">Ionic</button>
+                <button id="btn-frag-hydrogen" class="tool-btn ctx-text" title="Cap both ends with hydrogen: two neutral molecules">+H</button>
+                <button id="btn-frag-flip"     class="ctx-text" title="Swap anion and cation at every cut">Flip</button>
+                <button id="btn-frag-clear"    class="ctx-text" title="Remove all cuts">Clear</button>
+            </div>
             <div class="ctx-group" data-modes="select">
                 <button class="ctx-text" data-click="btn-clean" title="Tidy up the selected structures (or all)">Clean up</button>
                 <button class="ctx-text" data-click="btn-copy-word" title="Copy the selection (or everything) as an image for Word">Copy for Word</button>
@@ -418,6 +425,7 @@
         <button id="btn-orbitals" class="tool-btn rail-btn" data-icon="orbitals"  title="Orbital drawings (s, p, d, f, hybrids)">Orbitals</button>
         <button id="btn-geometry" class="tool-btn rail-btn" data-icon="geometry"  title="Coordination geometries (tetrahedral, octahedral, …)">Geometry</button>
         <button id="btn-3d-tools" class="tool-btn rail-btn" data-icon="cube"      title="3D: rotate, align, 3D view and cube files">3D</button>
+        <button id="btn-fragment" class="tool-btn rail-btn" data-icon="fragment"  title="Break bonds and read the mass of each piece">Fragment</button>
         <span class="rail-sep"></span>
         <button id="btn-pan"      class="tool-btn rail-btn" data-icon="pan"       title="Move the view. Anytime: hold Space and drag, or use the middle mouse button.">Pan</button>
         <span class="rail-fill"></span>

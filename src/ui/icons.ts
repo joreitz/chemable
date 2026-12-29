@@ -24,6 +24,7 @@ export const ICONS: Record<string, string> = {
     wedge: S(`<path d="M4.5 18.5 18.4 4.3l2 2.3z" fill="currentColor" stroke-width="1.2"/>`),
     hash: S(`<path d="M5.6 17.4l-.6-.7M8.3 15.6l-1.4-1.6M11 13.8 8.9 11.4M13.7 12l-2.8-3.2M16.4 10.2 12.9 6.2M19.1 8.4 14.9 3.6" stroke-width="1.5"/>`),
     wavy: S(`<path d="M3.5 17c1.3-1.6 2.6-1 3.3-2.6s.3-2.7 2-3.5 2.4.4 3.8-.8.6-2.6 2.2-3.5 2.6.3 3.8-1.1"/>`),
+    fragment: S(`<path d="M4.5 18.5 10.8 13M13.2 11 19.5 5.5"/><path d="M8.8 10.8 12.8 15.4M11.2 8.6 15.2 13.2" stroke-width="1.5"/>`),
     coord: S(`<path d="M4.5 18.5 19.5 5.5" stroke-dasharray="2.4 2.6"/>`),
 };
 

@@ -1,4 +1,5 @@
 import { uiState } from "./ui-state";
+import { fragmentClick } from "../ui/fragment-tool";
 import { state } from "../state";
 import { renumbering, renumberClick } from "../chemistry/atom-numbers";
 import { findAtomNearPosition, getBondAtCoords, centerOfPoints, rotatePoint, angleOfMouseMovement, isPointInPolygon, bowFromPoint, isAttachStub } from "../geometry";
@@ -230,7 +231,14 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
         const { x, y } = toWorld(e.clientX, e.clientY, canvas);
         const atoms = state.getAtoms();
         const bonds = state.getBonds();
-        
+
+        // Fragment-Werkzeug: Klick schneidet eine Bindung oder nimmt den Schnitt zurück. Die Zeichnung
+        // ändert sich dabei nicht, deshalb auch kein saveState.
+        if (uiState.editMode === "fragment") {
+            if (e.button === 0) { fragmentClick(x, y, px(10)); render(); }
+            return;
+        }
+
         if (graphicsMouseDown(x, y, e, render)) return;
 
         if (e.button === 2) {

@@ -109,7 +109,12 @@ const SECTIONS: Section[] = [
                Draw neutral ligands with a <b>Coord</b> bond or as a label (NH<sub>3</sub>, H<sub>2</sub>O, PPh<sub>3</sub>, py, CO, Cp, COD),
                a plain bond to a bare atom counts as anionic (Cl, OAc, Me).
                Not yet: unsymmetrical or mixed-metal polynuclear complexes, ureas, thiocarbonyls, amidines, organic cations
-               and larger bridged systems.</p>`,
+               and larger bridged systems.</p>
+               <p><b>Fragment</b> (tool on the left): click bonds to cut them and read formula, molar mass and exact mass
+               above every piece. <b>Radical</b> splits the bond evenly, so the pieces add up to the whole molecule;
+               <b>Ionic</b> gives the electron pair to the more electronegative side (<b>Flip</b> swaps it);
+               <b>+H</b> caps both ends with hydrogen. A coordination bond always lets the ligand leave as it is drawn.
+               Cut a ring twice to open it. The drawing is never changed and the cuts are gone when you pick another tool.</p>`,
         img: "structures.webp",
     },
     {
