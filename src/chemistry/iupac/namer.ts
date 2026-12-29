@@ -38,15 +38,20 @@ export interface SubName {
     oxy?: string;           // Alkoxy-Kurzform ("methoxy", "2-chloroethoxy", "tert-butoxy", "phenoxy")
     amido?: string;         // Acyl -> "-amido"
     acyl?: boolean;
+    kappaAtoms?: number[];  // Donoratome, deren κ im Text dieses Substituenten steht (Komplex-Liganden)
 }
+// κ hinter einem Namensteil: Donoratome unter "atoms" (Stammatome eines Substituenten oder eine einfache Gruppe)
+export type KappaHook = (atoms: number[], locs: Map<number, string> | null) => { text: string; atoms: number[] };
 const simple = (text: string): SubName => ({ text, compound: false, locant: false });
 
 type FvKind = "yl" | "oyl" | "carbonyl" | "sulfonyl";
 interface Fv { att: number; from: number; order: number; kind: FvKind; site: number }
-interface Ctx { main: boolean; principal: GType | null; pgroups: Group[]; fv?: Fv }
+// mehrere freie Valenzen (Einfachbindungen) an einem Stammhydrid: "ethane-1,2-diyl", "1,2-phenylene"
+interface MultiFv { att: number; from: number }
+interface Ctx { main: boolean; principal: GType | null; pgroups: Group[]; fv?: Fv; multi?: MultiFv[] }
 interface Cand { kind: "chain" | "ring"; atoms: number[]; set: Set<number>; ring?: RingParent; mode?: "terminal" | "carbo" }
 type KeyPart = number | number[];
-interface Draft { key: KeyPart[]; name: () => string; text?: SubName; locs?: () => Map<number, string>; parent?: number[] }
+interface Draft { key: KeyPart[]; name: () => string; text?: SubName; locs?: () => Map<number, string>; parent?: number[]; subs?: SubName[] }
 
 function cmpKey(a: Draft, b: Draft): number {
     for (let i = 0; i < Math.max(a.key.length, b.key.length); i++) {
@@ -75,8 +80,13 @@ export class Namer {
     principal: GType | null = null;
     mark = "";                                     // vor dem Stammnamen einfügen (η bei Liganden)
     lastDraft: Draft | null = null;
+    // Komplex-Liganden: κ für Donoratome in Substituenten direkt hinter dem Substituentennamen (Red Book IR-9.2.4.2)
+    kappaHook: KappaHook | null = null;
+    private depth = 0;                             // > 0: innerhalb eines Substituenten
+    private kFrames: Set<number>[] = [];
 
-    constructor(private mol: Mol, private stereo: StereoResult | null) {
+    // allowP: Phosphan-P als Präfix "phosphanyl" (nur Komplex-Liganden; als eigenständiges Molekül wäre Phosphan der Stamm)
+    constructor(private mol: Mol, private stereo: StereoResult | null, private allowP = false) {
         this.rs = ringSystems(mol);
         this.perceive();
     }
@@ -105,7 +115,8 @@ export class Namer {
         if (!m.atoms.some(a => a.el === "C")) fail("no carbon");
         for (let i = 0; i < N; i++) {
             const a = m.atoms[i];
-            if (!["C", "N", "O", "S", "F", "Cl", "Br", "I", "Si", "Sn", "*"].includes(a.el)) fail(`element ${a.el}`);
+            if (!["C", "N", "O", "S", "F", "Cl", "Br", "I", "Si", "Sn", "*"].includes(a.el)
+                && !(a.el === "P" && this.allowP && !this.inRing(i) && !a.charge && a.nb.every(n => m.order(i, n) === 1))) fail(`element ${a.el}`);
             if ((a.el === "Si" || a.el === "Sn") && this.inRing(i)) fail(`ring ${a.el}`);
         }
         // Nitro (auch fünfbindig gezeichnet)
@@ -474,10 +485,16 @@ export class Namer {
             if (fv.kind === "oyl") consumed.add(this.oxoOf(fv.att));
             if (fv.order === 2 && cand.kind === "ring") K.add(fv.site);
         }
+        const multi = ctx.multi;
+        if (multi) for (const f of multi) {
+            if (!set.has(f.att)) return null;
+            suffix.push({ site: f.att, loc: loc(f.att) });
+        }
         // Präfixe
         const prefixes: { loc: string; sub: SubName }[] = [];
         for (const p of cand.atoms) for (const x of m.atoms[p].nb) {
             if (set.has(x) || consumed.has(x)) continue;
+            if (multi && multi.some(f => f.att === p && f.from === x)) continue;
             if (fv) {
                 if ((fv.kind === "yl" || fv.kind === "oyl") && p === fv.att && x === fv.from) continue;
                 if ((fv.kind === "carbonyl" || fv.kind === "sulfonyl") && p === fv.site && x === fv.att) continue;
@@ -513,9 +530,11 @@ export class Namer {
                 const d = this.stereo.bonds.get(m.bondIndex(a, b));
                 if (d) stereo.push({ loc: locKey(loc(a)) < locKey(loc(b)) ? loc(a) : loc(b), d });
             }
-            // exozyklische Doppelbindungen (Ylidene, Imin-N): Lokant des Stammatoms
+            // exozyklische Doppelbindungen (Ylidene, Imin-N): Lokant des Stammatoms. Die Bindung eines Ylidene-Substituenten
+            // zu seinem Anknüpfungsatom nennt der Stamm; hängt er an einem Heteroatom-Präfix ("amino"), nennt sie der
+            // Substituent selbst: "[(E)-phenylmethylidene]amino"
             for (const a of cand.atoms) for (const x of m.atoms[a].nb) {
-                if (set.has(x) || m.order(a, x) !== 2 || (fv && a === fv.att && x === fv.from)) continue;
+                if (set.has(x) || m.order(a, x) !== 2 || (fv && a === fv.att && x === fv.from && this.el(x) === "C")) continue;
                 const d = this.stereo.bonds.get(m.bondIndex(a, x));
                 if (d) stereo.push({ loc: loc(a), d });
             }
@@ -546,10 +565,13 @@ export class Namer {
             const out = new Map<number, string>();
             for (const a of cand.atoms) out.set(a, loc(a));
             for (const s of suffix) if (s.g) for (const x of [s.g.het, s.g.oxo, s.g.carbon]) if (x >= 0 && !out.has(x)) out.set(x, s.loc);
-            for (const a of cand.atoms) for (const x of m.atoms[a].nb) if (!out.has(x)) out.set(x, loc(a));
+            for (const a of cand.atoms) for (const x of m.atoms[a].nb) if (!out.has(x)) {
+                out.set(x, loc(a));
+                for (const y of m.atoms[x].nb) if (!out.has(y) && !set.has(y) && m.atoms[y].nb.length === 1) out.set(y, loc(a));
+            }
             return out;
         };
-        const d: Draft = { key, name: render, locs, parent: cand.atoms };
+        const d: Draft = { key, name: render, locs, parent: cand.atoms, subs: [...prefixes.map(p => p.sub), ...esterAlkyls.map(e => e.sub)] };
         Object.defineProperty(d, "text", { get: () => { render(); return subName; } });
         return d;
     }
@@ -635,7 +657,22 @@ export class Namer {
         const st = o.stereo.length ? "(" + o.stereo.sort((a, b) => locKey(a.loc) - locKey(b.loc)).map(s => (n === 1 && cand.kind === "chain" ? "" : s.loc) + s.d).join(",") + ")-" : "";
         let body: string;
         const sufLocs = (extra = "") => omitSuf ? "" : `-${locList(suffix.map(s => s.loc))}${extra}-`;
-        if (retained) {
+        const multi = ctx.multi;
+        if (multi) {
+            const k = multi.length;
+            const ls = locList(suffix.map(s => s.loc));
+            if (cand.kind === "chain") {
+                const stem = alkStem(n);
+                if (!stem) fail("chain length");
+                if (n === 1 && k === 2) { if (pre) fail("substituted methylene"); body = "methylene"; }
+                else body = attach(hydride(stem, ene, yne, false), `-${ls}-${mult(k)}yl`);
+            } else if (benz && k === 2) body = `${ls}-phenylene`;
+            else {
+                const s = `-${ls}-${mult(k)}yl`;
+                body = ring!.bracket ? `[${attach(ringCore(), s).slice(0, -s.length)}]${s}` : attach(ringCore(), s);
+                if (desc!.pre) body = desc!.pre + (/^[\d[]/.test(body) ? "-" : "") + body;
+            }
+        } else if (retained) {
             body = retained;
         } else if (fv) {
             const fvl = o.fvLoc;
@@ -681,7 +718,7 @@ export class Namer {
             if (desc?.pre) body = desc.pre + (/^[\d[]/.test(body) ? "-" : "") + body;
         }
         const mk = ctx.main ? this.mark : "";
-        let text = pre + (pre && (mk || /^\d/.test(body)) ? "-" : "") + mk + body;
+        let text = pre + (pre && (mk || /^\d/.test(body) || /κ[^()[\]{}]*$/.test(pre)) ? "-" : "") + mk + body;
         if (st) text = st + text;
         if (ctx.main && (ptype === "ester" || ptype === "sester") && o.esterAlkyls.length) {
             const groups = new Map<string, { sub: SubName; locs: string[] }>();
@@ -706,6 +743,7 @@ export class Namer {
             text = words + " " + text;
         }
         // Substituentenname (für die Rekursion)
+        if (multi) sub = { text, compound: prefixes.length > 0 || !!st, locant: /\d/.test(text) };
         if (fv) {
             sub = { text, compound: prefixes.length > 0 || fv.kind === "sulfonyl" || (fv.kind === "carbonyl" && !benz), locant: /\d/.test(text) };
             if (fv.kind === "yl" && fv.order === 1) {
@@ -824,17 +862,71 @@ export class Namer {
 
     // ---------------- Substituenten ----------------
     sub(att: number, from: number): SubName {
-        const key = `${from}>${att}`;
+        const key = `${from}>${att}` + (this.kappaHook && this.depth ? "k" : "");
         const c = this.subCache.get(key);
-        if (c) { if (c instanceof Unsupported) throw c; return c; }
+        if (c) { if (c instanceof Unsupported) throw c; this.noteKappa(c.kappaAtoms); return c; }
+        const frame = new Set<number>();
+        this.kFrames.push(frame);
+        let r: SubName;
         try {
-            const r = this.subUncached(att, from);
+            r = this.kappaSimple(this.subUncached(att, from), att);
+            for (const a of r.kappaAtoms ?? []) frame.add(a);
+            if (frame.size) r = { ...r, kappaAtoms: [...frame] };
             this.subCache.set(key, r);
-            return r;
         } catch (e) {
             if (e instanceof Unsupported) this.subCache.set(key, e);
             throw e;
+        } finally { this.kFrames.pop(); }
+        this.noteKappa(r.kappaAtoms);
+        return r;
+    }
+    private noteKappa(atoms?: number[]) {
+        const f = this.kFrames[this.kFrames.length - 1];
+        if (f && atoms) for (const a of atoms) f.add(a);
+    }
+    // κ an einfachen Gruppen im Inneren eines Substituenten: "2-amino-κN-ethyl", "carboxylato-κO-methyl", "3-oxo-κO-but-1-en-1-yl"
+    private kappaSimple(r: SubName, att: number): SubName {
+        if (!this.kappaHook || !this.depth || r.kappaAtoms?.length) return r;
+        const el = this.el(att);
+        let atoms: number[];
+        if (["N", "O", "S", "P"].includes(el)) atoms = [att];
+        else if (el === "C" && /carboxylato$|carboxy$/.test(r.text)) atoms = this.mol.atoms[att].nb.filter(n => this.el(n) === "O");
+        else return r;
+        const k = this.kappaHook(atoms, null);
+        if (!k.text) return r;
+        return { ...r, text: r.text + "-" + k.text, kappaAtoms: k.atoms };
+    }
+
+    // Substituent mit mehreren freien Valenzen (Einfachbindungen zu "from"): Brückenglied in multiplikativen Namen,
+    // Metallacyclus ("butane-1,4-diyl"). Alle Anknüpfungsatome in einer Kette oder einem Ringsystem.
+    multiSub(sites: MultiFv[]): SubName {
+        const m = this.mol;
+        if (sites.some(f => m.order(f.att, f.from) !== 1)) fail("multiple bond to linker");
+        const ctx: Ctx = { main: false, principal: null, pgroups: [], multi: sites };
+        const cands: Cand[] = [];
+        const atts = sites.map(f => f.att);
+        if (atts.every(a => this.inRing(a))) {
+            const sys = this.rs.systemOf.get(atts[0])!;
+            if (atts.every(a => sys.set.has(a))) { const rp = this.ringParent(sys); cands.push({ kind: "ring", atoms: rp.atoms, set: rp.set, ring: rp }); }
+            for (const bp of this.biphenylParents(atts[0])) if (atts.every(a => bp.set.has(a))) cands.push({ kind: "ring", atoms: bp.atoms, set: bp.set, ring: bp });
+        } else if (atts.every(a => !this.inRing(a))) {
+            const ok = (c: number) => this.chainable(c, ctx);
+            if (!atts.every(ok)) fail("linker");
+            const t = this.tree(atts[0], ok, -1);
+            if (!atts.every(a => t.has(a))) fail("linker");
+            const ends = [...new Set([...this.leaves(t), ...atts])];
+            if (t.size === 1) cands.push(this.chainCand([atts[0]], "terminal"));
+            for (let i = 0; i < ends.length; i++) for (let j = i + 1; j < ends.length; j++) {
+                const p = this.treePath(ends[i], ends[j], t);
+                if (atts.every(a => p.includes(a))) cands.push(this.chainCand(p, "terminal"));
+            }
         }
+        if (!cands.length) fail("linker");
+        const d = this.best(cands, ctx);
+        if (!d) fail(this.lastError || "linker");
+        d.name();
+        this.lastDraft = d;
+        return d.text!;
     }
 
     composeList(subs: SubName[]): string {
@@ -920,6 +1012,12 @@ export class Namer {
             const loc = subs.some(s => s.locant);
             return { text: this.composeList(subs) + "amino", compound: true, locant: loc };
         }
+        if (el === "P") {
+            if (ord !== 1) fail("phosphorus multiple bond");
+            const subs = A.nb.filter(n => n !== from).map(x => this.sub(x, att));
+            if (!subs.length) return simple("phosphanyl");
+            return { text: this.composeList(subs) + "phosphanyl", compound: true, locant: subs.some(s => s.locant) };
+        }
         if (el === "Si" || el === "Sn") {
             const others = A.nb.filter(n => n !== from);
             const subs = others.map(x => this.sub(x, att));
@@ -1004,9 +1102,19 @@ export class Namer {
                     for (const u of ends[i]) for (const v of ends[j]) cands.push(this.chainCand(this.treePath(u, v, t), "terminal"));
             }
         }
-        const d = this.best(cands, ctx);
-        if (!d) fail(this.lastError || "substituent");
-        d.name();
-        return d.text!;
+        this.depth++;
+        this.kFrames.push(new Set());           // Kandidaten, die nicht gewählt werden, sollen keine κ-Atome melden
+        let d: Draft | null;
+        try {
+            d = this.best(cands, ctx);
+            if (!d) fail(this.lastError || "substituent");
+            d.name();
+        } finally { this.depth--; this.kFrames.pop(); }
+        const r = d.text!;
+        if (!this.kappaHook) return r;
+        const inner = (d.subs ?? []).flatMap(s => s.kappaAtoms ?? []);
+        const k = this.kappaHook(d.parent!, d.locs!());
+        if (!inner.length && !k.text) return r;
+        return { ...r, text: k.text ? r.text + "-" + k.text : r.text, locant: r.locant || !!k.text, kappaAtoms: [...inner, ...k.atoms] };
     }
 }

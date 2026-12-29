@@ -9,7 +9,7 @@
 // Elektron vom Metall: M–Cl ist Chlorido, H3N–M (Beschriftung NH3 oder Koordinationsbindung) ist Ammin.
 // Die Oxidationszahl ist dann Gesamtladung minus Summe der Ligandladungen.
 import { Mol, METALS } from "./graph";
-import { Namer, Unsupported, SubName } from "./namer";
+import { Namer, Unsupported, SubName, KappaHook } from "./namer";
 import { perceiveStereo, StereoResult } from "./cip";
 import { ringSystems } from "./rings";
 import { mult, multK, wrap, alphaKey, locKey } from "./words";
@@ -117,8 +117,11 @@ function withStars(base: Mol, replace: number[], add: { at: number; order: numbe
 const anionEnding = (name: string) =>
     /ate$/.test(name) ? name.slice(0, -1) + "o" : /ide$/.test(name) ? name.slice(0, -1) + "o" : /ite$/.test(name) ? name.slice(0, -1) + "o" : null;
 
-// κ-Angabe: Donoratome mit Lokanten (wo nötig) oder Strichen; equivalent: gleiche Schlüssel = gleichwertige Atome
-function kappaTerm(base: Mol, donors: number[], locs: Map<number, string> | null): string {
+// κ-Angabe: Donoratome mit Lokanten (wo nötig) oder Strichen; gleiche Schlüssel = gleichwertige Atome.
+// scope: nur diese Atome zählen als mögliche Donoren (κ hinter einem Namensteil); ohne scope der ganze Ligand.
+// locScope: Atome, unter denen Lokanten unterscheiden müssen (Donoren in Substituenten haben ihr eigenes κ)
+function kappaTerm(base: Mol, donors: number[], locs: Map<number, string> | null, scope?: number[], locScope?: number[],
+    side?: (d: number) => number): string {
     const key = (a: number): string => {
         const g = base.atoms[a];
         if (g.el === "O" && g.nb.length === 1) {
@@ -131,15 +134,24 @@ function kappaTerm(base: Mol, donors: number[], locs: Map<number, string> | null
     // mögliche Donoratome: N, O, S, P … mit freiem Elektronenpaar (nicht Sulfonyl-S, Nitro-N, Phosphoryl-P)
     const full: Record<string, number> = { N: 4, P: 5, As: 5, S: 6, Se: 6, Te: 6, O: 3 };
     const potential = new Set<string>();
-    base.atoms.forEach((g, i) => {
+    for (const i of scope ?? base.atoms.map((_, k) => k)) {
+        const g = base.atoms[i];
         const v = g.h + g.nb.reduce((s, n) => s + base.order(i, n), 0);
         if (donors.includes(i) || (DONOR_EL.has(g.el) && g.charge <= 0 && v < full[g.el])) potential.add(key(i));
-    });
-    if (potential.size <= 1) return "";
+    }
+    if (!donors.length || (!scope && potential.size <= 1 && donors.length === 1)) return "";
+    // Brücke über ein einziges Atom (μ-chlorido, μ-methanolato): kein κ
+    if (side && donors.some(d => side(d) === 2)) { if (donors.length === 1) return ""; fail("bridging donor atom"); }
+    if (locScope) {
+        const inScope = new Set(locScope.map(key));
+        for (const k of [...potential]) if (!inScope.has(k)) potential.delete(k);
+        for (const d of donors) potential.add(key(d));
+    }
+    // Bezeichnung je Donoratom: Element, hochgestellter Lokant (wenn nötig), Striche für gleichwertige Atome
+    const label = new Map<number, string>(), rank = new Map<number, number>();
     const byEl = new Map<string, number[]>();
     for (const d of donors) { const e = base.atoms[d].el; byEl.set(e, [...(byEl.get(e) ?? []), d]); }
-    const groups: string[] = [];
-    for (const e of [...byEl.keys()].sort()) {
+    for (const e of [...byEl.keys()]) {
         const ds = byEl.get(e)!;
         const keysE = new Set([...potential].filter(k => {
             const i = k.startsWith("O@") ? -1 : +k;
@@ -154,23 +166,50 @@ function kappaTerm(base: Mol, donors: number[], locs: Map<number, string> | null
                 l = x;
             }
             return { d, l };
-        }).sort((p, q) => locKey(p.l || "0") - locKey(q.l || "0"));
+        }).sort((p, q) => locKey(p.l || "0") - locKey(q.l || "0") || (side ? side(p.d) - side(q.d) : 0));
         const seen = new Map<string, number>();
-        const parts = items.map(({ l }) => {
+        for (const { d, l } of items) {
             const n = seen.get(l) ?? 0;
             seen.set(l, n + 1);
             const lp = l.match(/^(\d+[a-z]?)('*)$/);
-            const shown = lp ? sup(lp[1]) + lp[2] : l;
-            return e + shown + "'".repeat(n);
-        });
-        groups.push("κ" + (ds.length > 1 ? sup(String(ds.length)) : "") + parts.join(","));
+            label.set(d, e + (lp ? sup(lp[1]) + lp[2] : l) + "'".repeat(n));
+            rank.set(d, rank.size);
+        }
     }
-    return groups.join(",");
+    const group = (ds: number[]): string => {
+        const out: string[] = [];
+        for (const e of [...new Set(ds.map(d => base.atoms[d].el))].sort()) {
+            const es = ds.filter(d => base.atoms[d].el === e).sort((a, b) => rank.get(a)! - rank.get(b)!);
+            out.push("κ" + (es.length > 1 ? sup(String(es.length)) : "") + es.map(d => label.get(d)).join(","));
+        }
+        return out.join(",");
+    };
+    // Brücke: Donoren je Metall, durch Doppelpunkt getrennt ("κO:κO′", "κC:κN")
+    if (side) return [0, 1].map(k => group(donors.filter(d => side(d) === k))).filter(Boolean).join(":");
+    return group(donors);
+}
+
+// κ hinter Namensteilen (Donoratome in Substituenten)
+function kappaHook(base: Mol, donors: Set<number>): KappaHook {
+    return (atoms, locs) => {
+        const ds = atoms.filter(a => donors.has(a));
+        return ds.length ? { text: kappaTerm(base, ds, locs, atoms), atoms: ds } : { text: "", atoms: [] };
+    };
+}
+// Stereodeskriptoren des ganzen Liganden auf ein Teilmolekül übertragen (Brückenglied eines multiplikativen Namens)
+function remapStereo(full: Mol, st: StereoResult, part: Mol, ix: Map<number, number>): StereoResult {
+    const centers = new Map<number, "R" | "S">();
+    st.centers.forEach((l, a) => { const k = ix.get(a); if (k !== undefined) centers.set(k, l); });
+    const bonds = new Map<number, "E" | "Z">();
+    st.bonds.forEach((l, bi) => {
+        const b = full.bonds[bi], i = ix.get(b.a), j = ix.get(b.b);
+        if (i !== undefined && j !== undefined) bonds.set(part.bondIndex(i, j), l);
+    });
+    return { ...st, centers, bonds };
 }
 
 // ---------------- Komplex ----------------
 export function nameComplex(mol: Mol): ComplexResult | null {
-    const N = mol.atoms.length;
     const metals = mol.atoms.map((a, i) => METALS.has(a.el) ? i : -1).filter(i => i >= 0);
     if (!metals.length) return null;
     // Hauptgruppen-Metalle mit M–C-Bindungen (Bu3Sn-, Me3Al): substitutiv, nicht hier
@@ -180,31 +219,20 @@ export function nameComplex(mol: Mol): ComplexResult | null {
         if (metals.some(i => mol.atoms[i].el !== "Sn")) fail("organoelement compound");
         return null;
     }
-    if (metals.length > 1) fail("polynuclear complex");
+    if (metals.length > 1) return namePolynuclear(mol, metals);
     const M = metals[0], mA = mol.atoms[M];
     const Q = mol.atoms.reduce((s, a) => s + a.charge, 0);
     const ligs: LigName[] = [];
     const stereo: ComplexResult["stereo"] = { centers: [], bonds: [] };
 
     // Hydrido (implizite und gezeichnete H am Metall)
-    for (let k = 0; k < mA.h; k++) ligs.push({ text: "hydrido", sort: "hydrido", simple: true, q: -1, carbon: false, donors: [] });
+    for (let k = 0; k < mA.h; k++) ligs.push(hydrido());
 
     // Ligand-Komponenten
-    const seen = new Set<number>([M]);
-    for (let s = 0; s < N; s++) {
-        if (seen.has(s)) continue;
-        const comp: number[] = [];
-        const st = [s];
-        seen.add(s);
-        while (st.length) {
-            const v = st.pop()!;
-            comp.push(v);
-            for (const w of mol.atoms[v].nb) if (!seen.has(w)) { seen.add(w); st.push(w); }
-        }
-        comp.sort((a, b) => a - b);
+    for (const comp of components(mol, [M])) {
         const donors = comp.filter(a => mol.atoms[a].nb.includes(M));
         if (!donors.length) fail("disconnected");
-        ligs.push(nameLigand(mol, M, comp, donors, stereo));
+        ligs.push(nameLigand(mol, [M], comp, donors, stereo));
     }
 
     // einzelnes Metallatom oder -ion
@@ -225,7 +253,34 @@ export function nameComplex(mol: Mol): ComplexResult | null {
     }
     const central = (Q < 0 ? ateName(mA.el) : metalName(mA.el)) + tail;
 
-    // gleiche Liganden zusammenfassen, alphabetisch ordnen
+    // cis/trans an quadratisch-planaren Zentren (MA2B2, MA2BC; nur einzähnige Liganden)
+    const prefix = squarePlanar(mol, M, ligs, mA.h);
+    return { name: prefix + ligandWords(ligs) + central, stereo };
+}
+
+const hydrido = (): LigName => ({ text: "hydrido", sort: "hydrido", simple: true, q: -1, carbon: false, donors: [] });
+
+// Ligand-Komponenten: zusammenhängende Teile ohne die Metallatome
+function components(mol: Mol, Ms: number[]): number[][] {
+    const out: number[][] = [];
+    const seen = new Set<number>(Ms);
+    for (let s = 0; s < mol.atoms.length; s++) {
+        if (seen.has(s)) continue;
+        const comp: number[] = [];
+        const st = [s];
+        seen.add(s);
+        while (st.length) {
+            const v = st.pop()!;
+            comp.push(v);
+            for (const w of mol.atoms[v].nb) if (!seen.has(w)) { seen.add(w); st.push(w); }
+        }
+        out.push(comp.sort((a, b) => a - b));
+    }
+    return out;
+}
+
+// Ligandteil des Namens: gleiche Liganden zusammenfassen, alphabetisch ordnen
+function ligandWords(ligs: LigName[]): string {
     const groups = new Map<string, { l: LigName; n: number }>();
     for (const l of ligs) {
         const g = groups.get(ligKey(l));
@@ -244,11 +299,59 @@ export function nameComplex(mol: Mol): ComplexResult | null {
     });
     for (let i = 0; i < words.length - 1; i++)
         if (words[i].endsWith("-") && /^[([{]/.test(words[i + 1])) words[i] = enclosed(list[i].l, list[i].n);
-    const body = words.join("");
+    return words.join("");
+}
 
-    // cis/trans an quadratisch-planaren Zentren (MA2B2, MA2BC; nur einzähnige Liganden)
-    const prefix = squarePlanar(mol, M, ligs, mA.h);
-    return { name: prefix + body + central, stereo };
+// Zweikernige Komplexe mit gleichen Zentralatomen (Red Book IR-9.2.5): Brückenliganden mit μ vor den übrigen,
+// symmetrische Einheiten multiplikativ ("di-μ-chlorido-bis[chlorido(triphenylphosphane)platinum(II)]"),
+// nur Brücken ("tetrakis(μ-acetato-κO:κO′)dirhodium(II)"); Metall–Metall-Bindung als "(Rh—Rh)".
+function namePolynuclear(mol: Mol, metals: number[]): ComplexResult {
+    if (metals.length > 2) fail("more than two metal atoms");
+    const [M1, M2] = metals;
+    const el = mol.atoms[M1].el;
+    if (mol.atoms[M2].el !== el) fail("heteronuclear complex");
+    const Q = mol.atoms.reduce((s, a) => s + a.charge, 0);
+    const stereo: ComplexResult["stereo"] = { centers: [], bonds: [] };
+    const term: LigName[][] = [[], []];
+    const bridges: LigName[] = [];
+    metals.forEach((M, k) => { for (let i = 0; i < mol.atoms[M].h; i++) term[k].push(hydrido()); });
+    for (const comp of components(mol, metals)) {
+        const d1 = comp.filter(a => mol.atoms[a].nb.includes(M1)), d2 = comp.filter(a => mol.atoms[a].nb.includes(M2));
+        if (!d1.length && !d2.length) fail("disconnected");
+        if (d1.length && d2.length) {
+            const donors = [...new Set([...d1, ...d2])].sort((a, b) => a - b);
+            const side = (d: number) => d1.includes(d) ? (d2.includes(d) ? 2 : 0) : 1;
+            bridges.push(nameLigand(mol, metals, comp, donors, stereo, side));
+        } else {
+            const k = d1.length ? 0 : 1;
+            term[k].push(nameLigand(mol, [metals[k]], comp, k ? d2 : d1, stereo));
+        }
+    }
+    if (!bridges.length && !mol.bond(M1, M2)) fail("disconnected");
+    const sig = (ls: LigName[]) => ls.map(ligKey).sort().join("|");
+    if (sig(term[0]) !== sig(term[1])) fail("unsymmetrical dinuclear complex");
+    const all = [...term[0], ...term[1], ...bridges];
+    // Oxidationszahl nur bei neutralen Werner-Komplexen, sonst Ladungszahl am Ende (Red Book IR-9.2.5.4)
+    let ox = "";
+    if (!Q && !all.some(l => l.carbon || l.nitrosyl) && !S_BLOCK.has(el)) {
+        const tot = -all.reduce((s, l) => s + l.q, 0);
+        if (!Number.isFinite(tot) || tot % 2 || tot < 0 || tot / 2 > maxOx(el)) fail(`oxidation state ${tot / 2} (check charges and hydrogens)`);
+        ox = `(${roman(tot / 2)})`;
+    }
+    const tail = (mol.bond(M1, M2) ? `(${el}\u2014${el})` : "") + (Q ? chargeNum(Q) : "");
+    const central = (Q < 0 ? ateName(el) : metalName(el)) + ox;
+    // Brückenliganden: alphabetisch, μ vor dem Namen; einfache ohne Klammern und von Bindestrichen umgeben
+    const groups = new Map<string, { l: LigName; n: number }>();
+    for (const l of bridges) { const g = groups.get(ligKey(l)); if (g) g.n++; else groups.set(ligKey(l), { l, n: 1 }); }
+    const list = [...groups.values()].sort((a, b) => alphaKey(a.l.sort) < alphaKey(b.l.sort) ? -1 : alphaKey(a.l.sort) > alphaKey(b.l.sort) ? 1 : ligKey(a.l) < ligKey(b.l) ? -1 : 1);
+    let pre = "";
+    for (const { l, n } of list) {
+        const inner = "μ-" + (l.kappa ? `${l.text}-κ${l.kappa}` : l.text);
+        if (l.simple && !(l.kappa && n > 1)) pre += (pre && !pre.endsWith("-") ? "-" : "") + (n > 1 ? mult(n) + "-" : "") + inner + "-";
+        else pre += (pre && !pre.endsWith("-") ? "-" : "") + (n > 1 ? multK(n) : "") + wrap(inner);
+    }
+    const name = term[0].length ? pre + "bis" + wrap(ligandWords(term[0]) + central) + tail : pre + "di" + central + tail;
+    return { name, stereo };
 }
 
 function squarePlanar(mol: Mol, M: number, ligs: LigName[], hydrides: number): string {
@@ -269,11 +372,14 @@ function squarePlanar(mol: Mol, M: number, ligs: LigName[], hydrides: number): s
 }
 
 // ---------------- Liganden ----------------
-function nameLigand(mol: Mol, M: number, comp: number[], donors: number[], stereo: ComplexResult["stereo"]): LigName {
+// Ms: die Metallatome, an die der Ligand bindet; side (nur Brücken): Donor an Metall 0, 1 oder beide (2)
+function nameLigand(mol: Mol, Ms: number[], comp: number[], donors: number[], stereo: ComplexResult["stereo"],
+    side?: (d: number) => number): LigName {
     const A = (i: number) => mol.atoms[i];
     const els = comp.map(i => A(i).el);
-    const bondToM = (d: number) => mol.bond(d, M)!;
-    const inLig = (a: number) => A(a).nb.filter(n => n !== M).reduce((s, n) => s + mol.order(a, n), 0);
+    const isM = (n: number) => Ms.includes(n);
+    const bondToM = (d: number) => mol.bond(d, Ms.find(x => mol.bond(d, x))!)!;
+    const inLig = (a: number) => A(a).nb.filter(n => !isM(n)).reduce((s, n) => s + mol.order(a, n), 0);
     const explicitQ = comp.reduce((s, i) => s + A(i).charge, 0);
     // fehlende Valenz am Donor = Elektronen vom Metall (anionischer Ligand)
     const open = (d: number) => { const v = A(d).h + inLig(d); return Math.max(0, valence(A(d).el, A(d).charge, v) - v); };
@@ -299,8 +405,9 @@ function nameLigand(mol: Mol, M: number, comp: number[], donors: number[], stere
     }
 
     // --- kleine anorganische Liganden ---
-    const formula = [...els].sort().join("");
-    const center = comp.find(i => A(i).nb.filter(n => n !== M).length === comp.length - 1);
+    // kleine Liganden über die Summenformel (ohne H: CH3O⁻ ist Methanolato, nicht Carbonyl)
+    const formula = comp.some(i => A(i).h) ? "" : [...els].sort().join("");
+    const center = comp.find(i => A(i).nb.filter(n => !isM(n)).length === comp.length - 1);
     const simpleK = (text: string, q: number, kappa?: string, extra: Partial<LigName> = {}): LigName =>
         ({ text, sort: text, simple: true, q, carbon: false, donors, kappa, ...extra });
     if (formula === "CO" || formula === "CS") {
@@ -308,6 +415,7 @@ function nameLigand(mol: Mol, M: number, comp: number[], donors: number[], stere
         return { text: formula === "CO" ? "carbonyl" : "thiocarbonyl", sort: formula === "CO" ? "carbonyl" : "thiocarbonyl", simple: true, q: 0, carbon: true, donors };
     }
     if (formula === "CN") {
+        if (side && donors.length === 2 && side(donors[0]) !== 2 && side(donors[0]) !== side(donors[1])) return simpleK("cyanido", -1, "C:κN");
         if (one < 0) fail("bridging cyanide");
         return A(one).el === "C" ? simpleK("cyanido", -1) : simpleK("cyanido", -1, "N");
     }
@@ -327,7 +435,7 @@ function nameLigand(mol: Mol, M: number, comp: number[], donors: number[], stere
         return simpleK(t, -1, A(one).el);
     }
     // Oxoanionen: Zentralatom + O
-    if (center !== undefined && comp.every(i => i === center || (A(i).el === "O" && A(i).nb.filter(n => n !== M).length === 1))) {
+    if (center !== undefined && comp.every(i => i === center || (A(i).el === "O" && A(i).nb.filter(n => !isM(n)).length === 1))) {
         const E = A(center).el, nO = comp.length - 1;
         const T: Record<string, [string, number]> = { C3: ["carbonato", -2], N2: ["nitrito", -1], N3: ["nitrato", -1], S4: ["sulfato", -2],
             S3: ["sulfito", -2], P4: ["phosphato", -3], Cl4: ["perchlorato", -1], Cl3: ["chlorato", -1] };
@@ -344,6 +452,10 @@ function nameLigand(mol: Mol, M: number, comp: number[], donors: number[], stere
                 return { ...simpleK(name, q, E), simple: nH < 2 };
             }
             const dk = donors.length === 1 ? "O" : donors.length === 2 ? "O,O'" : "O,O',O''";
+            if (side && donors.length > 1) {
+                if (donors.length !== 2 || donors.some(d => side(d) === 2) || side(donors[0]) === side(donors[1])) fail("bridging mode");
+                return { text: `${name}-κO:κO'`, sort: name, simple: false, q, carbon: false, donors };
+            }
             if (donors.length === 1) return { ...simpleK(name, q, "O"), simple: nH < 2 };
             return { text: `${name}-κ${sup(String(donors.length))}${dk}`, sort: name, simple: false, q, carbon: false, donors };
         }
@@ -355,18 +467,34 @@ function nameLigand(mol: Mol, M: number, comp: number[], donors: number[], stere
     function organic(): LigName {
         // η: benachbarte Donoratome
         const dset = new Set(donors);
-        const etaRun = donors.filter(d => A(d).nb.some(n => dset.has(n)));
+        const same = (d: number, n: number) => !side || side(d) === side(n) || side(d) === 2 || side(n) === 2;
+        const etaRun = donors.filter(d => A(d).nb.some(n => dset.has(n) && same(d, n)));
         if (etaRun.length) {
+            if (side) fail("bridging η ligand");
             if (etaRun.length !== donors.length) fail("mixed η/κ ligand");
             return eta();
         }
         const hNew = new Map<number, number>(), qNew = new Map<number, number>();
         const cDon = donors.filter(d => A(d).el === "C");
         // σ-Organyl: C-Donor; ohne fehlende Valenz (als Koordinationsbindung gezeichnet) ein H weniger
+        // je Metall–C-Bindung eine freie Valenz (μ-CH2 bindet mit einem Atom an beide Metalle)
+        const cBonds = cDon.flatMap(d => A(d).nb.filter(isM).map(x => ({ d, x })));
+        if (cBonds.length > 1) {
+            // Metallacyclus "(butane-1,4-diyl)", Brücke "μ-methylene", "μ-ethane-1,2-diyl"
+            if (cDon.length !== donors.length) fail("chelating organyl ligand");
+            if (cBonds.some(({ d, x }) => mol.bond(d, x)!.order !== 1 || mol.bond(d, x)!.dative)) fail("metallacycle bonds");
+            if (cDon.some(d => open(d) !== A(d).nb.filter(isM).length)) fail("metallacycle bonds");
+            const { m, ix } = subMol(mol, comp);
+            const st = ligandStereo(m, ix, donors, stereo);
+            const ext = withStars(m, [], cBonds.map(({ d }) => ({ at: ix.get(d)!, order: 1 })));
+            const sub = new Namer(ext, st).multiSub(cBonds.map(({ d }, k) => ({ att: ix.get(d)!, from: m.atoms.length + k })));
+            return { text: sub.text, sort: sub.text, simple: false, q: -cBonds.length, carbon: true, donors };
+        }
         if (cDon.length) {
-            if (donors.length > 1) fail(cDon.length > 1 ? "metallacycle" : "chelating organyl ligand");
             const d = cDon[0];
-            const nbs = A(d).nb.filter(n => n !== M);
+            const hetD = donors.filter(x => x !== d);
+            if (side) fail("bridging organyl ligand");
+            const nbs = A(d).nb.filter(n => !isM(n));
             // Isocyanid R–N≡C–M
             if (nbs.length === 1 && A(nbs[0]).el === "N" && mol.order(d, nbs[0]) === 3) {
                 const n = nbs[0], r = A(n).nb.filter(x => x !== d);
@@ -377,17 +505,29 @@ function nameLigand(mol: Mol, M: number, comp: number[], donors: number[], stere
                 const text = `${rn.text} isocyanide`;
                 return { text, sort: text, simple: false, q: 0, carbon: true, donors };
             }
-            if (nbs.some(n => A(n).el === "N" || (A(n).el === "O" && mol.order(d, n) === 1))) fail("carbene ligand");
             let o = open(d);
             const bo = bondToM(d).order;
-            if (o === 0) { hNew.set(d, Math.max(0, A(d).h - bo)); o = bo; if (A(d).h < bo) fail("carbon ligand"); }
+            // Carben mit zwei Heteroatomen (NHC, Diaminocarben): meist mit Einfach- oder Koordinationsbindung gezeichnet,
+            // das scheinbare H am Carben-C gibt es nicht ("1,3-dihydro-2H-imidazol-2-ylidene")
+            const het = nbs.filter(n => ["N", "O", "S"].includes(A(n).el) && mol.order(d, n) === 1);
+            if (het.length >= 2 && bo === 1 && A(d).h >= 1 && inLig(d) === 2) { hNew.set(d, 0); o = 2; }
+            else if (o === 0) { hNew.set(d, Math.max(0, A(d).h - bo)); o = bo; if (A(d).h < bo) fail("carbon ligand"); }
+            // weitere Donoren im Organyl (Cyclometallierung): κ hinter dem jeweiligen Namensteil, "[2-(pyridin-2-yl-κN)phenyl]"
+            for (const x of hetD) {
+                const ox = open(x);
+                if (ox === 0) continue;
+                if ((A(x).el === "O" || A(x).el === "S") && ox === 1 && !A(x).charge) { qNew.set(x, -1); continue; }
+                fail("chelating organyl ligand");
+            }
             const { m, ix } = subMol(mol, comp, hNew, qNew);
             const st = ligandStereo(m, ix, donors, stereo);
             const ext = withStars(m, [], [{ at: ix.get(d)!, order: Math.min(o, 3) }]);
-            const namer = new Namer(ext, st);
+            const namer = new Namer(ext, st, true);
+            if (hetD.length) namer.kappaHook = kappaHook(ext, new Set(hetD.map(x => ix.get(x)!)));
             const sub = namer.sub(ix.get(d)!, ext.atoms.length - 1);
+            if (hetD.some(x => !sub.kappaAtoms?.includes(ix.get(x)!))) fail("donor atom position");
             const simpleName = !sub.compound && !sub.locant && !/[\s([]/.test(sub.text);
-            return { text: sub.text, sort: sub.text, simple: simpleName, organyl: simpleName, q: -o, carbon: true, donors };
+            return { text: sub.text, sort: sub.text, simple: simpleName, organyl: simpleName && !hetD.length, q: -o, carbon: true, donors };
         }
         // Heteroatom-Donoren
         let anionic = false;
@@ -403,32 +543,55 @@ function nameLigand(mol: Mol, M: number, comp: number[], donors: number[], stere
             }
             fail(`${g.el} ligand`);
         }
-        if (phos.length) {
-            if (donors.length > 1) fail("polydentate phosphane");
-            return phosphane(phos[0]);
-        }
+        const allP = comp.filter(i => A(i).el === "P" || A(i).el === "As");
+        if (phos.length === 1 && donors.length === 1 && allP.length === 1) { if (side) fail("bridging phosphane"); return phosphane(phos[0]); }
         if (amido.length) {
             if (donors.length > 1) fail("amido chelate");
             return amidoLig(amido[0]);
         }
         const { m, ix } = subMol(mol, comp, hNew, qNew);
         const st = ligandStereo(m, ix, donors, stereo);
-        const namer = new Namer(m, st);
+        const D = new Set(donors.map(d => ix.get(d)!));
+        const namer = new Namer(m, st, true);
+        namer.kappaHook = kappaHook(m, D);
+        if (allP.length) {
+            // Phosphan-P ist Stammhydrid, wenn keine Hauptgruppe (Suffix) und kein N-Heterocyclus den Vorrang hat (P-41)
+            const nRing = ringSystems(m).systems.some(sys => sys.atoms.some(a => m.atoms[a].el === "N"));
+            if (allP.some(p => A(p).el !== "P" || ringSystems(m).systemOf.has(ix.get(p)!))) fail("phosphorus ligand");
+            if (!namer.principal && !nRing) {
+                if (allP.length === 2 && phos.length === 2 && donors.length === 2) return diphosphane(phos, side);
+                if (allP.length === 1 && phos.length === 1 && !side) return phosphane(phos[0], new Set(donors.filter(x => x !== phos[0])));
+                fail("phosphane ligand");
+            }
+        }
         let name = namer.nameMolecule();
-        if (anionic) name = anionEnding(name) ?? fail("anionic ligand");
+        if (anionic || explicitQ < 0) name = anionEnding(name) ?? fail("anionic ligand");
         const locs = namer.lastDraft?.locs?.() ?? null;
-        const kt = kappaTerm(m, donors.map(d => ix.get(d)!), locs);
+        // Donoren in Substituenten stehen schon im Namen ("pyridin-2-yl-κN"), die übrigen kommen ans Ende
+        const inline = new Set((namer.lastDraft?.subs ?? []).flatMap(s => s.kappaAtoms ?? []));
+        const endD = [...D].filter(d => !inline.has(d));
+        if (side && inline.size) fail("bridging ligand");
+        const inv = new Map([...ix].map(([g, l]) => [l, g]));
+        const kt = kappaTerm(m, endD, locs, undefined, inline.size && locs ? [...locs.keys()] : undefined, side ? (d => side(inv.get(d)!)) : undefined);
         const q = explicitQ - donors.reduce((s, d) => s + open(d), 0);
         // unsubstituierte Anionen ohne Klammern ("diacetato"), substituierte mit ("bis(trifluoromethanesulfonato)")
         const simpleName = anionic && !kt && /^(?:formato|acetato|oxalato|benzoato|phenolato|(?:meth|eth|prop|but|pent|hex)an(?:olato|oato|ethiolato))$/.test(name);
         return { text: kt ? `${name}-${kt}` : name, sort: name, simple: simpleName, q, carbon: false, donors };
     }
 
-    function phosphane(p: number): LigName {
-        const { m, ix } = subMol(mol, comp);
+    function phosphane(p: number, others = new Set<number>()): LigName {
+        const qx = new Map<number, number>();
+        for (const x of others) {
+            const ox = open(x);
+            if (ox === 0) continue;
+            if ((A(x).el === "O" || A(x).el === "S") && ox === 1 && !A(x).charge) qx.set(x, -1); else fail("phosphane chelate");
+        }
+        const { m, ix } = subMol(mol, comp, new Map(), qx);
         if (ringSystems(m).systemOf.has(ix.get(p)!)) fail("ring phosphane");
         const star = ix.get(p)!;
-        const namer = new Namer(withStars(m, [star], []), null);
+        const st = ligandStereo(m, ix, donors, stereo);
+        const namer = new Namer(withStars(m, [star], []), st);
+        if (others.size) namer.kappaHook = kappaHook(m, new Set([...others].map(x => ix.get(x)!)));
         const nbs = m.atoms[star].nb;
         const word = A(p).el === "As" ? "arsane" : "phosphane";
         // Phosphit P(OR)3: "trimethyl phosphite"
@@ -440,7 +603,56 @@ function nameLigand(mol: Mol, M: number, comp: number[], donors: number[], stere
             return { text, sort: text, simple: false, q: 0, carbon: false, donors };
         }
         const subs: SubName[] = nbs.map(n => namer.sub(n, star));
-        const text = (subs.length ? namer.composeList(subs) : "") + word;
+        const inner = new Set(subs.flatMap(s => s.kappaAtoms ?? []));
+        if ([...others].some(x => !inner.has(ix.get(x)!))) fail("donor atom position");
+        const text = (subs.length ? namer.composeList(subs) : "") + word + (others.size ? "-κP" : "");
+        return { text, sort: text, simple: false, q: qx.size ? -qx.size : 0, carbon: false, donors };
+    }
+
+    // zwei gleiche Phosphan-Einheiten an einem Brückenglied: "ethane-1,2-diylbis(diphenylphosphane-κP)" (Red Book IR-9.2.4.2)
+    function diphosphane(ps: number[], side?: (d: number) => number): LigName {
+        if (side && (side(ps[0]) === 2 || side(ps[1]) === 2 || side(ps[0]) === side(ps[1]))) fail("bridging mode");
+        const { m, ix } = subMol(mol, comp);
+        const P = ps.map(p => ix.get(p)!);
+        const Pset = new Set(P);
+        // Zerlegung ohne die P-Atome: Brückenglied (an beiden P) und Reste (an je einem P)
+        const seen = new Set<number>(P);
+        let linker: number[] | null = null;
+        const rests: { p: number; atoms: number[]; att: number }[] = [];
+        for (let s0 = 0; s0 < m.atoms.length; s0++) {
+            if (seen.has(s0)) continue;
+            const part: number[] = [];
+            const st0 = [s0];
+            seen.add(s0);
+            while (st0.length) { const v = st0.pop()!; part.push(v); for (const w of m.atoms[v].nb) if (!seen.has(w) && !Pset.has(w)) { seen.add(w); st0.push(w); } }
+            const touch: [number, number][] = [];
+            for (const a of part) for (const w of m.atoms[a].nb) if (Pset.has(w)) touch.push([w, a]);
+            const ptouch = new Set(touch.map(t => t[0]));
+            if (ptouch.size === 2) {
+                if (linker || touch.length !== 2) fail("diphosphane bridge");
+                linker = part;
+            } else if (touch.length === 1) rests.push({ p: touch[0][0], atoms: part, att: touch[0][1] });
+            else fail("diphosphane");
+        }
+        if (!linker) fail("diphosphane bridge");
+        if (P.some(p => m.atoms[p].h)) fail("diphosphane");
+        // Brückenglied mit Platzhaltern statt P, Stereo vom ganzen Liganden
+        const st = ligandStereo(m, ix, donors, stereo);
+        const lk = subMol(m, linker);
+        const lm = lk.m;
+        const ends = P.map(p => m.atoms[p].nb.find(n => linker!.includes(n))!);
+        const lext = withStars(lm, [], ends.map(e => ({ at: lk.ix.get(e)!, order: 1 })));
+        const link = new Namer(lext, remapStereo(m, st, lm, lk.ix)).multiSub(ends.map((e, k) => ({ att: lk.ix.get(e)!, from: lm.atoms.length + k })));
+        // Reste je P (gleich für beide P)
+        const unit = (p: number): string => {
+            const ext = withStars(m, P, []);
+            const namer = new Namer(ext, st);
+            return namer.composeList(rests.filter(r => r.p === p).map(r => namer.sub(r.att, p)));
+        };
+        const u = P.map(unit);
+        if (u[0] !== u[1]) fail("unsymmetrical diphosphane");
+        const lt = link.compound || /^\(/.test(link.text) || /[RSEZ]\)-/.test(link.text) ? wrap(link.text) : link.text;
+        const text = side ? `${lt}bis(${u[0]}phosphane)-κP:κP'` : `${lt}bis(${u[0]}phosphane-κP)`;
         return { text, sort: text, simple: false, q: 0, carbon: false, donors };
     }
 

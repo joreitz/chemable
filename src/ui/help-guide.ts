@@ -104,10 +104,12 @@ const SECTIONS: Section[] = [
                taken from wedges and the drawn geometry. Both are for the screen only and never exported.
                Covered: chains, rings, about 150 fused systems (steroids, sugar acetals, common heterocycles), bicyclic and spiro systems,
                the usual functional groups including sulfonamides, carbamates, oximes and hydrazones, carboxylates and alkoxides.
-               Complexes with one metal centre get additive names (cisplatin, Wilkinson, ferrocene, Grubbs) with κ, η and
-               cis/trans for square-planar centres. Draw neutral ligands with a <b>Coord</b> bond or as a label (NH<sub>3</sub>,
-               H<sub>2</sub>O, PPh<sub>3</sub>, py, CO, Cp, COD), a plain bond to a bare atom counts as anionic (Cl, OAc, Me).
-               Not yet: complexes with several metal atoms, ureas, thiocarbonyls, amidines, organic cations and larger bridged systems.</p>`,
+               Complexes get additive names with κ, η, μ and cis/trans for square-planar centres: cisplatin, ferrocene,
+               carbenes (Grubbs, NHC), chelates (dppe, BINAP, ppy, EDTA) and symmetric dinuclear complexes such as Rh<sub>2</sub>(OAc)<sub>4</sub>.
+               Draw neutral ligands with a <b>Coord</b> bond or as a label (NH<sub>3</sub>, H<sub>2</sub>O, PPh<sub>3</sub>, py, CO, Cp, COD),
+               a plain bond to a bare atom counts as anionic (Cl, OAc, Me).
+               Not yet: unsymmetrical or mixed-metal polynuclear complexes, ureas, thiocarbonyls, amidines, organic cations
+               and larger bridged systems.</p>`,
         img: "structures.webp",
     },
     {

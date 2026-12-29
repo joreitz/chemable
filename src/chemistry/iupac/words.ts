@@ -94,7 +94,7 @@ export function wrap(text: string): string {
 
 // Alphanumerische Ordnung: Lokanten, Stereodeskriptoren, kursive Vorsilben und Satzzeichen zählen nicht
 export function alphaKey(text: string): string {
-    return text.replace(/\((?:\d+[a-z]?'*[RSEZ],?)+\)-/g, "").replace(/\((?:[RSEZ],?)+\)-/g, "")
+    return text.replace(/-?κ[^-()[\]{}]*/g, "").replace(/\((?:\d+[a-z]?'*[RSEZ],?)+\)-/g, "").replace(/\((?:[RSEZ],?)+\)-/g, "")
         .replace(/\btert-|\bsec-/g, "").replace(/\d+[a-z]?'*H-/g, "").replace(/\bN\d*'*(?=[,-])/g, "")
         .replace(/[^a-zA-Z]/g, "").toLowerCase();
 }

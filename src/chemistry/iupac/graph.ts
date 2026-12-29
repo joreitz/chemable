@@ -189,9 +189,12 @@ export function buildMol(atoms: Atom[], bonds: Bond[]): GraphResult {
                     continue;
                 }
             } else {
-                if (deg.get(a.id)!.length !== 1) return { error: `label "${t}"` };
+                // mehrere Bindungen nur als Brücke zwischen Metallen ("OMe" an zwei Rh); das erste Fragmentatom bindet
+                const own = deg.get(a.id)!;
+                const bridge = own.length > 1 && own.every(b => METALS.has(other(b, a.id).element));
+                if (own.length !== 1 && !bridge) return { error: `label "${t}"` };
                 let frag: Frag | null = null;
-                if (onMetal(a)) for (const cand of cands) {
+                if (onMetal(a) && !bridge) for (const cand of cands) {
                     const l = ligandLabel(cand);
                     if (l) { expand.push({ a, frag: l.frag, hapto: l.hapto }); frag = l.frag; break; }
                 }
