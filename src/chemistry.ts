@@ -30,10 +30,17 @@ function getAdjustedValence(element: string, charge: number, baseValence: number
     return baseValence;
 }
 
+// Metalle der Gruppen 1–12, Lanthanoide und Actinoide tragen keine impliziten H (Na⁺ ist kein "NaH⁺", Pd kein "PdH₂").
+// Hydride werden gezeichnet. Hauptgruppen-Elemente (Al, Sn, …) behalten sie: DIBAL-H, Bu₃SnH.
+const H_FREE_METALS = new Set(("Li Na K Rb Cs Fr Be Mg Ca Sr Ba Ra Sc Ti V Cr Mn Fe Co Ni Cu Zn Y Zr Nb Mo Tc Ru Rh Pd Ag Cd " +
+    "Hf Ta W Re Os Ir Pt Au Hg Rf Db Sg Bh Hs Mt Ds Rg Cn La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu " +
+    "Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr").split(" "));
+export const isHFreeMetal = (element: string) => H_FREE_METALS.has(element);
+
 export function getImplicitHydrogens(atom: Atom, bonds: Bond[]): number {
     const data = periodicTable[atom.element];
-    if (!data) return 0;
-    
+    if (!data || H_FREE_METALS.has(atom.element)) return 0;
+
     // Akzeptor einer Koordinationsbindung (Metallzentrum): keine impliziten H, Hydride werden gezeichnet
     if (bonds.some(b => b.type === 8 && b.id2 === atom.id)) return 0;
     let targetValence = Math.min(...data.valency);

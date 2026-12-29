@@ -141,8 +141,12 @@ function breakPoints(text: string, maxDepth: number, commas: boolean): number[] 
     let depth = 0;
     for (let i = 0; i < text.length; i++) {
         const c = text[i];
+        // Komplexnamen haben kaum Bindestriche: zwischen Liganden trennen ("dichlorido|bis(…)|palladium(II)"),
+        // aber nie vor der Oxidations- oder Ladungszahl
+        if ("([{".includes(c) && depth === 0 && /[a-z)\]}]$/.test(text.slice(0, i)) && !/(?:bis|tris|kis)$/.test(text.slice(0, i))
+            && !/^\((?:[IVX0]+|−?[IVX]+|\d+[+−])\)/.test(text.slice(i))) out.push(i);
         if ("([{".includes(c)) depth++;
-        else if (")]}".includes(c)) depth--;
+        else if (")]}".includes(c)) { depth--; if (depth === 0 && /[a-z]/.test(text[i + 1] ?? "")) out.push(i + 1); }
         else if (depth <= maxDepth) {
             if (c === " ") out.push(i + 1);
             else if (c === "-" && /[a-z)\]}]/.test(text[i - 1] ?? "") && /[\d([{N]/.test(text[i + 1] ?? "")) out.push(i + 1);

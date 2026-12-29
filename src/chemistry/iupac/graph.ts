@@ -4,6 +4,7 @@
 // zählen zum Nachbarn (ihre Lage und ihr Keil bleiben für R/S erhalten).
 import { Atom, Bond } from "../../types";
 import { getImplicitHydrogens } from "../../chemistry";
+import { periodicTable } from "../../pse";
 import { flipLabel } from "../label-flip";
 
 export interface HPos { x: number; y: number; z: number }
@@ -14,7 +15,7 @@ export interface GAtom {
     nb: number[];              // Nachbarn (Indizes)
     hpos: HPos[];              // gezeichnete H-Atome (z: +1 Keil, −1 Strichkeil, 0 eben)
 }
-export interface GBond { a: number; b: number; order: number; from: number; z: number; src: Bond | null }   // z: Keil vom Atom "from" aus
+export interface GBond { a: number; b: number; order: number; from: number; z: number; src: Bond | null; dative: boolean }   // z: Keil vom Atom "from" aus
 
 export class Mol {
     atoms: GAtom[] = [];
@@ -24,8 +25,8 @@ export class Mol {
         this.atoms.push({ ...a, nb: [], hpos: a.hpos ?? [] });
         return this.atoms.length - 1;
     }
-    addBond(a: number, b: number, order: number, src: Bond | null = null, from = -1, z = 0) {
-        this.bonds.push({ a, b, order, from, z, src });
+    addBond(a: number, b: number, order: number, src: Bond | null = null, from = -1, z = 0, dative = false) {
+        this.bonds.push({ a, b, order, from, z, src, dative });
         this.idx.set(a < b ? `${a},${b}` : `${b},${a}`, this.bonds.length - 1);
         this.atoms[a].nb.push(b); this.atoms[b].nb.push(a);
     }
@@ -37,7 +38,37 @@ export class Mol {
     bondIndex(a: number, b: number): number { return this.idx.get(a < b ? `${a},${b}` : `${b},${a}`) ?? -1; }
 }
 
-const VALENCE: Record<string, number> = { C: 4, Si: 4, Sn: 4, N: 3, P: 3, B: 3, O: 2, S: 2, F: 1, Cl: 1, Br: 1, I: 1, H: 1 };
+const VALENCE: Record<string, number> = { C: 4, Si: 4, Sn: 4, N: 3, P: 3, As: 3, B: 3, O: 2, S: 2, F: 1, Cl: 1, Br: 1, I: 1, H: 1 };
+
+// Metalle: Gruppen 1–12, Lanthanoide, Actinoide und die metallischen Hauptgruppen-Elemente.
+// Ob eines davon Zentralatom eines Komplexes ist, entscheidet coord.ts.
+export const METALS = new Set(("Li Na K Rb Cs Fr Be Mg Ca Sr Ba Ra Sc Ti V Cr Mn Fe Co Ni Cu Zn Y Zr Nb Mo Tc Ru Rh Pd Ag Cd " +
+    "Hf Ta W Re Os Ir Pt Au Hg La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Ac Th Pa U Np Pu Am " +
+    "Al Ga In Tl Ge Sn Pb Sb Bi").split(" "));
+
+// Kürzel für Liganden direkt am Metall (erstes Atom bindet). hapto: Atome, die alle am Metall hängen (η).
+const LIGAND: Record<string, { smi: string; hapto?: number[] }> = {
+    CO: { smi: "C#O" }, OC: { smi: "C#O" }, CS: { smi: "C#S" }, NO: { smi: "N=O" }, ON: { smi: "N=O" },
+    NC: { smi: "N#C" }, NCS: { smi: "N=C=S" }, SCN: { smi: "SC#N" }, NCO: { smi: "N=C=O" }, OCN: { smi: "OC#N" },
+    N3: { smi: "N=N=N" }, ONO: { smi: "ON=O" }, ONO2: { smi: "ON(=O)=O" }, NO3: { smi: "ON(=O)=O" },
+    py: { smi: "N1=CC=CC=C1" }, Py: { smi: "N1=CC=CC=C1" }, THF: { smi: "O1CCCC1" }, thf: { smi: "O1CCCC1" },
+    MeCN: { smi: "N#CC" }, NCMe: { smi: "N#CC" }, PhCN: { smi: "N#CC1=CC=CC=C1" }, NCPh: { smi: "N#CC1=CC=CC=C1" },
+    Cp: { smi: "C1=CC=CC1", hapto: [0, 1, 2, 3, 4] }, C5H5: { smi: "C1=CC=CC1", hapto: [0, 1, 2, 3, 4] },
+    "Cp*": { smi: "C1(C)=C(C)C(C)=C(C)C1C", hapto: [0, 2, 4, 6, 8] }, C5Me5: { smi: "C1(C)=C(C)C(C)=C(C)C1C", hapto: [0, 2, 4, 6, 8] },
+    COD: { smi: "C1=CCCC=CCC1", hapto: [0, 1, 4, 5] }, cod: { smi: "C1=CCCC=CCC1", hapto: [0, 1, 4, 5] },
+    C6H6: { smi: "C1=CC=CC=C1", hapto: [0, 1, 2, 3, 4, 5] },
+};
+function ligandLabel(t: string): { frag: Frag; hapto?: number[] } | null {
+    let smi = LIGAND[t]?.smi ?? null;
+    const hapto = LIGAND[t]?.hapto;
+    let m: RegExpMatchArray | null;
+    if (!smi && (m = t.match(/^([PN]|As)\((.+)\)3$/) ?? t.match(/^([PN]|As)(.+)3$/))) {
+        const r = R[m[2]] ?? (/^O(.+)$/.test(m[2]) && R[m[2].slice(1)] ? "O" + R[m[2].slice(1)] : null);
+        if (r) smi = `${m[1] === "As" ? "[As]" : m[1]}(${r})(${r})${r}`;
+    }
+    const frag = smi ? parseFrag(smi) : null;
+    return frag ? { frag, hapto } : null;
+}
 
 // --- Beschriftungen -> Fragment (Mini-SMILES, Kekulé, erstes Atom = Anknüpfung) ---
 const R: Record<string, string> = {
@@ -125,7 +156,6 @@ export function buildMol(atoms: Atom[], bonds: Bond[]): GraphResult {
     const chem = atoms.filter(a => a.element !== "TEXT" && a.element !== "DUMMY");
     const ids = new Set(chem.map(a => a.id));
     const bs = bonds.filter(b => b.type !== 4 && ids.has(b.id1) && ids.has(b.id2));
-    if (bs.some(b => b.type === 8)) return { error: "coordination bond" };
     if (bs.some(b => b.type === 7)) return { error: "attachment point" };
     const byId = new Map(chem.map(a => [a.id, a]));
     const deg = new Map<number, Bond[]>(chem.map(a => [a.id, []]));
@@ -135,7 +165,9 @@ export function buildMol(atoms: Atom[], bonds: Bond[]): GraphResult {
     const mol = new Mol();
     const at = new Map<number, number>();          // Zeichnungs-ID -> Index (bei Beschriftung: Anknüpfungsatom)
     const explicitH: Atom[] = [];
-    const expand: { a: Atom; frag: Frag }[] = [];
+    const expand: { a: Atom; frag: Frag; hapto?: number[] }[] = [];
+    const other = (b: Bond, id: number) => byId.get(b.id1 === id ? b.id2 : b.id1)!;
+    const onMetal = (a: Atom) => deg.get(a.id)!.some(b => METALS.has(other(b, a.id).element));
     for (const a of chem) {
         if (a.radical) return { error: "radical" };
         if (a.element === "H" && !a.customLabel) {
@@ -147,12 +179,23 @@ export function buildMol(atoms: Atom[], bonds: Bond[]): GraphResult {
         if (a.customLabel) {
             const t = cleanLabel(a.customLabel);
             const cands = [t, cleanLabel(flipLabel(a.customLabel))];
-            const em = cands.map(c => c.match(/^([A-Z][a-z]?)(?:H\d*)?$/)).find(m => m && VALENCE[m[1]]);
+            const em = cands.map(c => c.match(/^([A-Z][a-z]?)(?:H(\d*))?$/)).find(m => m && VALENCE[m[1]]);
             if (em) {
                 el = em[1];
+                // am Metall zählt die Beschriftung: "NH3" ist Ammin, nicht Amido
+                if (onMetal(a)) {
+                    const hl = em[2] === undefined ? 0 : em[2] ? parseInt(em[2]) : 1;
+                    at.set(a.id, mol.addAtom({ el, h: hl, charge: a.charge ?? 0, radical: 0, x: a.x, y: -a.y, src: a.id }));
+                    continue;
+                }
             } else {
                 if (deg.get(a.id)!.length !== 1) return { error: `label "${t}"` };
                 let frag: Frag | null = null;
+                if (onMetal(a)) for (const cand of cands) {
+                    const l = ligandLabel(cand);
+                    if (l) { expand.push({ a, frag: l.frag, hapto: l.hapto }); frag = l.frag; break; }
+                }
+                if (frag) continue;
                 for (const cand of cands) {
                     const sm = labelSmiles(cand);
                     if (sm) { frag = parseFrag(sm); if (frag) break; }
@@ -164,7 +207,7 @@ export function buildMol(atoms: Atom[], bonds: Bond[]): GraphResult {
                 continue;
             }
         }
-        if (!VALENCE[el]) return { error: `element ${el}` };
+        if (!VALENCE[el] && !(periodicTable[el] && el !== "TEXT")) return { error: `element ${el}` };
         // implizite H (die Bindung zu einem gezeichneten H zählt schon mit, das H selbst kommt unten dazu)
         h = getImplicitHydrogens({ ...a, element: el, customLabel: undefined }, bs);
         at.set(a.id, mol.addAtom({ el, h, charge: a.charge ?? 0, radical: 0, x: a.x, y: -a.y, src: a.id }));
@@ -189,13 +232,22 @@ export function buildMol(atoms: Atom[], bonds: Bond[]): GraphResult {
         if (explicitH.some(x => x.id === b.id1 || x.id === b.id2)) continue;
         const i = at.get(b.id1)!, j = at.get(b.id2)!;
         const z = b.type === 5 ? 1 : b.type === 6 ? -1 : 0;
-        mol.addBond(i, j, ord(b), b, z ? i : -1, z);
+        mol.addBond(i, j, ord(b), b, z ? i : -1, z, b.type === 8);
+    }
+    // η-Kürzel (Cp, COD …): alle π-Atome binden ans Metall
+    for (const { a, hapto } of expand) {
+        if (!hapto) continue;
+        const base = at.get(a.id)!;
+        const metal = mol.atoms[base].nb.find(n => METALS.has(mol.atoms[n].el));
+        if (metal === undefined) continue;
+        mol.bond(base, metal)!.dative = true;
+        for (const k of hapto) if (k !== 0) mol.addBond(base + k, metal, 1, null, -1, 0, true);
     }
     // H-Zahl: gezeichnete Atome aus der Zeichnung (+ gezeichnete H), aufgelöste Fragmente über die Valenz
     for (let k = 0; k < mol.atoms.length; k++) {
         const g = mol.atoms[k];
         if (g.src !== null && byId.get(g.src) && !expand.some(e => e.a.id === g.src)) { g.h += g.hpos.length; continue; }
-        const used = g.nb.reduce((s, n) => s + mol.order(k, n), 0);
+        const used = g.nb.reduce((s, n) => s + (mol.bond(k, n)!.dative ? 0 : mol.order(k, n)), 0);
         g.h = Math.max(0, (VALENCE[g.el] ?? 0) - used);
     }
     return { mol };

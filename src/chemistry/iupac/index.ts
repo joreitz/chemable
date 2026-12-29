@@ -4,6 +4,7 @@ import { Atom, Bond } from "../../types";
 import { buildMol, Mol } from "./graph";
 import { perceiveStereo } from "./cip";
 import { Namer, Unsupported } from "./namer";
+import { nameComplex } from "./coord";
 
 export { setResidueLookup } from "./graph";
 
@@ -31,8 +32,30 @@ export function analyzeMol(mol: Mol): NameResult {
     }
 }
 
+// einatomige Anionen und Hydroxid (Gegenionen in Salzen)
+const ION: Record<string, string> = { "F,0,-1": "fluoride", "Cl,0,-1": "chloride", "Br,0,-1": "bromide", "I,0,-1": "iodide",
+    "O,1,-1": "hydroxide", "O,0,-2": "oxide", "S,0,-2": "sulfide", "H,0,-1": "hydride" };
+
 export function nameStructure(atoms: Atom[], bonds: Bond[]): NameResult {
     const g = buildMol(atoms, bonds);
     if ("error" in g) return { name: null, reason: g.error, centers: [], bonds: [] };
-    return analyzeMol(g.mol);
+    const mol = g.mol;
+    if (mol.atoms.length === 1) {
+        const a = mol.atoms[0];
+        const ion = ION[`${a.el},${a.h},${a.charge}`];
+        if (ion) return { name: ion, centers: [], bonds: [] };
+    }
+    try {
+        const cx = nameComplex(mol);
+        if (cx) return {
+            name: cx.name,
+            centers: cx.stereo.centers.map(c => ({ atomId: c.src, label: c.label })),
+            bonds: cx.stereo.bonds.map(b => ({ bond: b.bond, label: b.label })),
+        };
+    } catch (e) {
+        if (e instanceof Unsupported) return { name: null, reason: e.message, centers: [], bonds: [] };
+        return { name: null, reason: "error: " + (e as Error).message, centers: [], bonds: [] };
+    }
+    if (mol.bonds.some(b => b.dative)) return { name: null, reason: "coordination bond", centers: [], bonds: [] };
+    return analyzeMol(mol);
 }

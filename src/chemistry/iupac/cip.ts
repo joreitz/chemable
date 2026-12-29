@@ -4,7 +4,7 @@
 // Doppelbindungen (Lage in der Zeichnung). Fälle, die erst Regel 3–5 entscheiden (r/s, like/unlike), bleiben ohne Angabe.
 import { Mol } from "./graph";
 
-const Z: Record<string, number> = { H: 1, B: 5, C: 6, N: 7, O: 8, F: 9, Si: 14, P: 15, S: 16, Cl: 17, Br: 35, I: 53 };
+const Z: Record<string, number> = { H: 1, B: 5, C: 6, N: 7, O: 8, F: 9, Si: 14, P: 15, S: 16, Cl: 17, Ge: 32, As: 33, Se: 34, Br: 35, Sn: 50, Te: 52, I: 53 };
 
 interface Node { atom: number; z: number; dup: boolean; parent: Node | null; kids?: Node[] }
 

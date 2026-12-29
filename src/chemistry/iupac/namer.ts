@@ -14,14 +14,17 @@ import { alkStem, mult, multK, multEnding, hydride, locList, locKey, cmpLocs, ke
 export class Unsupported extends Error {}
 function fail(msg: string): never { throw new Unsupported(msg); }
 
-// Rangfolge der Hauptgruppen (P-41): Säuren > Ester > Säurehalogenide > Amide > Nitrile > Aldehyde > Ketone > Alkohole > Amine > Imine;
-// innerhalb einer Klasse Carbonsäure-Derivate vor Kohlensäure- (Carbamat) und Sulfonsäure-Derivaten
-type GType = "acid" | "sacid" | "ester" | "carbamate" | "sester" | "acylhalide" | "shalide" | "amide" | "samide"
+// Rangfolge der Hauptgruppen (P-41): Anionen > Säuren > Ester > Säurehalogenide > Amide > Nitrile > Aldehyde > Ketone > Alkohole > Amine > Imine;
+// innerhalb einer Klasse Carbonsäure-Derivate vor Kohlensäure- (Carbamat) und Sulfonsäure-Derivaten.
+// Anionen (-COO⁻, -SO3⁻, -O⁻, -S⁻) braucht vor allem die Komplex-Nomenklatur (acetato, methanolato …).
+type GType = "carboxylate" | "sulfonate" | "olate" | "thiolate"
+    | "acid" | "sacid" | "ester" | "carbamate" | "sester" | "acylhalide" | "shalide" | "amide" | "samide"
     | "nitrile" | "aldehyde" | "ketone" | "alcohol" | "thiol" | "amine" | "imine";
-const SENIOR: GType[] = ["acid", "sacid", "ester", "carbamate", "sester", "acylhalide", "shalide", "amide", "samide",
+const SENIOR: GType[] = ["carboxylate", "sulfonate", "olate", "thiolate",
+    "acid", "sacid", "ester", "carbamate", "sester", "acylhalide", "shalide", "amide", "samide",
     "nitrile", "aldehyde", "ketone", "alcohol", "thiol", "amine", "imine"];
-const CTYPE = new Set<GType>(["acid", "ester", "acylhalide", "amide", "nitrile", "aldehyde"]);
-const STYPE = new Set<GType>(["sacid", "sester", "shalide", "samide"]);      // am Sulfonyl-S, Suffix immer angehängt
+const CTYPE = new Set<GType>(["carboxylate", "acid", "ester", "acylhalide", "amide", "nitrile", "aldehyde"]);
+const STYPE = new Set<GType>(["sulfonate", "sacid", "sester", "shalide", "samide"]);      // am Sulfonyl-S, Suffix immer angehängt
 const HAL: Record<string, string> = { F: "fluoro", Cl: "chloro", Br: "bromo", I: "iodo" };
 const HALIDE: Record<string, string> = { F: "fluoride", Cl: "chloride", Br: "bromide", I: "iodide" };
 
@@ -43,7 +46,7 @@ interface Fv { att: number; from: number; order: number; kind: FvKind; site: num
 interface Ctx { main: boolean; principal: GType | null; pgroups: Group[]; fv?: Fv }
 interface Cand { kind: "chain" | "ring"; atoms: number[]; set: Set<number>; ring?: RingParent; mode?: "terminal" | "carbo" }
 type KeyPart = number | number[];
-interface Draft { key: KeyPart[]; name: () => string; text?: SubName }
+interface Draft { key: KeyPart[]; name: () => string; text?: SubName; locs?: () => Map<number, string>; parent?: number[] }
 
 function cmpKey(a: Draft, b: Draft): number {
     for (let i = 0; i < Math.max(a.key.length, b.key.length); i++) {
@@ -62,6 +65,7 @@ export class Namer {
     private groups: Group[] = [];
     private nitrileC = new Set<number>();
     private acidC = new Set<number>();
+    private anionC = new Set<number>();           // Carboxylat-C
     private special = new Set<number>();          // Kohlensäure-Derivate (Carbamat, Harnstoff, Carbonat)
     private sulfonyl = new Set<number>();
     private nitro = new Set<number>();
@@ -69,6 +73,8 @@ export class Namer {
     private subCache = new Map<string, SubName | Unsupported>();
     private biphenyl: { a: number; b: number }[] = [];
     principal: GType | null = null;
+    mark = "";                                     // vor dem Stammnamen einfügen (η bei Liganden)
+    lastDraft: Draft | null = null;
 
     constructor(private mol: Mol, private stereo: StereoResult | null) {
         this.rs = ringSystems(mol);
@@ -99,7 +105,7 @@ export class Namer {
         if (!m.atoms.some(a => a.el === "C")) fail("no carbon");
         for (let i = 0; i < N; i++) {
             const a = m.atoms[i];
-            if (!["C", "N", "O", "S", "F", "Cl", "Br", "I", "Si", "Sn"].includes(a.el)) fail(`element ${a.el}`);
+            if (!["C", "N", "O", "S", "F", "Cl", "Br", "I", "Si", "Sn", "*"].includes(a.el)) fail(`element ${a.el}`);
             if ((a.el === "Si" || a.el === "Sn") && this.inRing(i)) fail(`ring ${a.el}`);
         }
         // Nitro (auch fünfbindig gezeichnet)
@@ -114,7 +120,15 @@ export class Namer {
             const ok = (a.charge === 1 && ords[0] === 1 && ords[1] === 2 && os.some(o => m.atoms[o].charge === -1)) || (a.charge === 0 && ords[0] === 2 && ords[1] === 2);
             if (ok) { this.nitro.add(i); os.forEach(o => this.nitro.add(o)); }
         }
-        for (let i = 0; i < N; i++) if (m.atoms[i].charge && !this.nitro.has(i)) fail("charge");
+        // Ladungen: nur Nitro und anionisches O/S an C bzw. Sulfonyl-S (Carboxylat, Sulfonat, Olat, Thiolat)
+        const anionic = (i: number) => {
+            const a = m.atoms[i];
+            return a.charge === -1 && (a.el === "O" || a.el === "S") && a.nb.length === 1 && a.h === 0
+                && m.order(i, a.nb[0]) === 1 && ["C", "S"].includes(this.el(a.nb[0]));
+        };
+        for (let i = 0; i < N; i++) if (m.atoms[i].charge && !this.nitro.has(i) && !anionic(i)) fail("charge");
+        // Platzhalter "*" steht für das Metall: Heteroatome daran werden nicht als Gruppe geprüft
+        const star = (n: number) => this.el(n) === "*";
         // O-Rest an N oder Imin-N: OH oder O-Alkyl (kein Acyl)
         const plainO = (o: number, from: number) => {
             const r = m.atoms[o].nb.filter(n => n !== from);
@@ -126,7 +140,7 @@ export class Namer {
         // Carbonyl-, Nitril-, Imin-Kohlenstoffe
         for (let c = 0; c < N; c++) {
             if (this.el(c) !== "C") continue;
-            const nbs = m.atoms[c].nb;
+            const nbs = m.atoms[c].nb.filter(n => !star(n));
             if (nbs.some(n => this.el(n) === "S" && m.order(c, n) === 2)) fail("thiocarbonyl");
             const triN = nbs.find(n => this.el(n) === "N" && m.order(c, n) === 3);
             if (triN !== undefined) {
@@ -168,7 +182,8 @@ export class Namer {
                 if (m.order(c, x) !== 1) fail("C(=O)=X");
                 if (ex === "O") {
                     const xo = m.atoms[x].nb.filter(n => n !== c);
-                    if (!xo.length) { this.acidC.add(c); this.groups.push({ type: "acid", carbon: c, het: x, oxo, alkyl: -1 }); }
+                    if (!xo.length && m.atoms[x].charge === -1) { this.anionC.add(c); this.groups.push({ type: "carboxylate", carbon: c, het: x, oxo, alkyl: -1 }); }
+                    else if (!xo.length) { this.acidC.add(c); this.groups.push({ type: "acid", carbon: c, het: x, oxo, alkyl: -1 }); }
                     else {
                         const r = xo[0];
                         if (this.el(r) !== "C" || this.oxoOf(r) >= 0) fail("anhydride or unusual ester");
@@ -218,6 +233,7 @@ export class Namer {
             if (ex === "O") {
                 const xo = m.atoms[x].nb.filter(n => n !== i);
                 if (!xo.length) {
+                    if (m.atoms[x].charge === -1) { this.groups.push({ type: "sulfonate", carbon: i, het: x, oxo: -1, alkyl: -1 }); continue; }
                     if (m.atoms[x].h !== 1) fail("sulfonate");
                     this.groups.push({ type: "sacid", carbon: i, het: x, oxo: -1, alkyl: -1 });
                 } else {
@@ -234,14 +250,15 @@ export class Namer {
         const acylN = (n: number) => this.el(n) === "N" && !this.inRing(n) && m.atoms[n].nb.some(x => acylLike(x) || this.sulfonyl.has(x));
         for (let i = 0; i < N; i++) {
             const a = m.atoms[i], el = a.el;
-            if (this.nitro.has(i)) continue;
+            if (this.nitro.has(i) || a.nb.some(star)) continue;
             if (el === "S") {
                 if (this.sulfonyl.has(i)) continue;
                 const dO = a.nb.filter(n => this.el(n) === "O" && m.order(i, n) === 2 && m.atoms[n].nb.length === 1);
                 if (this.inRing(i)) { if (dO.length) fail("ring S-oxide"); continue; }
                 if (dO.length) fail("sulfoxide");
                 if (a.nb.some(n => m.order(i, n) !== 1) || a.nb.some(n => this.el(n) !== "C")) fail("sulfur");
-                if (a.nb.length === 1 && a.h === 1) this.groups.push({ type: "thiol", carbon: -1, het: i, oxo: -1, alkyl: -1 });
+                if (a.nb.length === 1 && a.charge === -1) this.groups.push({ type: "thiolate", carbon: -1, het: i, oxo: -1, alkyl: -1 });
+                else if (a.nb.length === 1 && a.h === 1) this.groups.push({ type: "thiol", carbon: -1, het: i, oxo: -1, alkyl: -1 });
                 else if (a.nb.length !== 2) fail("sulfur");
                 continue;
             }
@@ -256,6 +273,11 @@ export class Namer {
                 const nOk = (n: number) => this.el(n) === "N" && (this.inRing(n) || this.imineN.has(n) || acylN(n));
                 if (a.nb.length === 1) {
                     const n = a.nb[0];
+                    if (a.charge === -1) {
+                        if (this.anionC.has(n) || this.sulfonyl.has(n)) continue;
+                        if (this.el(n) === "C") { this.groups.push({ type: "olate", carbon: -1, het: i, oxo: -1, alkyl: -1 }); continue; }
+                        fail("oxygen");
+                    }
                     if (a.h !== 1) fail("oxygen");
                     if (this.acidC.has(n) || this.sulfonyl.has(n)) continue;
                     if (this.el(n) === "C") { this.groups.push({ type: "alcohol", carbon: -1, het: i, oxo: -1, alkyl: -1 }); continue; }
@@ -353,6 +375,7 @@ export class Namer {
         if (this.el(c) !== "C" || this.inRing(c) || this.special.has(c)) return false;
         if (this.nitrileC.has(c)) return ctx.main && this.principal === "nitrile";
         if (this.acidC.has(c)) return ctx.main && this.principal === "acid";
+        if (this.anionC.has(c)) return ctx.main && this.principal === "carboxylate";
         return true;
     }
     private tree(start: number, ok: (c: number) => boolean, block: number): Set<number> {
@@ -518,12 +541,20 @@ export class Namer {
             cached = r.text; subName = r.sub;
             return cached;
         };
-        const d: Draft = { key, name: render };
+        // Lokanten der Atome (für κ/η): Stammatome, Atome der Hauptgruppen, direkte Präfix-Atome
+        const locs = () => {
+            const out = new Map<number, string>();
+            for (const a of cand.atoms) out.set(a, loc(a));
+            for (const s of suffix) if (s.g) for (const x of [s.g.het, s.g.oxo, s.g.carbon]) if (x >= 0 && !out.has(x)) out.set(x, s.loc);
+            for (const a of cand.atoms) for (const x of m.atoms[a].nb) if (!out.has(x)) out.set(x, loc(a));
+            return out;
+        };
+        const d: Draft = { key, name: render, locs, parent: cand.atoms };
         Object.defineProperty(d, "text", { get: () => { render(); return subName; } });
         return d;
     }
 
-    private groupPrefixes(list: { loc: string; sub: SubName }[]) {
+    groupPrefixes(list: { loc: string; sub: SubName }[]) {
         const map = new Map<string, { sub: SubName; locs: string[] }>();
         for (const p of list) {
             const g = map.get(p.sub.text);
@@ -535,7 +566,7 @@ export class Namer {
         });
     }
 
-    private prefixString(groups: { sub: SubName; locs: string[] }[], omit: boolean): string {
+    prefixString(groups: { sub: SubName; locs: string[] }[], omit: boolean): string {
         let out = "";
         for (const g of groups) {
             const k = g.locs.length;
@@ -585,16 +616,16 @@ export class Namer {
         const benz = ring?.family === "benzene";
         if (benz && nSuf === 1) {
             if (ptype && !fv) {
-                retained = ({ acid: "benzoic acid", ester: "benzoate", amide: "benzamide", nitrile: "benzonitrile", aldehyde: "benzaldehyde",
+                retained = ({ carboxylate: "benzoate", olate: "phenolate", acid: "benzoic acid", ester: "benzoate", amide: "benzamide", nitrile: "benzonitrile", aldehyde: "benzaldehyde",
                     acylhalide: `benzoyl ${HALIDE[o.halide ?? "Cl"]}`, alcohol: "phenol", amine: "aniline" } as Record<string, string>)[ptype] ?? null;
             }
         }
         if (cand.kind === "chain" && terminal && !ene.length && !yne.length && (n === 1 || n === 2)) {
             const one = nSuf === 1;
-            if (n === 2 && one) retained = ({ acid: "acetic acid", ester: "acetate", amide: "acetamide", nitrile: "acetonitrile", aldehyde: "acetaldehyde",
+            if (n === 2 && one) retained = ({ carboxylate: "acetate", acid: "acetic acid", ester: "acetate", amide: "acetamide", nitrile: "acetonitrile", aldehyde: "acetaldehyde",
                 acylhalide: `acetyl ${HALIDE[o.halide ?? "Cl"]}` } as Record<string, string>)[ptype!] ?? null;
-            if (n === 2 && nSuf === 2 && (ptype === "acid" || ptype === "ester")) retained = ptype === "acid" ? "oxalic acid" : "oxalate";
-            if (n === 1 && one) retained = ({ acid: "formic acid", ester: "formate", amide: "formamide", aldehyde: "formaldehyde" } as Record<string, string>)[ptype!] ?? null;
+            if (n === 2 && nSuf === 2 && (ptype === "acid" || ptype === "ester" || ptype === "carboxylate")) retained = ptype === "acid" ? "oxalic acid" : "oxalate";
+            if (n === 1 && one) retained = ({ carboxylate: "formate", acid: "formic acid", ester: "formate", amide: "formamide", aldehyde: "formaldehyde" } as Record<string, string>)[ptype!] ?? null;
             if (retained) omitPre = !prefixes.some(p => /^N/.test(p.loc)) && preGroups.length <= 1;
         }
         if (fv?.kind === "oyl" && !ene.length && !yne.length && (n === 1 || n === 2)) { retained = n === 1 ? "formyl" : "acetyl"; omitPre = preGroups.length <= 1; }
@@ -649,7 +680,8 @@ export class Namer {
             else body = suf ? attach(core, suf) : core;
             if (desc?.pre) body = desc.pre + (/^[\d[]/.test(body) ? "-" : "") + body;
         }
-        let text = pre + (pre && /^\d/.test(body) ? "-" : "") + body;
+        const mk = ctx.main ? this.mark : "";
+        let text = pre + (pre && (mk || /^\d/.test(body)) ? "-" : "") + mk + body;
         if (st) text = st + text;
         if (ctx.main && (ptype === "ester" || ptype === "sester") && o.esterAlkyls.length) {
             const groups = new Map<string, { sub: SubName; locs: string[] }>();
@@ -697,6 +729,10 @@ export class Namer {
         const m = k > 1 ? mult(k) : "";
         const X = HALIDE[halide ?? "Cl"];
         switch (t) {
+            case "carboxylate": return carbo ? m + "carboxylate" : m + "oate";
+            case "sulfonate": return m + "sulfonate";
+            case "olate": return k > 1 ? multEnding(k, "olate") : "olate";
+            case "thiolate": return m + "thiolate";
             case "acid": return carbo ? m + "carboxylic acid" : m + "oic acid";
             case "ester": return carbo ? m + "carboxylate" : m + "oate";
             case "acylhalide": return carbo ? `${m}carbonyl ${m}${X}` : `${m}oyl ${m}${X}`;
@@ -782,6 +818,7 @@ export class Namer {
         }
         const d = this.best(cands, ctx);
         if (!d) fail(this.lastError || "no parent");
+        this.lastDraft = d;
         return d.name();
     }
 
@@ -800,12 +837,13 @@ export class Namer {
         }
     }
 
-    private composeList(subs: SubName[]): string {
+    composeList(subs: SubName[]): string {
         const groups = this.groupPrefixes(subs.map(s => ({ loc: "", sub: s })));
         return groups.map((g, i) => {
             const k = g.locs.length;
             const br = g.sub.compound || g.sub.locant;
-            let w = k === 1 ? (br ? wrap(g.sub.text) : g.sub.text) : g.sub.compound ? multK(k) + wrap(g.sub.text) : br ? mult(k) + wrap(g.sub.text) : mult(k) + g.sub.text;
+            let w = k === 1 ? (br ? wrap(g.sub.text) : g.sub.text) : g.sub.compound ? multK(k) + wrap(g.sub.text) : br ? mult(k) + wrap(g.sub.text)
+                : mult(k) + (/^(tert|sec)-/.test(g.sub.text) ? "-" : "") + g.sub.text;
             if (i > 0 && !br) w = "(" + w + ")";
             return w;
         }).join("");
@@ -825,7 +863,7 @@ export class Namer {
         if (el === "O" && !this.inRing(att)) {
             if (ord === 2) return simple("oxo");
             const others = A.nb.filter(n => n !== from);
-            if (!others.length) return simple("hydroxy");
+            if (!others.length) return simple(A.charge === -1 ? "oxido" : "hydroxy");
             const r = others[0];
             if (this.el(r) === "Si" || this.el(r) === "Sn" || (this.el(r) === "C" && (this.oxoOf(r) >= 0 || this.special.has(r))) || this.sulfonyl.has(r)) {
                 const g = this.sub(r, att);
@@ -846,7 +884,7 @@ export class Namer {
                 }
                 if (er === "O" && !this.inRing(r)) {
                     const ro = m.atoms[r].nb.find(n => n !== att);
-                    if (ro === undefined) return simple("sulfo");
+                    if (ro === undefined) return simple(m.atoms[r].charge === -1 ? "sulfonato" : "sulfo");
                     const rn = this.oxyName(this.sub(ro, r));
                     return { text: (rn.compound || rn.locant ? wrap(rn.text) : rn.text) + "sulfonyl", compound: true, locant: rn.locant };
                 }
@@ -855,7 +893,7 @@ export class Namer {
                 return this.named(att, from, r, "sulfonyl");
             }
             const others = A.nb.filter(n => n !== from);
-            if (!others.length) return simple("sulfanyl");
+            if (!others.length) return simple(A.charge === -1 ? "sulfido" : "sulfanyl");
             const g = this.sub(others[0], att);
             const br = g.compound || g.locant;
             return { text: (br ? wrap(g.text) : g.text) + "sulfanyl", compound: true, locant: g.locant };
@@ -899,7 +937,7 @@ export class Namer {
                     const x = het[0], ex = this.el(x);
                     if (ex === "O") {
                         const xo = m.atoms[x].nb.filter(n => n !== att);
-                        if (!xo.length) return simple("carboxy");
+                        if (!xo.length) return simple(m.atoms[x].charge === -1 ? "carboxylato" : "carboxy");
                         const r = this.oxyName(this.sub(xo[0], x));
                         const br = r.compound || r.locant;
                         return { text: (br ? wrap(r.text) : r.text) + "carbonyl", compound: true, locant: r.locant };
