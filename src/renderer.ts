@@ -2,11 +2,8 @@ export let verboose = true;
 if (verboose) { console.log("Renderer will be loaded...") };
 
 // --- IMPORTS ---
-import { analyzerPlugin } from "./plugins/analyzer";
-import { ehtPlugin } from "./plugins/eht";
 import { knowitallPlugin } from "./plugins/knowitall"; // KnowItAll als Plugin laden
 import { registerPlugin, triggerPluginStateChange, setPluginRenderHook } from "./plugin-manager";
-import { initRDKit } from "./chemistry/rdkit-3d";
 import { initUpdater } from "./io/updater";
 
 import { state } from "./state";
@@ -188,7 +185,6 @@ makeDraggable("style-panel");
 // Formel/Masse zeigt die Seitenleiste (Structures); das alte Analyse-Plugin bleibt im Code, aber ohne Menüpunkt
 
 initMoleculeData();
-initRDKit();
 if (!cliMode) initUpdater();
 init3DViewer(render);
 // Namen kommen asynchron aus dem Worker: ein Neuzeichnen pro Frame

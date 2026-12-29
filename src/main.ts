@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, shell, dialog } from 'electron';
+import { app, BrowserWindow, ipcMain, shell, dialog, Menu } from 'electron';
 import * as path from 'path';
 import * as https from 'https';
 import { startOfficeBridge, isEditWindow } from './office-bridge';
@@ -36,10 +36,28 @@ function cmpSemver(a: string, b: string): number {
   return 0;
 }
 
+// Die Menüleiste der App liegt im Fenster (index.html). Electrons graue Standardleiste zeigt dieselben
+// Punkte noch einmal, deshalb kommt sie weg. macOS braucht ein Menü, sonst fehlen Cmd+C/V/X/Q im Fenster.
+function setupAppMenu() {
+  if (process.platform !== 'darwin') { Menu.setApplicationMenu(null); return; }
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }
+  ]));
+}
+
 function createWindow() {
   const mainWindow = new BrowserWindow({
     width: 1000, height: 800,
     webPreferences: { nodeIntegration: true, nodeIntegrationInWorker: true, contextIsolation: false }
+  });
+  // Ohne Menü fehlt auch dessen Kürzel für die Entwicklerwerkzeuge; Neuladen (Strg+R) bleibt bewusst weg,
+  // es würde die ungespeicherte Zeichnung verwerfen.
+  mainWindow.webContents.on('before-input-event', (_e, input) => {
+    if (input.type !== 'keyDown') return;
+    const key = (input.key || '').toLowerCase();
+    if (key === 'f12' || ((input.control || input.meta) && input.shift && key === 'i')) {
+      mainWindow.webContents.toggleDevTools();
+    }
   });
   mainWindow.loadFile(path.join(__dirname, '../index.html'));
 }
@@ -55,6 +73,7 @@ app.on('second-instance', (_e, argv) => { if (app.isReady() && !argv.includes('-
 
 app.whenReady().then(() => {
   if (!primary) return;
+  setupAppMenu();
   ipcMain.handle('get-user-data-path', () => cliPrep?.realUserData ?? app.getPath('userData'));
 
   ipcMain.handle('check-update', async () => {

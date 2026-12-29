@@ -6,19 +6,6 @@ import * as fs from 'fs';
 
 const execFileAsync = util.promisify(execFile);
 
-export let RDKit: any = null;
-
-export function initRDKit() {
-    if ((window as any).initRDKitModule) {
-        (window as any).initRDKitModule({
-            locateFile: () => "https://unpkg.com/@rdkit/rdkit/dist/RDKit_minimal.wasm"
-        }).then((instance: any) => {
-            RDKit = instance;
-            console.log("RDKit loaded!");
-        });
-    }
-}
-
 // --- Python-Interpreter (python vs python3 vs py), Ergebnis cachen ---
 let pythonCmdPromise: Promise<string> | null = null;
 
