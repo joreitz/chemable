@@ -167,7 +167,10 @@ export function initTablePanel(render: () => void = () => {}) {
         file = null; table = null; root.style.display = "none";
     }
     setTableOpener(open);
-    setTableState({ file: () => file, close });
+    // Von außen geschrieben (SI-Durchführung aus der Analytik): neu lesen, sonst überschreibt das nächste
+    // Tippen die Änderung mit dem alten Stand im Speicher
+    const reload = (p: string) => { if (file && path.resolve(file) === path.resolve(p)) open(file); };
+    setTableState({ file: () => file, close, reload });
     document.getElementById("btn-new-table")?.addEventListener("click", () => { startNewTable(); });
     document.getElementById("btn-reaction-graph")?.addEventListener("click", () => { flush(); openReactionGraph(); });
     document.getElementById("btn-apply-template")?.addEventListener("click", applyReactionTemplate);

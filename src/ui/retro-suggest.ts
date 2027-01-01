@@ -115,14 +115,14 @@ async function preparePlan(body: HTMLDivElement, idx: number) {
     for (let i = 0; i < r.parts.length; i++) {
         if (plan.names[i]) continue;
         const smi = r.parts[i].smiles;
-        let name = "";
+        let name = "", same = "";
         try {
             const info = await moleculeInfo(smi);
-            name = (await sameCompoundName(smi, info.formula, compounds)) ?? "";
+            same = (await sameCompoundName(smi, info.formula, compounds)) ?? "";
         } catch { /* ohne Engine bleibt es beim Nachschlagen */ }
-        if (!name) name = (await knownNameFor(smi)) ?? "";
-        if (!name) name = (await pubchemNameFor(smi)) ?? "";
-        if (!name || used.has(compoundKey(name))) {
+        // Dieselbe Struktur gibt es im Projekt schon: genau deren Name, auch wenn er damit "vergeben" ist
+        name = same || (await knownNameFor(smi)) || (await pubchemNameFor(smi)) || "";
+        if (!same && (!name || used.has(compoundKey(name)))) {
             let k = 1;
             while (used.has(compoundKey(String(k)))) k++;
             name = String(k);
@@ -198,6 +198,15 @@ function drawPlan(_body: HTMLDivElement) {
     if (!host || !r) return;
     const plan = plans.get(pick) ?? { names: r.parts.map(() => ""), target: "", top: "", bottom: "", from: "", ready: false };
     plans.set(pick, plan);
+    // Nachgereichte Namen (PubChem) dürfen nicht das Feld neu bauen, in dem gerade jemand tippt
+    if (host.dataset.pick === String(pick) && host.dataset.from === plan.from) {
+        const ins = [...host.querySelectorAll<HTMLInputElement>("input")];
+        const want = [...plan.names.slice(0, r.parts.length), plan.target, plan.top, plan.bottom];
+        ins.forEach((inp, i) => { if (document.activeElement !== inp && want[i] != null) inp.value = want[i]; });
+        return;
+    }
+    host.dataset.pick = String(pick);
+    host.dataset.from = plan.from;
     host.innerHTML = `<div style="border-top:1px solid #e2e5ea;margin-top:6px;padding-top:7px;">
         <div style="color:#6b7380;font-size:11px;margin-bottom:5px;">Names are how Chemable links the same compound
             across drawings and tables. The arrow text is a suggestion – edit it before inserting.</div>

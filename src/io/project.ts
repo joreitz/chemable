@@ -165,8 +165,12 @@ export function newTable(name: string): string | null {
 }
 
 // Offene Tabelle (das Tabellen-Panel meldet sich an), damit Umbenennen/Löschen sie mitnehmen kann
-let tableState: { file: () => string | null; close: () => void } = { file: () => null, close: () => {} };
+let tableState: { file: () => string | null; close: () => void; reload?: (p: string) => void } =
+    { file: () => null, close: () => {} };
 export function setTableState(s: typeof tableState) { tableState = s; }
+// Eine Tabelle wurde von außen geschrieben (SI-Durchführung aus der Analytik): die offene neu lesen,
+// sonst überschreibt sie beim nächsten Tippen die Änderung mit ihrem alten Stand.
+export const reloadOpenTable = (p: string) => tableState.reload?.(p);
 
 // Datei im Projekt umbenennen. Zeichnung: Tabellen, die auf sie zeigen, werden angepasst; offene Datei/Tabelle folgt.
 export function renameProjectFile(p: string, newName: string): string | null {

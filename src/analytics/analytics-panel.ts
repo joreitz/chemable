@@ -6,7 +6,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import { ipcRenderer, clipboard, webUtils } from "electron";
-import { project, compoundKey, openTable } from "../io/project";
+import { project, compoundKey, openTable, reloadOpenTable } from "../io/project";
 import { compoundEntries } from "../io/compound-list";
 import { generateSVG } from "../export";
 import { uiState } from "../core/ui-state";
@@ -528,6 +528,7 @@ function procedureCard(d: CompoundData, changed: (redraw?: boolean) => void, say
 
     edit.title = "Write the steps for the SI. Short steps become sentences; placeholders ({P.m} mg) are filled from the table.";
     edit.onclick = async () => {
+        reloadOpenTable(sel.value);              // offene Änderungen der Tabelle erst wegschreiben
         let tb; try { tb = readTable(sel.value); } catch { say("Could not read the table.", true); return; }
         const keys = phrases().map(p => p.key).join(", ");
         const v = await askText({
@@ -538,7 +539,13 @@ function procedureCard(d: CompoundData, changed: (redraw?: boolean) => void, say
                   `Leave empty to print the lab procedure instead.`,
         });
         if (v === null) return;
-        try { writeTable(sel.value, { ...tb, si: v.trim() }); } catch { say("Could not save the table.", true); return; }
+        // Während der Dialog offen war, kann an der Tabelle weitergearbeitet worden sein: frisch lesen und
+        // nur die SI-Durchführung ändern, sonst fällt die Arbeit der letzten Minute wieder weg
+        reloadOpenTable(sel.value);
+        let cur = tb;
+        try { cur = readTable(sel.value); } catch { /* dann eben der Stand von vorhin */ }
+        try { writeTable(sel.value, { ...cur, si: v.trim() }); } catch { say("Could not save the table.", true); return; }
+        reloadOpenTable(sel.value);              // falls die Tabelle unten offen ist
         say("SI procedure saved ✓");
         show();
     };
