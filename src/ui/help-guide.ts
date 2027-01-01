@@ -179,8 +179,15 @@ const SECTIONS: Section[] = [
             <li><b>Suggest precursors</b> goes the other way: select the structure you want to make, and Chemable lists the
                 disconnections a named reaction could close, best first. Each route names the two building blocks with your
                 rests already on the right halves, marks the bond it cuts, and says why it ranks where it does. Every route
-                has passed the check that the same pattern, run forwards, gives your structure back. <b>Insert precursors</b>
-                draws the pair with an arrow onto the canvas. The score ranks plausibility, it is no yield prediction.</li>
+                has passed the check that the same pattern, run forwards, gives your structure back. Below them come the
+                <b>transformations</b>: one precursor, no new bond to the skeleton, just a functional group that changes –
+                isopropanol from acetone rather than from a Grignard. The score ranks plausibility, it is no yield prediction.</li>
+            <li>Before inserting, the card shows what you get: a <b>name</b> for every precursor and for the target (same name =
+                same compound, so tables and analytics find them again) and the <b>text at the arrow</b>, taken from your own
+                reaction template of that name or from the built-in list of typical conditions. Both are yours to edit; <b>+</b>
+                next to a precursor draws that fragment alone.</li>
+            <li>Reactions of your own count in both tools: put them in <b>named-reactions.yaml</b> in the Chemable folder
+                (link <i>your reactions</i> at the bottom of either card) and they are searched like the built-in ones.</li>
             <li>Save a table as a reaction type: <b>More ▾ → Save as reaction template</b>. The procedure comes along:
                 names and amounts become placeholders, so it fits the next batch.</li>
             <li><b>Apply reaction template</b>: select starting material and product, pick a type. Chemable draws the arrow with

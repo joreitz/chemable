@@ -18,6 +18,7 @@ import { runReactionQuery } from "./rdkit-3d";
 export interface Pair { a: number; b: number }                    // Atom-IDs der Zeichnung
 export interface NamedHit {
     name: string;
+    own: boolean;                                                 // aus der eigenen Reaktionsdatei
     used: { id: string; label: string; atoms: number[] }[];       // Edukte mit ihren Kernatomen
     product: { id: string; label: string; atoms: number[] };
     formed: Pair[];                                               // neue Bindungen, im Produkt
@@ -33,22 +34,47 @@ export interface NameResult {
     more: number;
 }
 
-interface Template { name: string; smirks: string }
+interface Template { name: string; smirks: string; own?: boolean }
 interface Group { name: string; pattern: string }
 let db: { templates: Template[]; groups: Group[] } | null = null;
+let ownFile = "";
+
+// Eigene Reaktionen: <Benutzerdaten>/named-reactions.yaml, gleiche Form wie die mitgelieferte Datei
+// (- name: … / smirks: …). Sie kommen zu den mitgelieferten dazu und werden als "your reaction" ausgewiesen.
+const OWN_HEADER = `# Eigene benannte Reaktionen für Chemable ("Name reaction" und "Suggest precursors").
+# Je Eintrag ein Name und ein Reaktions-SMARTS (vorwärts geschrieben, wie in der mitgelieferten
+# data/named-reactions.yaml). Die Atomnummern (:1) verbinden Edukt- und Produktseite; alles, was im Muster nicht
+# vorkommt, ist Rest und fährt unverändert mit.
+#
+# Beispiel (auskommentiert):
+# - name: "My TBS protection"
+#   smirks: "[O;H1;D1;+0:1]-[#6:2]>>C[Si](C)(C(C)(C)C)-[O;H0;D2;+0:1]-[#6:2]"
+`;
+
+export function initOwnReactions(userData: string) {
+    ownFile = path.join(userData, "named-reactions.yaml");
+    try { if (!fs.existsSync(ownFile)) fs.writeFileSync(ownFile, OWN_HEADER, "utf8"); }
+    catch { /* nicht schreibbar: dann eben nur lesen */ }
+    db = null;
+}
+export const ownReactionFile = () => ownFile;
 
 export function database() {
     if (!db) {
         const dir = path.join(__dirname, "..", "..", "data");
-        const read = (f: string) => {
-            try { return parseYaml(fs.readFileSync(path.join(dir, f), "utf8")) ?? []; }
+        const read = (p: string) => {
+            try { const d = parseYaml(fs.readFileSync(p, "utf8")); return Array.isArray(d) ? d : []; }
             catch { return []; }
         };
-        db = { templates: read("named-reactions.yaml"), groups: read("functional-groups.yaml") };
+        const own: Template[] = (ownFile ? read(ownFile) : [])
+            .filter((t: Template) => t && typeof t.name === "string" && typeof t.smirks === "string")
+            .map((t: Template) => ({ name: t.name, smirks: t.smirks, own: true }));
+        db = { templates: [...read(path.join(dir, "named-reactions.yaml")), ...own], groups: read(path.join(dir, "functional-groups.yaml")) };
     }
     return db;
 }
 export const reactionCount = () => database().templates.length;
+export const ownReactionCount = () => database().templates.filter(t => t.own).length;
 
 const labelOf = (id: string) => {
     const r = getRecords().get(id);
@@ -92,6 +118,7 @@ export async function nameDrawnReaction(): Promise<NameResult> {
         list.map(p => ({ a: at(id, p.a), b: at(id, p.b) })).filter(p => p.a >= 0 && p.b >= 0);
     const hits: NamedHit[] = (res?.hits ?? []).map((h: any) => ({
         name: h.name,
+        own: !!h.own,
         used: (h.used ?? []).map((u: any) => ({
             id: u.id, label: labelOf(u.id), atoms: (u.core ?? []).map((i: number) => at(u.id, i)).filter((i: number) => i >= 0),
         })),

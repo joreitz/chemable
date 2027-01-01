@@ -1,0 +1,238 @@
+# Typische Bedingungen zu den benannten Reaktionen aus named-reactions.yaml.
+# Gilt fuer "Suggest precursors": der Vorschlag kommt mit einem Text am Pfeil, den man vor dem Einfuegen aendert.
+# Es sind Lehrbuchbedingungen als Startpunkt, keine optimierten Vorschriften - Aequivalente, Temperatur und Zeit
+# haengen am Substrat. Wer eigene Bedingungen will, speichert eine Reaktionsvorlage mit dem Namen der Reaktion
+# (Tabelle > More > Save as reaction template): die hat Vorrang vor dieser Liste.
+#
+# Jeder Eintrag:
+#   match  Text, der im Namen der Reaktion vorkommen muss (klein/gross egal). Eine Liste: alle Teile muessen
+#          vorkommen. Der erste passende Eintrag gewinnt, darum stehen die genauen oben.
+#   top    Reagenzien ueber dem Pfeil
+#   bottom Loesungsmittel, Temperatur, Zeit unter dem Pfeil
+
+# --- Kreuzkupplungen ---
+- match: "suzuki"
+  top: "Pd(PPh3)4 (5 mol%)"
+  bottom: "K2CO3 (2 eq), toluene/H2O, 80 °C"
+- match: "stille"
+  top: "Pd(PPh3)4 (5 mol%), LiCl (3 eq)"
+  bottom: "toluene, 100 °C"
+- match: "sonogashira"
+  top: "PdCl2(PPh3)2 (5 mol%), CuI (10 mol%)"
+  bottom: "Et3N/THF, rt"
+- match: "negishi"
+  top: "Pd(PPh3)4 (5 mol%)"
+  bottom: "THF, 0 °C → rt"
+- match: "heck"
+  top: "Pd(OAc)2 (5 mol%), P(o-tol)3 (10 mol%)"
+  bottom: "Et3N (2 eq), DMF, 100 °C"
+- match: "buchwald"
+  top: "Pd2(dba)3 (2.5 mol%), BINAP (6 mol%)"
+  bottom: "NaOtBu (1.4 eq), toluene, 100 °C"
+- match: "ullmann"
+  top: "CuI (10 mol%), 1,10-phenanthroline (20 mol%)"
+  bottom: "K3PO4 (2 eq), dioxane, 110 °C"
+- match: "chan-lam"
+  top: "Cu(OAc)2 (1 eq), Et3N (2 eq)"
+  bottom: "DCM, air, rt"
+- match: "kumada"
+  top: "Pd(dppf)Cl2 (3 mol%)"
+  bottom: "THF, 0 °C → rt"
+- match: ["metathesis"]
+  top: "Grubbs II (5 mol%)"
+  bottom: "DCM (0.005 M), 40 °C"
+
+# --- C-C-Knuepfung an Carbonylen ---
+- match: "grignard"
+  top: "Mg (1.2 eq), I2 (cat.); then the carbonyl"
+  bottom: "THF, 0 °C → rt"
+- match: "organolithium"
+  top: "n-BuLi (1.1 eq); then the carbonyl"
+  bottom: "THF, −78 °C"
+- match: "aryllithium"
+  top: "n-BuLi (1.1 eq); then the electrophile"
+  bottom: "THF, −78 °C"
+- match: "wittig"
+  top: "PPh3 (1.1 eq); then KOtBu (1.1 eq)"
+  bottom: "THF, 0 °C → rt"
+- match: "horner"
+  top: "NaH (1.2 eq)"
+  bottom: "THF, 0 °C → rt"
+- match: "julia"
+  top: "KHMDS (1.2 eq)"
+  bottom: "DME, −78 °C → rt"
+- match: "aldol"
+  top: "LDA (1.1 eq)"
+  bottom: "THF, −78 °C"
+- match: "knoevenagel"
+  top: "piperidine (0.2 eq)"
+  bottom: "EtOH, reflux"
+- match: "michael"
+  top: "DBU (0.2 eq)"
+  bottom: "MeCN, rt"
+- match: "mannich"
+  top: "HCHO (1.2 eq), HCl (cat.)"
+  bottom: "EtOH, reflux"
+- match: "friedel"
+  top: "AlCl3 (1.2 eq)"
+  bottom: "DCM, 0 °C → rt"
+- match: "diels"
+  top: ""
+  bottom: "toluene, 110 °C"
+- match: ["click"]
+  top: "CuSO4·5H2O (5 mol%), sodium ascorbate (10 mol%)"
+  bottom: "tBuOH/H2O, rt"
+
+# --- Amide und Ester ---
+- match: "schotten"
+  top: "Et3N (2 eq)"
+  bottom: "DCM, 0 °C → rt"
+- match: ["acyl", "amide"]
+  top: "Et3N (2 eq)"
+  bottom: "DCM, 0 °C → rt"
+- match: ["acid", "amide"]
+  top: "EDC·HCl (1.2 eq), HOBt (1.2 eq), DIPEA (2 eq)"
+  bottom: "DMF, rt, 16 h"
+- match: "yamaguchi"
+  top: "2,4,6-trichlorobenzoyl chloride (1.2 eq), Et3N (1.5 eq); DMAP (2 eq)"
+  bottom: "toluene, rt"
+- match: "steglich"
+  top: "DCC (1.2 eq), DMAP (0.1 eq)"
+  bottom: "DCM, 0 °C → rt"
+- match: "fischer"
+  top: "H2SO4 (cat.)"
+  bottom: "MeOH, reflux"
+- match: ["acid", "ester"]
+  top: "DCC (1.2 eq), DMAP (0.1 eq)"
+  bottom: "DCM, 0 °C → rt"
+- match: ["anhydride"]
+  top: "Et3N (2 eq), DMAP (0.1 eq)"
+  bottom: "DCM, rt"
+- match: "urea"
+  top: "CDI (1.1 eq)"
+  bottom: "DCM, rt"
+
+# --- Ether, Halogenide, Abgangsgruppen ---
+- match: "williamson"
+  top: "NaH (1.5 eq)"
+  bottom: "THF, 0 °C → rt"
+- match: "mitsunobu"
+  top: "PPh3 (1.5 eq), DIAD (1.5 eq)"
+  bottom: "THF, 0 °C → rt"
+- match: "appel"
+  top: "PPh3 (1.2 eq), CBr4 (1.2 eq)"
+  bottom: "DCM, 0 °C"
+- match: "finkelstein"
+  top: "NaI (2 eq)"
+  bottom: "acetone, reflux"
+- match: ["bromide", "alcohol"]
+  top: "PBr3 (1.2 eq)"
+  bottom: "Et2O, 0 °C"
+- match: ["chloride", "alcohol"]
+  top: "SOCl2 (1.5 eq), pyridine (cat.)"
+  bottom: "DCM, 0 °C → rt"
+- match: "tosyl"
+  top: "TsCl (1.2 eq), Et3N (2 eq), DMAP (cat.)"
+  bottom: "DCM, 0 °C → rt"
+- match: "azide"
+  top: "NaN3 (2 eq)"
+  bottom: "DMF, 60 °C"
+
+# --- Oxidation und Reduktion ---
+- match: "swern"
+  top: "(COCl)2 (1.5 eq), DMSO (3 eq); Et3N (5 eq)"
+  bottom: "DCM, −78 °C → rt"
+- match: ["oxidation", "alcohol"]
+  top: "Dess-Martin periodinane (1.2 eq)"
+  bottom: "DCM, 0 °C → rt"
+- match: ["dehydrogenation", "alcohol"]
+  top: "Dess-Martin periodinane (1.2 eq)"
+  bottom: "DCM, 0 °C → rt"
+- match: ["diol"]
+  top: "OsO4 (2 mol%), NMO (1.5 eq)"
+  bottom: "acetone/H2O, 0 °C → rt"
+- match: "epoxid"
+  top: "mCPBA (1.2 eq)"
+  bottom: "DCM, 0 °C"
+- match: ["reduction", "ketone"]
+  top: "NaBH4 (1.5 eq)"
+  bottom: "MeOH, 0 °C → rt"
+- match: ["reduction", "aldehyde"]
+  top: "NaBH4 (1.5 eq)"
+  bottom: "MeOH, 0 °C → rt"
+- match: ["reduction", "ester"]
+  top: "DIBAL-H (2.2 eq)"
+  bottom: "DCM, −78 °C"
+- match: ["reduction", "acid"]
+  top: "LiAlH4 (2 eq)"
+  bottom: "THF, 0 °C → rt"
+- match: ["reduction", "amide"]
+  top: "LiAlH4 (2 eq)"
+  bottom: "THF, 0 °C → reflux"
+- match: ["reduction", "nitrile"]
+  top: "LiAlH4 (2 eq)"
+  bottom: "THF, 0 °C → rt"
+- match: ["reduction", "nitro"]
+  top: "H2 (1 atm), Pd/C (10 wt%)"
+  bottom: "MeOH, rt"
+- match: "reductive amination"
+  top: "NaBH(OAc)3 (1.5 eq), AcOH (cat.)"
+  bottom: "DCE, rt"
+- match: "hydrogenation"
+  top: "H2 (1 atm), Pd/C (10 wt%)"
+  bottom: "EtOAc, rt"
+- match: "hydroboration"
+  top: "9-BBN (1.2 eq); then NaOH, H2O2"
+  bottom: "THF, 0 °C → rt"
+- match: "staudinger"
+  top: "PPh3 (1.2 eq)"
+  bottom: "THF/H2O, rt"
+
+# --- Schutzgruppen ---
+- match: ["boc", "protection"]
+  top: "Boc2O (1.2 eq), Et3N (1.5 eq)"
+  bottom: "DCM, rt"
+- match: ["boc", "deprotection"]
+  top: "TFA"
+  bottom: "DCM (1:4), rt, 1 h"
+- match: ["silyl", "protection"]
+  top: "TBSCl (1.2 eq), imidazole (2.5 eq)"
+  bottom: "DMF, rt"
+- match: ["silyl", "deprotection"]
+  top: "TBAF (1.5 eq)"
+  bottom: "THF, 0 °C → rt"
+- match: ["silyl", "ether"]
+  top: "TBAF (1.5 eq)"
+  bottom: "THF, 0 °C → rt"
+- match: ["benzyl", "deprotection"]
+  top: "H2 (1 atm), Pd/C (10 wt%)"
+  bottom: "MeOH, rt"
+- match: ["benzyl", "protection"]
+  top: "BnBr (1.2 eq), NaH (1.5 eq)"
+  bottom: "THF/DMF, 0 °C → rt"
+- match: "hydrogenolysis"
+  top: "H2 (1 atm), Pd/C (10 wt%)"
+  bottom: "MeOH, rt"
+- match: "acetal"
+  top: "ethylene glycol (2 eq), PPTS (0.1 eq)"
+  bottom: "toluene, reflux (Dean-Stark)"
+- match: ["methoxy", "cleavage"]
+  top: "BBr3 (1.2 eq)"
+  bottom: "DCM, −78 °C → rt"
+- match: "deprotection"
+  top: ""
+  bottom: "rt"
+
+# --- breite Klassen, ganz unten ---
+- match: "amide"
+  top: "EDC·HCl (1.2 eq), HOBt (1.2 eq), DIPEA (2 eq)"
+  bottom: "DMF, rt, 16 h"
+- match: "ester"
+  top: "DCC (1.2 eq), DMAP (0.1 eq)"
+  bottom: "DCM, 0 °C → rt"
+- match: "alkylation"
+  top: "K2CO3 (2 eq)"
+  bottom: "MeCN, 60 °C"
+- match: "amination"
+  top: "K2CO3 (2 eq)"
+  bottom: "MeCN, 60 °C"

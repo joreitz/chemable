@@ -28,13 +28,19 @@ export interface RetroRoute {
     balance: number;
     detail: number;
     unusual: string[];      // ungewöhnliche Elemente in den Vorstufen (Sn, Zn, Mg …)
+    kind: "cut" | "fgi";    // Schnitt in zwei Bausteine oder Umwandlung aus einer Vorstufe
+    centre: number[];       // Umwandlung: Atom-IDs des Reaktionszentrums im Ziel
+    sites: number;          // Umwandlung: an so vielen Stellen des Ziels passt sie (gezeigt wird die beste)
+    own: boolean;           // aus der eigenen Reaktionsdatei des Nutzers
 }
 export interface RetroResult {
     target: { id: string; label: string };
-    routes: RetroRoute[];
+    routes: RetroRoute[];        // Schnitte in zwei Bausteine
+    transforms: RetroRoute[];    // Umwandlungen aus einer Vorstufe (Keton → Alkohol …)
     scanned: number;
     ms: number;
     more: number;
+    moreTransforms: number;
     partial: boolean;
 }
 
@@ -77,19 +83,24 @@ export async function suggestPrecursors(limit = 10): Promise<RetroResult> {
 
     // Atomindizes der Engine (Reihenfolge im SMILES) zurück auf die Atom-IDs der Zeichnung
     const at = (i: number) => order[i] ?? -1;
+    const route = (r: any, kind: "cut" | "fgi"): RetroRoute => ({
+        score: r.score ?? 0,
+        names: r.names ?? [],
+        parts: (r.parts ?? []).map((p: any): RetroPart => ({
+            smiles: p.smiles, added: p.added ?? 0, heavy: p.heavy ?? 0,
+            atoms: (p.atoms ?? []).map(at).filter((i: number) => i >= 0),
+        })),
+        cut: (r.cut ?? []).map((c: any) => ({ a: at(c.a), b: at(c.b) })).filter((c: any) => c.a >= 0 && c.b >= 0),
+        balance: r.balance ?? 0, detail: r.detail ?? 0, unusual: r.unusual ?? [],
+        kind, centre: (r.centre ?? []).map(at).filter((i: number) => i >= 0),
+        sites: r.sites ?? 1, own: !!r.own,
+    });
     const rec = getRecords().get(target.id);
     return {
         target: { id: target.id, label: rec?.name || rec?.formula || target.id },
-        routes: (res?.routes ?? []).map((r: any): RetroRoute => ({
-            score: r.score ?? 0,
-            names: r.names ?? [],
-            parts: (r.parts ?? []).map((p: any): RetroPart => ({
-                smiles: p.smiles, added: p.added ?? 0, heavy: p.heavy ?? 0,
-                atoms: (p.atoms ?? []).map(at).filter((i: number) => i >= 0),
-            })),
-            cut: (r.cut ?? []).map((c: any) => ({ a: at(c.a), b: at(c.b) })).filter((c: any) => c.a >= 0 && c.b >= 0),
-            balance: r.balance ?? 0, detail: r.detail ?? 0, unusual: r.unusual ?? [],
-        })),
-        scanned: res?.scanned ?? 0, ms: res?.ms ?? 0, more: res?.more ?? 0, partial: !!res?.partial,
+        routes: (res?.routes ?? []).map((r: any) => route(r, "cut")),
+        transforms: (res?.transforms ?? []).map((r: any) => route(r, "fgi")),
+        scanned: res?.scanned ?? 0, ms: res?.ms ?? 0, more: res?.more ?? 0,
+        moreTransforms: res?.moreTransforms ?? 0, partial: !!res?.partial,
     };
 }

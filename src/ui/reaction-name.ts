@@ -2,9 +2,10 @@
 // Fenster zu "Name reaction": Trefferliste rechts unten, dazu die Markierung in der Zeichnung.
 // Markiert wird nur, was das Muster beansprucht (der Kern) und was sich ändert; alles andere ist Rest
 // und bleibt blass. Die Entscheidung, ob der Schritt sterisch und elektronisch wirklich geht, bleibt beim Nutzer.
+import { ipcRenderer } from "electron";
 import { state } from "../state";
 import { Atom } from "../types";
-import { nameDrawnReaction, NameResult, NamedHit, Pair } from "../chemistry/named-reaction";
+import { nameDrawnReaction, NameResult, NamedHit, Pair, ownReactionFile } from "../chemistry/named-reaction";
 
 const CORE = "#4f46e5", FORMED = "#16a34a", BROKEN = "#dc2626";
 
@@ -54,18 +55,25 @@ export async function openReactionName() {
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
 function draw(body: HTMLDivElement, res: NameResult) {
-    const foot = `<div style="margin-top:8px;color:#8e98a8;font-size:11px;">${res.scanned} patterns · ${res.ms} ms</div>`;
+    const foot = `<div style="margin-top:8px;color:#8e98a8;font-size:11px;">${res.scanned} patterns · ${res.ms} ms ·
+        <a data-own style="color:#6b7cd8;cursor:pointer;" title="Your own named reactions (named-reactions.yaml in the Chemable folder): they count here and in Suggest precursors">your reactions</a></div>`;
+    const wireFoot = () => {
+        const a = body.querySelector("[data-own]") as HTMLElement | null;
+        if (a) a.onclick = () => { const f = ownReactionFile(); if (f) ipcRenderer.invoke("open-path", f); };
+    };
     if (!res.hits.length) {
         const { lost, gained } = res.changed;
         const diff = lost.length || gained.length
             ? `<div style="margin-top:6px;line-height:1.6;">${lost.length ? `Gone: ${esc(lost.join(", "))}<br>` : ""}${gained.length ? `New: ${esc(gained.join(", "))}` : ""}</div>`
             : "";
         body.innerHTML = `<div>No named reaction in the database turns these educts into this product.</div>${diff}${foot}`;
+        wireFoot();
         return;
     }
     body.innerHTML = res.hits.map((h, i) => {
         const what = [`${h.used.length} educt${h.used.length === 1 ? "" : "s"}`,
                       h.formed.length ? `${h.formed.length} new bond${h.formed.length === 1 ? "" : "s"}` : "",
+                      h.own ? "your reaction" : "",
                       h.stereo ? "" : "constitution only"].filter(Boolean).join(" · ");
         return `<button data-hit="${i}" class="tool-btn" style="display:block;width:100%;text-align:left;margin-bottom:4px;
             padding:6px 8px;border:1px solid ${i === pick ? CORE : "transparent"};border-radius:7px;">
@@ -75,6 +83,7 @@ function draw(body: HTMLDivElement, res: NameResult) {
     body.querySelectorAll<HTMLButtonElement>("[data-hit]").forEach(b => {
         b.onclick = () => { pick = Number(b.dataset.hit); draw(body, res); rerender(); };
     });
+    wireFoot();
 }
 
 // --- Markierung in der Zeichnung ---

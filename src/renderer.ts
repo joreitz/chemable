@@ -59,6 +59,7 @@ import { syncStructures, structureLabels } from "./chemistry/structures";
 import { extendNumbering } from "./chemistry/atom-numbers";
 import { drawNameOverlay, setNameRerender } from "./ui/name-overlay";
 import { drawReactionNameOverlay, setReactionRerender, pruneReactionName } from "./ui/reaction-name";
+import { initOwnReactions } from "./chemistry/named-reaction";
 import { drawRetroOverlay, setRetroRerender, pruneRetroSuggest } from "./ui/retro-suggest";
 import { drawGeometryPreview } from "./chemistry/coordination-tool";
 import { previewGraphic } from "./graphics/graphics-tool";
@@ -224,8 +225,8 @@ initStructureMenu(render);
 onResiduesChanged(render);
 initResidues();
 initReactionTemplates();
-// Analytik: eigene Methoden und SI-Vorlage liegen im Benutzerordner
-ipcRenderer.invoke("get-user-data-path").then((ud: string) => { initMethods(ud); initLayout(ud); });
+// Analytik: eigene Methoden und SI-Vorlage liegen im Benutzerordner, eigene benannte Reaktionen auch
+ipcRenderer.invoke("get-user-data-path").then((ud: string) => { initMethods(ud); initLayout(ud); initOwnReactions(ud); });
 document.getElementById("btn-analytics")?.addEventListener("click", () => { openAnalytics(); });
 document.getElementById("btn-residues-folder")?.addEventListener("click", openResiduesFolder);
 document.getElementById("btn-office")?.addEventListener("click", openOfficeDialog);

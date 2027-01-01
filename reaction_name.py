@@ -183,6 +183,7 @@ def run(query):
                     used.append({"id": c["id"], "core": core_r.get(ri, [])})
                 entry = {
                     "name": t["name"],
+                    "own": bool(t.get("own")),
                     "used": used,
                     "product": {"id": hit["id"], "core": sorted(gen2drawn[g] for g in core if g in gen2drawn)},
                     "formed": [{"a": gen2drawn[i], "b": gen2drawn[j]} for i, j in formed

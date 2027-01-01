@@ -7,10 +7,10 @@ const root = path.join(__dirname, "..");
 const py = [path.join(root, ".venv/bin/python"), path.join(root, ".venv/Scripts/python.exe")].find(p => fs.existsSync(p));
 const load = f => yaml.load(fs.readFileSync(path.join(root, "data", f), "utf8"), { schema: yaml.CORE_SCHEMA });
 
-function ask(smiles, limit = 10) {
+function ask(smiles, limit = 10, extra = []) {
     const file = path.join(os.tmpdir(), `chemable-test-retro-${process.pid}.json`);
     fs.writeFileSync(file, JSON.stringify({
-        templates: load("named-reactions.yaml"), groups: load("functional-groups.yaml"),
+        templates: [...load("named-reactions.yaml"), ...extra], groups: load("functional-groups.yaml"),
         target: { id: "T", smiles }, limit,
     }));
     try {
@@ -73,4 +73,54 @@ test("a structure that nothing builds from two pieces", { skip: !py && "no .venv
     const res = ask("C1CCCCC1");
     assert.strictEqual(res.routes.length, 0, `cyclohexane has no two-piece route: ${pairs(res).join(" / ")}`);
     assert.strictEqual(res.more, 0);
+    assert.strictEqual(res.transforms.length, 0, "and no transformation either: it has no functional group");
+});
+
+// --- Umwandlungen: eine Vorstufe, eine funktionelle Gruppe ändert sich ---
+const tpairs = res => res.transforms.map(r => r.parts.map(p => p.smiles).join(" + "));
+
+test("isopropanol comes from acetone, and that beats the Grignard", { skip: !py && "no .venv" }, () => {
+    const res = ask("CC(C)O");
+    const red = res.transforms.find(r => r.names.some(n => /Reduction of ketone/.test(n)));
+    assert.ok(red, `expected a ketone reduction, got: ${tpairs(res).join(" / ")}`);
+    assert.deepStrictEqual(red.parts.map(p => p.smiles), ["CC(C)=O"]);
+    assert.strictEqual(red.cut.length, 0, "a transformation cuts nothing");
+    assert.ok(red.centre.length >= 3, "the carbonyl carbon and its neighbours are the centre");
+    assert.strictEqual(res.transforms[0], red, "it should be the first transformation");
+    // Noahs Punkt: über die Reduktion ist es einfacher als über das Grignard
+    assert.ok(red.score > Math.max(...res.routes.map(r => r.score)),
+              `the reduction should beat every disconnection: ${red.score} vs ${res.routes.map(r => r.score)}`);
+});
+
+test("no enols and no decorations as precursors", { skip: !py && "no .venv" }, () => {
+    for (const smi of ["CC(C)O", "CCCC(O)CC=C", "CC(=O)Nc1ccccc1"]) {
+        const res = ask(smi);
+        for (const r of res.transforms) {
+            const p = r.parts[0].smiles;
+            assert.strictEqual(r.parts.length, 1, "a transformation has exactly one precursor");
+            // Enol, gem-Diol, Halbaminal: Vorstufen, die es nicht gibt
+            assert.ok(!/C=C\(O\)|C\(O\)\(O\)/.test(p), `unstable precursor for ${smi}: ${p}`);
+            // "häng irgendwo eine Boronsäure/ein Bromid an" ist keine Umwandlung
+            assert.ok(!r.names.some(n => /Deboronation|Dehalogenation/.test(n)), `noise pattern for ${smi}: ${r.names}`);
+        }
+    }
+});
+
+test("the same transformation at six places is one line, with the count", { skip: !py && "no .venv" }, () => {
+    const res = ask("CC(O)CC(O)CC(O)C");
+    const red = res.transforms.find(r => r.names.some(n => /Reduction of ketone/.test(n)));
+    assert.ok(red, `expected a ketone reduction, got: ${tpairs(res).join(" / ")}`);
+    assert.ok(red.sites >= 2, `three alcohols should give several places, got ${red.sites}`);
+    const names = res.transforms.map(r => r.names.join("+"));
+    assert.strictEqual(new Set(names).size, names.length, `a reaction listed twice: ${names.join(" / ")}`);
+});
+
+test("a reaction of your own counts and is marked", { skip: !py && "no .venv" }, () => {
+    const mine = [{ name: "My TBS protection", own: true,
+                    smirks: "[O;H1;D1;+0:1]-[#6:2]>>C[Si](C)(C(C)(C)C)-[O;H0;D2;+0:1]-[#6:2]" }];
+    const res = ask("CC(C)O[Si](C)(C)C(C)(C)C", 10, mine);
+    const hit = res.transforms.find(r => r.names.includes("My TBS protection"));
+    assert.ok(hit, `own reaction not used: ${tpairs(res).join(" / ")}`);
+    assert.strictEqual(hit.own, true, "and it should be marked as your own");
+    assert.deepStrictEqual(hit.parts.map(p => p.smiles), ["CC(C)O"]);
 });

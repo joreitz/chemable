@@ -41,9 +41,23 @@ Ein Eintrag besteht aus zwei Feldern:
 Die Atomnummern (`:1`) markieren den Kern: nur diese Atome gelten als beansprucht und werden in der
 Zeichnung markiert. Muster mit mehr als drei Edukten werden übersprungen.
 
-Eigene Einträge kann man von Hand anhängen; sie überleben allerdings kein erneutes Erzeugen durch das
-Skript. Für eine dauerhaft eigene Sammlung gehört eine zweite Datei daneben, die `database()` in
-`chemistry/named-reaction.ts` mitlädt.
+### Eigene Reaktionen
+
+`named-reactions.yaml` im Benutzerordner (derselbe Ordner wie `residues/` und `reactions/`; in beiden
+Fenstern führt der Link *your reactions* dorthin) nimmt eigene Muster auf. Die Datei hat dieselbe Form wie
+die mitgelieferte und wird von `database()` dazugeladen, beim Benennen wie beim Vorschlagen. Treffer daraus
+sind in der Liste mit *your reaction* gekennzeichnet. Die Datei wird beim ersten Start angelegt und bleibt
+bei Updates stehen - anders als Einträge, die man von Hand in `data/named-reactions.yaml` schreibt: die
+überleben kein erneutes Erzeugen durch das Skript.
+
+```yaml
+- name: "My TBS protection"
+  smirks: "[O;H1;D1;+0:1]-[#6:2]>>C[Si](C)(C(C)(C)C)-[O;H0;D2;+0:1]-[#6:2]"
+```
+
+Beim Schreiben eines Musters hilft die Gegenprobe: Chemable nimmt einen Vorschlag nur, wenn das Muster
+vorwärts aus den Vorstufen wirklich das Ziel liefert. Ein Muster, das nichts findet, ist meist falsch
+geklammert - `[Si](C)(C)C(C)(C)C-O` hängt das O an das letzte Kohlenstoffatom, nicht an das Silicium.
 
 ## Grenzen
 
@@ -94,6 +108,43 @@ Der Score (0-100) hat fünf Teile, siehe `_score` in `retro_suggest.py`:
 Der Score ist eine Heuristik und **keine Ausbeutevorhersage**. Er ordnet nur, welcher Vorschlag zuerst
 angesehen werden sollte.
 
+### Umwandlungen
+
+Unter den Schnitten steht die zweite Gruppe: Muster mit genau einem Edukt und einem Produkt, also Schritte,
+die keine Bindung zum Gerüst knüpfen, sondern eine funktionelle Gruppe ändern - Keton zu Alkohol, Benzylether
+zu Alkohol, Bromid zu Alkohol. Für Isopropanol ist das der Punkt: über das Grignard geht es auch, aus Aceton
+ist es einfacher.
+
+Rückwärts sind gerade diese Muster die lautesten, weil "entferne eine Gruppe" umgedreht zu "häng irgendwo eine
+Gruppe an" wird. Deshalb gelten zusätzlich drei Regeln (`_transform` in `retro_suggest.py`):
+
+1. Das Reaktionszentrum muss im Ziel eine **bekannte funktionelle Gruppe** treffen. Ein aromatisches C-H ist
+   keine - damit fallen "Deboronierung" und "Dehalogenierung" weg, die sonst an jedem Ring-H ansetzen.
+2. Das Muster muss **mindestens zwei Atome** des Ziels festlegen (`MIN_MATCH`). Muster, die nur "irgendein
+   Atom" erkennen, sagen nichts.
+3. Die Vorstufe darf kein Motiv **dazubekommen**, das es als Flasche nicht gibt: Enol, gem-Diol, Halbaminal,
+   Carbamidsäure, gespanntes Alken, Allen (`_UNSTABLE`). Gezählt wird gegen das Ziel, ein Ziel, das selbst ein
+   Enol ist, bleibt also erlaubt. Dieselbe Prüfung gilt auch für die Bausteine eines Schnitts.
+
+Der Score hat hier andere Teile (`_score_fgi`): names 25, match 35 (wie viel vom Ziel das Muster erkennt),
+detail 20, usual 10, simple 10. Passt dieselbe Umwandlung an mehreren Stellen des Moleküls, steht sie einmal
+in der Liste, mit der Zahl der Stellen ("6 places") - sonst füllt ein Molekül mit sechs Alkoholen die ganze
+Liste mit derselben Zeile.
+
+### Einfügen
+
+Unter der Liste steht, was beim Einfügen entsteht: ein Namensfeld je Vorstufe und eins fürs Ziel, dazu zwei
+Felder für den Text am Pfeil. Die Namen sind der Hebel für alles andere - gleicher Name heißt in Chemable
+gleiche Verbindung, also finden Ansatztabelle und Analytik die Vorstufe wieder. Vorgeschlagen wird der Name
+derselben Struktur im Projekt, sonst der Name aus der KnowItAll-Datenbank, sonst der gängige Name von PubChem,
+sonst die nächste freie Nummer - dieselbe Reihenfolge wie bei *Fill from drawing*.
+
+Der Text am Pfeil kommt aus einer eigenen Reaktionsvorlage, wenn eine so heißt wie die Reaktion
+(`reactions/*.chemreaction`, Tabelle → More → Save as reaction template), sonst aus
+`data/reaction-conditions.yaml`: Lehrbuchbedingungen zu rund 60 Familien, nach Namensteilen zugeordnet. Das
+ist ein Startpunkt und keine Vorschrift; Äquivalente, Temperatur und Zeit hängen am Substrat. Das `+` neben
+einer Vorstufe setzt nur diesen Baustein in die Zeichnung, ohne Pfeil.
+
 ### Grenzen der Gegenrichtung
 
 * Die Gegenprobe macht den Vorschlag bewusst vorsichtig: Routen, die das Muster enger fasst als die Chemie,
@@ -109,6 +160,8 @@ angesehen werden sollte.
 
 `test/named-reaction.test.js` prüft die Datenbank und fährt fünf Reaktionen durch die echte Engine
 (Suzuki mit und ohne große Reste, Ketonreduktion, Diels-Alder, ein Fall ohne Treffer).
-`test/retro-suggest.test.js` fährt sechs Ziele rückwärts durch die Engine (Suzuki-Schnitt mit Resten, Amid,
-Williamson, Sortierung und Sauberkeit aller Routen, ein Ziel ohne Route). Ohne `.venv` mit RDKit werden die
-Engine-Tests übersprungen.
+`test/retro-suggest.test.js` fährt neun Ziele rückwärts durch die Engine (Suzuki-Schnitt mit Resten, Amid,
+Williamson, Sortierung und Sauberkeit aller Routen, ein Ziel ohne Route, dazu die Umwandlungen: Aceton zu
+Isopropanol schlägt das Grignard, keine Enole und keine angehängten Gruppen, eine Umwandlung an mehreren
+Stellen bleibt eine Zeile, eine eigene Reaktion zählt mit). Ohne `.venv` mit RDKit werden die Engine-Tests
+übersprungen.
