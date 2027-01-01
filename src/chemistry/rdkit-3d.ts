@@ -41,7 +41,7 @@ function bundledEngine(): string | null {
     try { return fs.existsSync(p) ? p : null; } catch { return null; }
 }
 
-async function runEngine(smiles: string, mode: "2d" | "2dmol" | "3d" | "info" | "geom"): Promise<string> {
+async function runEngine(smiles: string, mode: "2d" | "2dmol" | "3d" | "info" | "geom" | "rxn"): Promise<string> {
     const cleanSmiles = smiles.trim().replace(/^SMILES=/i, "");
     const bundled = bundledEngine();
 
@@ -73,7 +73,7 @@ export async function relayout2DFromMolBlock(molBlock: string): Promise<string> 
     return runOnFile("layout", "mol", molBlock, "2dmol");
 }
 let fileCount = 0;      // eigener Name je Aufruf: parallele Aufrufe in derselben Millisekunde dürfen sich keine Datei teilen
-async function runOnFile(name: string, ext: string, content: string, mode: "2dmol" | "geom"): Promise<string> {
+async function runOnFile(name: string, ext: string, content: string, mode: "2dmol" | "geom" | "rxn"): Promise<string> {
     const os = require("os") as typeof import("os");
     const file = path.join(os.tmpdir(), `chemable-${name}-${process.pid}-${Date.now()}-${fileCount++}.${ext}`);
     fs.writeFileSync(file, content, "utf8");
@@ -90,6 +90,17 @@ export async function geometryFromGraph(graph: object): Promise<Geometry> {
     } catch (err: any) {
         const why = String(err.stderr || err.message).match(/ERROR: (.*)/)?.[1];
         throw new Error(why ? `No 3D geometry: ${why}` : "The 3D engine (RDKit) did not start.");
+    }
+}
+
+// Gezeichnete Reaktion benennen (reaction_name.py): Anfrage und Antwort sind JSON
+export async function runReactionQuery(query: object): Promise<any> {
+    try {
+        const out = await runOnFile("rxn", "json", JSON.stringify(query), "rxn");
+        return JSON.parse(out.trim().split(/\r?\n/).pop()!);
+    } catch (err: any) {
+        const why = String(err.stderr || err.message).match(/ERROR: (.*)/)?.[1];
+        throw new Error(why ? `No reaction search: ${why}` : "The chemistry engine (RDKit) did not start.");
     }
 }
 

@@ -143,6 +143,37 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+### Rxn-INSIGHT (Reaktionsmuster und funktionelle Gruppen) — MIT License
+`data/named-reactions.yaml` und `data/functional-groups.yaml` sind mit
+`scripts/build_reaction_db.js` aus `smirks.json` und `functional_groups.json`
+von Rxn-INSIGHT erzeugt (nur Namen lesbar gemacht, sonst unverändert).
+Quelle: https://github.com/mrodobbe/Rxn-INSIGHT · M. R. Dobbelaere, I. Lengyel,
+C. V. Stevens, K. M. Van Geem, "Rxn-INSIGHT: fast chemical reaction analysis
+using bond-electron matrices", J. Cheminform. 16, 37 (2024).
+Die Liste der funktionellen Gruppen geht auf P. Ertl, J. Cheminform. 9, 36 (2017) zurück.
+
+MIT License
+
+Copyright (c) 2024 Maarten Dobbelaere
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ---
 
 ## Zur Laufzeit geladen (CDN, nicht mitverteilt)

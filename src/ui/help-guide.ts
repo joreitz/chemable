@@ -169,8 +169,13 @@ const SECTIONS: Section[] = [
                 <b>SI document…</b> lays out all compounds: print, PDF or copy to Word.</li></ul>`,
     },
     {
-        id: "reactions", title: "Reaction templates and graph", where: "Data → Apply reaction template…, Reaction graph",
+        id: "reactions", title: "Reaction templates, names and graph", where: "Data → Name reaction…, Apply reaction template…, Reaction graph",
         body: `<ul>
+            <li><b>Name reaction</b>: draw educts, arrow and product, then Chemable looks for the named reaction that turns
+                the one into the other. The comparison runs over the structures, not over words, and a name only counts when
+                the pattern really gives your product. The marks show what the pattern claims: the atoms of the reaction centre,
+                new bonds in green, breaking ones dashed red. Everything else is your own rest and stays as drawn.
+                Whether the step is feasible, sterically and otherwise, remains your call.</li>
             <li>Save a table as a reaction type: <b>More ▾ → Save as reaction template</b>. The procedure comes along:
                 names and amounts become placeholders, so it fits the next batch.</li>
             <li><b>Apply reaction template</b>: select starting material and product, pick a type. Chemable draws the arrow with
