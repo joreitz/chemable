@@ -15,8 +15,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
-            osdir: mac
+          # macOS ist vorerst draußen: der Runner steht oft lange in der Warteschlange und hält damit den
+          # publish-Job auf (der über "needs: build" auf alle Matrix-Jobs wartet). Zum Wiederanschalten
+          # die beiden folgenden Zeilen einkommentieren - sonst ändert sich nichts.
+          # - os: macos-latest
+          #   osdir: mac
           - os: windows-latest
             osdir: win
           - os: ubuntu-latest
