@@ -20,8 +20,13 @@ function entries(): Entry[] {
     return list;
 }
 
+// Ein Teil mit "!" davor darf nicht vorkommen: "protection" steckt in "deprotection", sonst bekäme die
+// Abspaltung die Bedingungen der Schützung.
 const hits = (m: Entry["match"], name: string) =>
-    (Array.isArray(m) ? m : [m]).every(part => name.includes(String(part).toLowerCase()));
+    (Array.isArray(m) ? m : [m]).every(part => {
+        const s = String(part).toLowerCase();
+        return s.startsWith("!") ? !name.includes(s.slice(1)) : name.includes(s);
+    });
 
 /** Vorschlag für den Text am Pfeil. Eigene Vorlagen (namensgleich) gehen vor, sonst die Liste, sonst leer. */
 export function conditionsFor(names: string[], own: { name: string; top: string; bottom: string }[] = []): Conditions {

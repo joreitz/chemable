@@ -70,7 +70,12 @@ export function initOwnReactions(userData: string) {
 }
 export const ownReactionFile = () => ownFile;
 
+let ownMtime = -1;
 export function database() {
+    // Die eigene Datei wird von Hand bearbeitet: geändert sie sich, gilt sie sofort, ohne Neustart
+    const mtime = (() => { try { return ownFile ? fs.statSync(ownFile).mtimeMs : 0; } catch { return 0; } })();
+    if (db && mtime !== ownMtime) db = null;
+    ownMtime = mtime;
     if (!db) {
         const dir = path.join(__dirname, "..", "..", "data");
         const read = (p: string) => {

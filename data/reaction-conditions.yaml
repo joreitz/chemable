@@ -6,7 +6,8 @@
 #
 # Jeder Eintrag:
 #   match  Text, der im Namen der Reaktion vorkommen muss (klein/gross egal). Eine Liste: alle Teile muessen
-#          vorkommen. Der erste passende Eintrag gewinnt, darum stehen die genauen oben.
+#          vorkommen; ein Teil mit "!" davor darf nicht vorkommen ("protection" steckt in "deprotection").
+#          Der erste passende Eintrag gewinnt, darum stehen die genauen oben.
 #   top    Reagenzien ueber dem Pfeil
 #   bottom Loesungsmittel, Temperatur, Zeit unter dem Pfeil
 
@@ -178,7 +179,7 @@
 - match: "reductive amination"
   top: "NaBH(OAc)3 (1.5 eq), AcOH (cat.)"
   bottom: "DCE, rt"
-- match: "hydrogenation"
+- match: ["hydrogenation", "!dehydrogenation"]
   top: "H2 (1 atm), Pd/C (10 wt%)"
   bottom: "EtOAc, rt"
 - match: "hydroboration"
@@ -189,13 +190,19 @@
   bottom: "THF/H2O, rt"
 
 # --- Schutzgruppen ---
-- match: ["boc", "protection"]
+- match: ["boc", "protection", "!deprotection"]
   top: "Boc2O (1.2 eq), Et3N (1.5 eq)"
   bottom: "DCM, rt"
 - match: ["boc", "deprotection"]
   top: "TFA"
   bottom: "DCM (1:4), rt, 1 h"
-- match: ["silyl", "protection"]
+- match: ["tbs", "protection", "!deprotection"]
+  top: "TBSCl (1.2 eq), imidazole (2.5 eq)"
+  bottom: "DMF, rt"
+- match: ["tbs", "deprotection"]
+  top: "TBAF (1.5 eq)"
+  bottom: "THF, 0 °C → rt"
+- match: ["silyl", "protection", "!deprotection"]
   top: "TBSCl (1.2 eq), imidazole (2.5 eq)"
   bottom: "DMF, rt"
 - match: ["silyl", "deprotection"]
@@ -207,7 +214,7 @@
 - match: ["benzyl", "deprotection"]
   top: "H2 (1 atm), Pd/C (10 wt%)"
   bottom: "MeOH, rt"
-- match: ["benzyl", "protection"]
+- match: ["benzyl", "protection", "!deprotection"]
   top: "BnBr (1.2 eq), NaH (1.5 eq)"
   bottom: "THF/DMF, 0 °C → rt"
 - match: "hydrogenolysis"
@@ -230,6 +237,9 @@
 - match: "ester"
   top: "DCC (1.2 eq), DMAP (0.1 eq)"
   bottom: "DCM, 0 °C → rt"
+- match: "methylation"
+  top: "MeI (1.2 eq), K2CO3 (2 eq)"
+  bottom: "DMF, rt"
 - match: "alkylation"
   top: "K2CO3 (2 eq)"
   bottom: "MeCN, 60 °C"
