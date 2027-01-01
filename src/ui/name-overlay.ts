@@ -172,6 +172,22 @@ function wrapName(ctx: CanvasRenderingContext2D, text: string, maxW: number): st
     return lines;
 }
 
+/** Unterkante dessen, was unter einer Struktur steht (Name und IUPAC-Name), in Weltkoordinaten.
+ *  Das Fragment-Werkzeug stellt seine Schilder darunter, wenn über dem Molekül kein Platz ist. */
+export function labelsBottom(s: LiveStructure, ctx: CanvasRenderingContext2D, fontSize: number, fontFamily: string): number {
+    const named = showNames && !!getRecords().get(s.id)?.name.trim();
+    let bottom = s.maxY + (named ? fontSize * 1.9 : 0);
+    const res = cache.get(s.id)?.res;
+    if (view.iupac && res?.name) {
+        const size = fontSize * 0.6, prev = ctx.font;
+        ctx.font = `${size}px ${fontFamily}`;
+        const lines = wrapName(ctx, res.name, Math.max((s.maxX - s.minX) * 1.05, fontSize * 10));
+        ctx.font = prev;
+        bottom = Math.max(bottom, s.maxY + fontSize * (named ? 2.55 : 1.45) + (lines.length - 1) * size * 1.3 + size * 0.7);
+    }
+    return bottom;
+}
+
 export function drawNameOverlay(ctx: CanvasRenderingContext2D, o: { zoom: number; panX: number; panY: number; fontSize: number; fontFamily: string }) {
     const live = getLive();
     if (cache.size > live.length + 50) { const ids = new Set(live.map(s => s.id)); for (const k of cache.keys()) if (!ids.has(k)) cache.delete(k); }

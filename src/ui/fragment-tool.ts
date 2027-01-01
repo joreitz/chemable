@@ -6,6 +6,8 @@ import { Bond } from "../types";
 import { state } from "../state";
 import { getBondAtCoords } from "../geometry";
 import { canCut, bondKey, fragmentsOfCuts, CutMode } from "../chemistry/fragments";
+import { getLive } from "../chemistry/structures";
+import { labelsBottom } from "./name-overlay";
 
 const CUT_COLOR = "#dc2626";
 const FORMULA_COLOR = "#374151";
@@ -83,6 +85,22 @@ export function drawFragmentOverlay(ctx: CanvasRenderingContext2D, o: { zoom: nu
         const m = molOf.get(f.atomIds[0]) ?? "";
         top.set(m, Math.min(top.get(m) ?? Infinity, f.minY));
     }
+    // Steht das Molekül oben am Bildrand, ist über ihm kein Platz: dann stehen die Schilder unter der
+    // Struktur, unter Namen und IUPAC-Name, und rücken nach unten statt nach oben.
+    const live = getLive();
+    const count = new Map<string, number>();
+    for (const f of frags) { const m = molOf.get(f.atomIds[0]) ?? ""; count.set(m, (count.get(m) ?? 0) + 1); }
+    const box = visibleBox(ctx, o);
+    const under = new Map<string, number>();            // Molekül -> Höhe, ab der es unten weitergeht
+    for (const [m, n] of count) {
+        const over = top.get(m) ?? 0;
+        const need = n * height + size * 1.2;
+        if (over - need >= box.y0) continue;            // oben ist Platz: alles bleibt, wie es war
+        const s = live.find(q => q.id === m);
+        const start = (s ? labelsBottom(s, ctx, o.fontSize, o.fontFamily) : over) + height;
+        if (box.y1 - start >= need - height || box.y1 - start > over - box.y0) under.set(m, start);
+    }
+
     const labels = frags.map(f => {
         const mass = [
             f.mw != null ? `${f.mw.toFixed(2)} g/mol` : "M n/a",
@@ -91,38 +109,74 @@ export function drawFragmentOverlay(ctx: CanvasRenderingContext2D, o: { zoom: nu
         ctx.font = `${size}px ${o.fontFamily}`;
         const w1 = ctx.measureText(f.formula).width;
         ctx.font = `${size * 0.88}px ${o.fontFamily}`;
-        const over = top.get(molOf.get(f.atomIds[0]) ?? "") ?? f.minY;
-        return { f, mass, over, w: Math.max(w1, ctx.measureText(mass).width), cx: (f.minX + f.maxX) / 2, y: over - o.fontSize * 0.75 };
+        const mol = molOf.get(f.atomIds[0]) ?? "";
+        const over = top.get(mol) ?? f.minY;
+        const below = under.get(mol);
+        const w = Math.max(w1, ctx.measureText(mass).width);
+        const cx = (f.minX + f.maxX) / 2;
+        // Am Rand der Zeichenfläche rutscht der Text nach innen, der Strich bleibt am Bruchstück
+        const tx = Math.min(Math.max(cx, box.x0 + w / 2), Math.max(box.x0 + w / 2, box.x1 - w / 2));
+        return { f, mass, over, below: below != null, w, cx, tx, y: below ?? over - o.fontSize * 0.75 };
     });
     // Zwei Bruchstücke nebeneinander (ein zweimal geschnittener Ring) hätten ihre Schilder übereinander:
-    // das unterste bleibt liegen, die anderen rücken nach oben und bekommen eine Linie zu ihrem Stück.
-    labels.sort((a, b) => b.y - a.y);
+    // das erste bleibt liegen, die anderen rücken weg und bekommen eine Linie zu ihrem Stück.
+    labels.sort((a, b) => (a.below ? a.y - b.y : b.y - a.y));
     const placed: typeof labels = [];
     for (const l of labels) {
-        for (let guard = 0; guard < 20; guard++) {
-            const hit = placed.find(p => Math.abs(p.cx - l.cx) < (p.w + l.w) / 2 + size * 0.5 && Math.abs(p.y - l.y) < height);
-            if (!hit) break;
-            l.y = hit.y - height;
+        for (let guard = 0; guard < 40; guard++) {
+            // Alle Treffer auf einmal, und eine Haaresbreite Spiel: sonst gilt ein Schild, das genau eine
+            // Zeile entfernt steht, durch die Rundung wieder als Treffer und das nächste landet darauf.
+            const hits = placed.filter(p => Math.abs(p.tx - l.tx) < (p.w + l.w) / 2 + size * 0.5
+                                         && Math.abs(p.y - l.y) < height - 0.01);
+            if (!hits.length) break;
+            const ys = hits.map(p => p.y);
+            l.y = l.below ? Math.max(...ys) + height : Math.min(...ys) - height;
         }
         placed.push(l);
     }
     for (const l of placed) {
-        if (l.y < l.over - o.fontSize * 1.1) {          // verschoben: zeigen, wozu das Schild gehört
+        // verschoben oder unter der Struktur: zeigen, wozu das Schild gehört
+        const far = l.below ? l.y - height - size : l.y + size * 0.3;
+        const at = l.below ? l.f.maxY + o.fontSize * 0.35 : l.over - o.fontSize * 0.35;
+        if (l.below || l.y < l.over - o.fontSize * 1.1) {
             ctx.strokeStyle = MASS_COLOR;
             ctx.globalAlpha = 0.5;
             ctx.lineWidth = Math.max(0.6, o.fontSize * 0.025);
             ctx.beginPath();
-            ctx.moveTo(l.cx, l.y + size * 0.3);
-            ctx.lineTo(l.cx, l.over - o.fontSize * 0.35);
+            ctx.moveTo(l.tx, far);
+            ctx.lineTo(l.cx, at);
             ctx.stroke();
             ctx.globalAlpha = 1;
         }
         ctx.font = `${size * 0.88}px ${o.fontFamily}`;
         ctx.fillStyle = MASS_COLOR;
-        ctx.fillText(l.mass, l.cx, l.y);
+        ctx.fillText(l.mass, l.tx, l.y);
         ctx.font = `${size}px ${o.fontFamily}`;
         ctx.fillStyle = FORMULA_COLOR;
-        ctx.fillText(l.f.formula, l.cx, l.y - size * 1.15);
+        ctx.fillText(l.f.formula, l.tx, l.y - size * 1.15);
     }
     ctx.restore();
+}
+
+// Der Teil der Zeichenfläche, den man wirklich sieht: die angedockten Leisten liegen darüber.
+// In Weltkoordinaten, damit die Schilder darin bleiben.
+function visibleBox(ctx: CanvasRenderingContext2D, o: { zoom: number; panX: number; panY: number; fontSize: number }) {
+    const w = ctx.canvas.width, h = ctx.canvas.height;
+    const k = w / Math.max(1, window.innerWidth);        // Oberflächen-Zoom: CSS-Pixel -> Leinwand
+    let x0 = 0, y0 = 0, x1 = w, y1 = h;
+    for (const id of ["menubar", "toolbar", "side-panel"]) {
+        const el = document.getElementById(id);
+        if (!el || !el.offsetWidth || !el.offsetHeight || getComputedStyle(el).display === "none") continue;
+        const r = el.getBoundingClientRect();
+        if (r.width > r.height) {                        // quer: oben oder unten angedockt
+            if (r.top < window.innerHeight / 2) y0 = Math.max(y0, r.bottom * k);
+            else y1 = Math.min(y1, r.top * k);
+        } else {                                         // hochkant: links oder rechts
+            if (r.left < window.innerWidth / 2) x0 = Math.max(x0, r.right * k);
+            else x1 = Math.min(x1, r.left * k);
+        }
+    }
+    const m = o.fontSize * 0.4 * o.zoom;
+    return { x0: (x0 + m - o.panX) / o.zoom, x1: (x1 - m - o.panX) / o.zoom,
+             y0: (y0 + m - o.panY) / o.zoom, y1: (y1 - m - o.panY) / o.zoom };
 }
