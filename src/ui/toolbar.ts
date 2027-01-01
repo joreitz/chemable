@@ -11,6 +11,15 @@ import { cutMode, setCutMode, flipCuts, clearCuts } from "./fragment-tool";
 
 const isElectron = typeof window !== 'undefined' && (window as any).process && (window as any).process.type;
 
+// IUPAC-Namen und Stereo-Angaben: Beschriftung der Menüpunkte, Umschalten auch per Strg+I
+let rerenderNames: () => void = () => {};
+function syncNameBtns() {
+    const iupac = document.getElementById('btn-iupac'), stereo = document.getElementById('btn-stereo-labels');
+    if (iupac) iupac.innerText = `IUPAC names: ${namesVisible() ? "On" : "Off"}`;
+    if (stereo) stereo.innerText = `Stereo labels: ${stereoVisible() ? "On" : "Off"}`;
+}
+export function toggleNames() { setNamesVisible(!namesVisible()); syncNameBtns(); rerenderNames(); }
+
 let modeBtn: string | undefined;     // Knopf, der den Modus gesetzt hat (Shapes und Orbitals teilen sich "shape")
 
 export function setMode(mode: any, activeBtnId?: string) {
@@ -173,13 +182,10 @@ export function initToolbar(render: () => void, performUndo: () => void, perform
     });
     
     // IUPAC-Namen und Stereo-Angaben (nur Anzeige)
-    const iupacBtn = document.getElementById('btn-iupac'), stereoBtn = document.getElementById('btn-stereo-labels');
-    const syncNameBtns = () => {
-        if (iupacBtn) iupacBtn.innerText = `IUPAC names: ${namesVisible() ? "On" : "Off"}`;
-        if (stereoBtn) stereoBtn.innerText = `Stereo labels: ${stereoVisible() ? "On" : "Off"}`;
-    };
+    const stereoBtn = document.getElementById('btn-stereo-labels');
     syncNameBtns();
-    iupacBtn?.addEventListener('click', () => { setNamesVisible(!namesVisible()); syncNameBtns(); render(); });
+    rerenderNames = render;
+    document.getElementById('btn-iupac')?.addEventListener('click', toggleNames);
     stereoBtn?.addEventListener('click', () => { setStereoVisible(!stereoVisible()); syncNameBtns(); render(); });
 
     //  Toggle

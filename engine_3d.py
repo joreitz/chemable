@@ -4,6 +4,7 @@ from rdkit import Chem
 from rdkit.Chem import rdMolDescriptors
 from rdkit.Chem import AllChem, rdDepictor, rdCoordGen
 from rdkit.Geometry import Point3D
+import macrocycle_2d
 
 def read_molfile(path):
     # Gezeichnete Struktur als MOL-Block: Keile und Doppelbindungsgeometrie legen die Stereochemie fest
@@ -55,6 +56,26 @@ def uneven_bonds(mol):
     dev = [abs(l / med - 1) for l in ls]
     return (sum(d > 0.4 for d in dev), round(max(dev), 2))
 
+def outward_macrocycle(mol, want, best):
+    # Zeigen Substituenten in einen Makrozyklus (Lacton-C=O, Methyle), eine Ringform suchen, bei der sie außen liegen.
+    # Übernommen nur, wenn E/Z stimmt, die Bindungen gleichmäßig bleiben und nichts zusätzlich überlappt
+    def rate(conf):
+        mol.RemoveAllConformers()
+        mol.AddConformer(conf, assignId=True)
+        return (0 if layout_keeps_ez(mol, want) else 1, uneven_bonds(mol)[0], macrocycle_2d.inward(mol) + macrocycle_2d.clashes(mol))
+    if not macrocycle_2d.macro_rings(mol):
+        return best
+    now = rate(best[2])
+    if now[2] == 0 or macrocycle_2d.inward(mol) == 0:
+        return best
+    for conf in macrocycle_2d.candidates(mol):
+        r = rate(conf)
+        if r < now:
+            now, best = r, (r, 0, conf)
+        if r == (0, 0, 0):
+            break
+    return best
+
 def compute_2d(mol):
     # CoordGen (schöne Ringe, Makrozyklen auf dem Wabengitter) und RDKits klassisches Layout; genommen wird
     # das, das E/Z einhält und die gleichmäßigeren Bindungen hat (CoordGen verzieht Metallkomplexe), bei Gleichstand CoordGen
@@ -77,6 +98,7 @@ def compute_2d(mol):
             best = (score, res, Chem.Conformer(mol.GetConformer()))
         if score[0] == 0 and score[1] == 0:
             break
+    best = outward_macrocycle(mol, want, best)
     mol.RemoveAllConformers()
     mol.AddConformer(best[2], assignId=True)
     return best[1]

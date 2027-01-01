@@ -76,11 +76,14 @@ colon: true
 assignments: true
 sep: <br>
 order: [nmr-1h, nmr-13c, ir, hrms, mp, rf]
+hzEach: true          # "J = 8.0 Hz, 2.0 Hz" instead of "J = 8.0, 2.0 Hz"; couplings with nuclei (³J₂,₃) always
+ionFormula: adduct    # HRMS "C3H6OH" instead of "C3H7O" for [M+H]+
 ```
 
 It is applied after a method's `line` template: decimal comma (number lists then use ";"), "¹H-NMR", "δ =",
 a colon after the bracket, assignments from table columns `assign`/`note` on or off, the separator between methods
-and their order. Method templates therefore stay in the international form.
+and their order. Method templates therefore stay in the international form. Number and unit, "J = 8.0", "H-2" and
+"DMSO-d6" are joined by non-breaking spaces and hyphens.
 
 ## Methods
 

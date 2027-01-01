@@ -179,7 +179,7 @@ export function refreshTemplateMenu(render: () => void) {
     if (!container) return;
     if (!document.getElementById("tpl-search")) {
         container.innerHTML =
-            `<input id="tpl-search" type="search" placeholder="Templates, residues or a name   Ctrl+T" autocomplete="off" spellcheck="false">` +
+            `<input id="tpl-search" type="search" placeholder="Templates, residues or a name   Ctrl+T or /" autocomplete="off" spellcheck="false">` +
             `<div id="tpl-list"></div>`;
         const inp = document.getElementById("tpl-search") as HTMLInputElement;
         inp.addEventListener("input", () => { query = inp.value; renderList(); });

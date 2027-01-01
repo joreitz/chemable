@@ -195,7 +195,7 @@ export function texEscape(s: string): string {
     return s.replace(/[\\{}&%$#_~^]/g, ch => ({ "\\": "\\textbackslash{}", "~": "\\textasciitilde{}", "^": "\\textasciicircum{}" } as Record<string, string>)[ch] ?? "\\" + ch)
         .replace(/[αβγδεηκλμµνπρστφχωΔΣΩ]/g, ch => `$${GREEK[ch]}$`)
         .replace(/−/g, "$-$").replace(/–/g, "--").replace(/—/g, "---").replace(/°/g, "$^\\circ$").replace(/×/g, "$\\times$")
-        .replace(/±/g, "$\\pm$").replace(/</g, "$<$").replace(/>/g, "$>$").replace(/\|/g, "$|$").replace(/≤/g, "$\\le$").replace(/≥/g, "$\\ge$").replace(/→/g, "$\\rightarrow$").replace(/·/g, "$\\cdot$").replace(/[“”]/g, "\"")
+        .replace(/±/g, "$\\pm$").replace(/</g, "$<$").replace(/>/g, "$>$").replace(/\|/g, "$|$").replace(/≤/g, "$\\le$").replace(/≥/g, "$\\ge$").replace(/→/g, "$\\rightarrow$").replace(/·/g, "$\\cdot$").replace(/[“”]/g, "\"").replace(/\u00a0/g, "~")
         // tiefgestellte Ziffern (PPh₃, C₁₈H₄₀) für pdflatex
         .replace(/[₀-₉]+/g, d => `\\textsubscript{${[...d].map(c => c.charCodeAt(0) - 0x2080).join("")}}`);
 }

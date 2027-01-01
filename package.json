@@ -9,6 +9,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "test": "tsc && node --test test/*.test.js",
     "start": "tsc && electron dist/main.js",
     "pack": "tsc && electron-builder --dir",
     "dist:linux": "npm run build && electron-builder --linux",
@@ -63,13 +64,16 @@
       "!.venv/**",
       "!pybuild/**",
       "!bin/**",
+      "!test/**",
       "!node_modules/pdfjs-dist/legacy/**",
       "!node_modules/pdfjs-dist/types/**",
       "!node_modules/pdfjs-dist/web/**",
       "!node_modules/pdfjs-dist/image_decoders/**",
       "!node_modules/pdfjs-dist/**/*.map",
       "!node_modules/@napi-rs/**",
-      "!noah_feedback*"
+      "!noah_feedback*",
+      "!*.ods",
+      "!*.zip"
     ]
   },
   "allowScripts": {

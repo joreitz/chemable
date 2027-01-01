@@ -15,6 +15,7 @@ import { CompoundData, DataEntry, MethodDef } from "./model";
 import { allMethods, methodById } from "./methods";
 import { lineHtml, htmlToText, fmtFormula, dataParagraph, LineStyle, STYLE_PRESETS, DEFAULT_ORDER, lineStyle, setLineStyle } from "./format";
 import { listData, filePath } from "./store";
+import { protectUnits } from "../io/typography";
 
 export type BlockKind = "title" | "structure" | "procedure" | "data" | "method" | "text" | "spectra" | "pagebreak";
 export interface Block { id: string; kind: BlockKind; width: "full" | "half"; text?: string; method?: string; sep?: string; size?: number; align?: "left" | "center" }
@@ -143,7 +144,7 @@ function blockHtml(b: Block, c: Ctx, figs: { c: Ctx; f: Figure }[], atEnd: boole
         case "title": return `<p class="title">${fill(b.text ?? "<b>{name}</b>", c)}</p>`;
         case "structure": return `<div class="structure" style="text-align:${b.align ?? "left"}">${structureImg(c, b.size ?? 45)}</div>`;
         case "procedure": return c.procedure ? `<p class="proc">${escT(c.procedure)}</p>` : "";
-        case "text": return `<p>${fill(b.text ?? "", c)}</p>`;
+        case "text": return `<p>${fill(protectUnits(b.text ?? ""), c)}</p>`;
         case "data": {
             const p = dataParagraph(c.data.entries, { formula: c.formula });
             return p ? `<p class="data">${p}</p>` : "";
@@ -274,7 +275,7 @@ export function openLayoutEditor() {
         const same = (p: LineStyle, x: LineStyle) => (["decimal", "nmrHyphen", "deltaEq", "colon", "assignments", "sep"] as const).every(k => p[k] === x[k])
             && x.order.filter(id => p.order.includes(id)).join() === p.order.filter(id => x.order.includes(id)).join();
         preset.value = STYLE_PRESETS.find(p => same(p.style, st))?.id ?? "";
-        preset.onchange = () => { const p = STYLE_PRESETS.find(q => q.id === preset.value); if (p) { l.style = { ...p.style, order: [...p.style.order] }; draw(); } };
+        preset.onchange = () => { const p = STYLE_PRESETS.find(q => q.id === preset.value); if (p) { l.style = { ...p.style, order: [...p.style.order], ionFormula: l.style?.ionFormula, hzEach: l.style?.hzEach }; draw(); } };
         head.append(h("span", "font-size:12px;color:#666;", "Preset"), preset);
         box.appendChild(head);
         const grid = h("div", "display:grid;grid-template-columns:auto 1fr;gap:5px 10px;align-items:center;font-size:12px;");
@@ -288,6 +289,7 @@ export function openLayoutEditor() {
         sel("NMR heading", [["0", "¹H NMR (400 MHz, CDCl₃) δ 7.26"], ["1", "¹H-NMR (400 MHz, CDCl₃): δ = 7.26"]],
             () => st.nmrHyphen && st.colon && st.deltaEq ? "1" : "0", v => { st.nmrHyphen = st.colon = st.deltaEq = v === "1"; });
         sel("Assignments", [["1", "include"], ["0", "leave out"]], () => st.assignments ? "1" : "0", v => st.assignments = v === "1");
+        sel("Couplings", [["0", "J = 8.0, 2.0 Hz"], ["1", "J = 8.0 Hz, 2.0 Hz"]], () => st.hzEach ? "1" : "0", v => st.hzEach = v === "1");
         sel("HRMS ion formula", [["merged", "C₃H₇O [M+H]⁺"], ["adduct", "C₃H₆OH [M+H]⁺ (formula + adduct)"]],
             () => st.ionFormula ?? "merged", v => st.ionFormula = v as LineStyle["ionFormula"]);
         sel("Between methods", [["; ", "separated by ;"], [". ", "separated by ."], ["<br>", "one per line"]], () => st.sep, v => st.sep = v);

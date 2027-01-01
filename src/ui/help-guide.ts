@@ -32,9 +32,9 @@ const SECTIONS: Section[] = [
         id: "draw", title: "Drawing", where: "Tools on the left · options in the bar on top",
         body: `<ul>
             <li><b>Draw</b> ${k("D")}: drag from an atom or the empty canvas for a bond. Click a bond again for double and triple.
-                The bar on top has the bond types: normal, <b>wedge</b> ${k("W")}, <b>hash</b> ${k("Q")}, <b>attach</b> (wavy) and <b>coord</b>, and four element slots. Over a bond, ${k("W")} / ${k("Q")} turn it into a
+                The bar on top has the bond types: normal, <b>wedge</b> ${k("W")}, <b>hash</b> ${k("Q")} or ${k("G")}, <b>attach</b> (wavy) and <b>coord</b>, and four element slots. Over a bond, ${k("W")} / ${k("Q")} turn it into a
                 wedge or hash (again: flip); over an atom, ${k("1")} adds a carbon (keep pressing for a zigzag chain). Reaction arrows
-                snap to 15° (${k("Ctrl")}: free). <b>Coord</b> draws a dashed coordination bond from a ligand to a metal; neither side loses a hydrogen.</li>
+                snap to horizontal, vertical and 30/45/60° (${k("Ctrl")}: free). <b>Coord</b> draws a dashed coordination bond from a ligand to a metal; neither side loses a hydrogen.</li>
             <li><b>Lasso</b> ${k("L")} selects atoms, arrows and shapes. ${k("Ctrl")}+click or ${k("Ctrl")}+lasso adds to the selection,
                 double-click selects a whole molecule, ${k("Ctrl+A")} selects everything.</li>
             <li><b>Move</b> ${k("M")} moves atoms (drag the middle of a single bond to curve it), <b>Eraser</b> ${k("E")}, <b>Text</b> ${k("T")}.</li>
@@ -99,7 +99,7 @@ const SECTIONS: Section[] = [
                <p><b>Atom numbers</b> (right-click a structure): <b>Number atoms</b> numbers the carbons, rings first;
                <b>Number atoms by clicking</b> sets 1, 2, 3 … in the order you click. The numbers stay with the atoms,
                new carbons get the next number, and they appear in print and export.</p>
-               <p><b>IUPAC names</b> (View menu): the systematic name appears in light grey under each structure while you draw,
+               <p><b>IUPAC names</b> (View menu or ${k("Ctrl+I")}): the systematic name appears in light grey under each structure while you draw,
                right-click → <b>Copy IUPAC name</b>. <b>Stereo labels</b> marks R/S at stereocentres and E/Z at double bonds,
                taken from wedges and the drawn geometry. Both are for the screen only and never exported.
                Covered: chains, rings, about 150 fused systems (steroids, sugar acetals, common heterocycles), bicyclic and spiro systems,
@@ -162,7 +162,8 @@ const SECTIONS: Section[] = [
                 HRMS and EA values are calculated from the structure.</li>
             <li><b>Import ▾</b>: TopSpin folders, JCAMP-DX, EPR (.DSC/.DTA), CSV, PDF, pictures (or drop them), and SI text from
                 MestReNova or TopSpin. Files are copied into the project.</li>
-            <li><b>Style…</b>: presets (international or German thesis), decimals, NMR heading, order of the methods and
+            <li><b>Style…</b>: presets (international or German thesis), decimals, NMR heading, Hz after every coupling,
+                HRMS formula as formula + adduct (C<sub>3</sub>H<sub>6</sub>OH), order of the methods and
                 the layout of each compound. <b>Copy ▾ → Block</b> copies one compound in this form.</li>
             <li><b>Methods…</b>: your own formats – fields and columns with <b>+</b>, units, an example picture and the SI line.
                 <b>SI document…</b> lays out all compounds: print, PDF or copy to Word.</li></ul>`,

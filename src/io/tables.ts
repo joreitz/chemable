@@ -1,6 +1,7 @@
 // src/io/tables.ts
 // Ansatztabellen (.chemtable, YAML; ältere Tabellen im JSON-Format lassen sich weiter öffnen): Datenmodell, Laden/Speichern und Stöchiometrie-Rechnung.
 // Einheiten: n in mmol, m in mg, V in mL, c in mol/L, ρ in g/mL, M in g/mol.
+import { protectUnits } from "./typography";
 import { readYamlFile, writeYamlFile } from "./yaml";
 import * as fs from "fs";
 import { parseLabel } from "../chemistry/formula";
@@ -207,7 +208,7 @@ function rowFor(t: ReactionTable, ref: string): TableRow | undefined {
 
 export function procedureText(t: ReactionTable, results: Map<string, RowResult>, decimalComma = false): string {
     const f = (v: number | null | undefined, d = 3) => { const s = fmt(v, d); return !s ? "___" : decimalComma ? s.replace(".", ",") : s; };
-    return t.notes.replace(PROC_TOKEN, (whole, inner: string) => {
+    return protectUnits(t.notes.replace(PROC_TOKEN, (whole, inner: string) => {
         const dot = inner.lastIndexOf(".");
         const field = dot > 0 && FIELDS.has(inner.slice(dot + 1).trim()) ? inner.slice(dot + 1).trim() : null;
         const r = rowFor(t, field ? inner.slice(0, dot) : inner);
@@ -225,7 +226,7 @@ export function procedureText(t: ReactionTable, results: Map<string, RowResult>,
             case "yield": return f(x?.yieldPct);
         }
         return whole;
-    });
+    }));
 }
 
 // Für eine Reaktionsvorlage: Namen der Edukte/Produkte und die berechneten Mengen aller Zeilen durch

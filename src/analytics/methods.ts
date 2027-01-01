@@ -107,7 +107,7 @@ export const BUILTIN_METHODS: MethodDef[] = [
     { id: "rotation", label: "Optical rotation", group: "Physical",
       fields: [{ key: "value", label: "[α]", type: "text", placeholder: "+12.3" }, { key: "lambda", label: "Wavelength", type: "text", placeholder: "D", default: "D" },
         { key: "temp", label: "Temperature", type: "number", unit: "°C", placeholder: "20", default: "20" }, { key: "conc", label: "c (g/100 mL)", type: "text" }, solvent],
-      line: "\\[<i>α</i>\\]<sub>{lambda}</sub><sup>{temp}</sup> = {value} (<i>c</i> {conc}, {solvent})" },
+      line: "\\[<i>α</i>\\]<sub>{lambda}</sub><sup>{temp}</sup> = {value}[ ([<i>c</i> {conc}][, {solvent}])]" },
     { id: "ea", label: "Elemental analysis", group: "Physical",
       fields: [{ key: "formula", label: "Formula", type: "text", auto: "formula", placeholder: "from structure" },
         { key: "calcd", label: "Calcd", type: "text", auto: "ea-calcd", placeholder: "C, 71.98; H, 6.71" },

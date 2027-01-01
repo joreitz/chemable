@@ -5,7 +5,7 @@ export interface ParsedEntry { method: string; values: Record<string, string | s
 
 const SUPN: Record<string, string> = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9" };
 const norm = (s: string) => s.replace(/[⁰¹²³⁴-⁹]/g, c => SUPN[c]).replace(/[₀-₉]/g, c => String(c.charCodeAt(0) - 0x2080))
-    .replace(/[−–—]/g, "-").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
+    .replace(/[−–—\u2010\u2011]/g, "-").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
 
 // An Kommas außerhalb von Klammern trennen
 function splitTop(s: string, sep = /[,;]/): string[] {

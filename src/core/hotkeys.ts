@@ -1,6 +1,6 @@
 import { uiState } from "./ui-state";
 import { state } from "../state";
-import { setMode, drawWith } from "../ui/toolbar";
+import { setMode, drawWith, toggleNames } from "../ui/toolbar";
 import { copySelection, pasteSelection, cutSelection } from "./clipboard";
 import { pendingTemplate, cancelTemplate } from "../chemistry/template-manager";
 import { findAtomNearPosition } from "../geometry";
@@ -47,6 +47,9 @@ function dropLooseCarbons(ids: number[]) {
     state.setAtoms(state.getAtoms().filter(a => !(loose.has(a.id) && a.element === "C" && !a.customLabel && !a.charge)));
 }
 
+// Strichkeil: Q oder G (wie in ChemDraw), solange nichts Eigenes eingestellt ist
+const isHashKey = (k: string) => hotkeys.hash ? k === hotkeys.hash : k === "q" || k === "g";
+
 let hotkeys = JSON.parse(localStorage.getItem('chemable-hotkeys') || '{"copy":"c","paste":"v","cut":"x","undo":"z","text":"t","draw":"d","move":"m","erase":"e","select":"l","arrow":"a"}');
 
 export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, performUndo: () => void, performRedo: () => void = () => {}) {
@@ -66,7 +69,7 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
             state.saveState(); replaceElement(h.atom, el); render(); return true;
         }
         // Keil / Strichkeil: Bindung unter der Maus umwandeln (nochmal drücken = Richtung tauschen), am Atom anhängen
-        const stereo = k === (hotkeys.wedge || "w") ? 5 : k === (hotkeys.hash || "q") ? 6 : 0;
+        const stereo = k === (hotkeys.wedge || "w") ? 5 : isHashKey(k) ? 6 : 0;
         if (stereo && h.bond) {
             state.saveState();
             if (h.bond.type === stereo) { const t = h.bond.id1; h.bond.id1 = h.bond.id2; h.bond.id2 = t; }
@@ -136,6 +139,7 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
         else if (isCtrl && key === hotkeys.undo) { performUndo(); event.preventDefault(); }
         else if (isCtrl && event.shiftKey && key === "k") { cleanUp(render); event.preventDefault(); }
         else if (isCtrl && !event.shiftKey && key === "t") { focusTemplateSearch(); event.preventDefault(); }
+        else if (isCtrl && !event.shiftKey && key === "i") { toggleNames(); event.preventDefault(); }
         // "/" sucht auch (Strg+T fängt manchmal der Browser oder die VM ab)
         else if (!isCtrl && !event.altKey && event.key === "/") { focusTemplateSearch(); event.preventDefault(); }
         // Zoom der Zeichenfläche (statt Seitenzoom der ganzen Oberfläche): Strg+Plus/Minus/0
@@ -159,7 +163,7 @@ export function initHotkeys(canvas: HTMLCanvasElement, render: () => void, perfo
             else if (key === hotkeys.select) { setMode("select"); }
             else if (key === hotkeys.arrow) { setMode("arrow"); }
             else if (event.key === (hotkeys.wedge || "w")) { drawWith(5); }
-            else if (event.key === (hotkeys.hash || "q")) { drawWith(6); }
+            else if (isHashKey(event.key)) { drawWith(6); }
             else if (key === hotkeys.text) {
                 const atoms = state.getAtoms();
                 const hoveredAtom = findAtomNearPosition(uiState.currentMouseX, uiState.currentMouseY, atoms, px(20));

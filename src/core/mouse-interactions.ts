@@ -47,11 +47,13 @@ let alignSelection: Atom[] = [];
 let spaceHeld = false;
 const isTyping = (t: EventTarget | null) => t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement;
 
-// Pfeilende auf ein 15°-Raster um den Startpunkt (Länge bleibt)
+// Pfeilende einrasten (Länge bleibt): bis 20° neben der Waagerechten oder Senkrechten genau darauf, dazwischen 30/45/60°
 function snapArrow(start: { x: number; y: number }, x: number, y: number): { x: number; y: number } {
     const dx = x - start.x, dy = y - start.y, len = Math.hypot(dx, dy);
     if (len < 1) return { x, y };
-    const step = Math.PI / 12, ang = Math.round(Math.atan2(dy, dx) / step) * step;
+    const raw = Math.atan2(dy, dx), axis = Math.round(raw / (Math.PI / 2)) * (Math.PI / 2), step = Math.PI / 12;
+    const off = raw - axis;
+    const ang = Math.abs(off) <= Math.PI / 9 ? axis : axis + Math.sign(off) * Math.max(2, Math.round(Math.abs(off) / step)) * step;
     return { x: start.x + Math.cos(ang) * len, y: start.y + Math.sin(ang) * len };
 }
 
@@ -403,7 +405,7 @@ export function initMouseHandler(canvas: HTMLCanvasElement, render: () => void) 
 
         if ((uiState.editMode === "draw" || uiState.editMode === "arrow") && uiState.dragStartAtom) {
             if (uiState.editMode === "arrow") {
-                // Reaktionspfeile rasten auf 15°-Schritte ein (Strg: frei)
+                // Reaktionspfeile rasten waagerecht, senkrecht und auf 30/45/60° ein (Strg: frei)
                 if (!e.ctrlKey) {
                     const p = snapArrow(uiState.dragStartAtom, uiState.currentMouseX, uiState.currentMouseY);
                     uiState.currentMouseX = p.x; uiState.currentMouseY = p.y;

@@ -6,6 +6,7 @@ import { MethodDef, DataEntry, FieldDef } from "./model";
 import { ionOf, eaCalcd, parseFormula, hillString, adductFormula } from "./mass";
 import { methodById } from "./methods";
 import { tidyNmrCells } from "./parse-text";
+import { protectLine } from "../io/typography";
 
 type Node = { t: "text"; v: string } | { t: "field"; key: string } | { t: "opt"; nodes: Node[] };
 
@@ -106,6 +107,14 @@ function fmtCoupling(s: string): string {
         .replace(/ = (?=$|[,;])/g, "");
 }
 
+// "Hz" hinter jede Kopplung außer der letzten (dort steht es in der Vorlage). Mit Angabe der Kerne immer, sonst nach Stil
+function hzEach(s: string, always: boolean): string {
+    const list = /^\d+\.\d+(,\d+\.\d+)+$/.test(s) ? s.split(",") : s.split(/\s*;\s*|,\s+/);
+    const parts = list.map(x => x.replace(/\s*Hz\s*$/, "").trim()).filter(Boolean);
+    if (!always && !/<i>J<\/i>/.test(s)) return parts.join(style.decimal === "," ? "; " : ", ");
+    return parts.join(style.decimal === "," ? " Hz; " : " Hz, ");
+}
+
 export interface LineContext { formula?: string }
 
 // --- Stil (gilt für alle Zeilen; wird im Stil-Editor eingestellt, siehe si-document.ts) ---
@@ -118,6 +127,7 @@ export interface LineStyle {
     sep: string;                 // zwischen den Methoden: "; ", ". " oder "<br>"
     order: string[];             // Reihenfolge der Methoden (ids); nicht genannte danach, wie eingegeben
     ionFormula?: "merged" | "adduct";   // HRMS: "C3H7O" oder "C3H6OH" für [M+H]+
+    hzEach?: boolean;            // "J = 8.0 Hz, 2.0 Hz" statt "J = 8.0, 2.0 Hz"
 }
 export const DEFAULT_ORDER = ["rf", "mp", "rotation", "nmr-1h", "nmr-13c", "nmr-x", "nmr-2d", "ir", "uvvis", "fluor", "cd", "epr", "ms", "hrms", "ea", "xray", "other"];
 export const STYLE_PRESETS: { id: string; label: string; style: LineStyle }[] = [
@@ -214,6 +224,7 @@ export function lineHtml(m: MethodDef, e: DataEntry, ctx: LineContext = {}): str
             const rows = (Array.isArray(v[key]) ? v[key] as string[][] : []).filter(r => r.some(c => c?.trim()));
             if (!rows.length) return null;
             const tpl = parse(f.row ?? (f.columns ?? []).map(c => `{${c.key}}`).join(" "));
+            const hzInRow = /\{J\}\s*Hz/.test(f.row ?? "");
             const cols = f.columns ?? [];
             const ix = (k: string) => cols.findIndex(c => c.key === k);
             const [iM, iJ, iN, iA] = [ix("mult"), ix("J"), ix(cols.some(c => c.key === "nH") ? "nH" : "n"), ix("assign")];
@@ -233,7 +244,7 @@ export function lineHtml(m: MethodDef, e: DataEntry, ctx: LineContext = {}): str
                     if (!c) return null;
                     const out = fmtValue(c, undefined, ck);
                     // Kopplungen stehen manchmal mit in der Zuordnung ("3J2,3 = 4.3 Hz, H-2")
-                    return ck === "assign" ? fmtCoupling(fmtAssign(out, m.id)) : ck === "J" ? fmtCoupling(out) : out;
+                    return ck === "assign" ? fmtCoupling(fmtAssign(out, m.id)) : ck === "J" ? (hzInRow ? hzEach(fmtCoupling(out), !!style.hzEach) : fmtCoupling(out)) : out;
                 }
                 return scalar(ck);
             }).html.replace(/<i>J<\/i> = (?=<sup>\d<\/sup><i>J<\/i>)/g, ""); }).join(style.decimal === "," && (f.join ?? ", ") === ", " ? "; " : f.join ?? ", ");
@@ -244,7 +255,7 @@ export function lineHtml(m: MethodDef, e: DataEntry, ctx: LineContext = {}): str
     const r = evalNodes(parse(m.line), get);
     if (!r.filled) return "";          // nichts eingetragen (nur "gemessen" markiert)
     const html = r.html.replace(/\(\s*,\s*/g, "(").replace(/\s+([,.;)])/g, "$1").replace(/\(\s*\)/g, "").replace(/\s{2,}/g, " ").trim();
-    return html ? applyStyle(html) : "";
+    return html ? protectLine(applyStyle(html)) : "";
 }
 
 // Alle Zeilen einer Verbindung als ein Absatz (Stil: Reihenfolge, Trenner, Schlusspunkt)
