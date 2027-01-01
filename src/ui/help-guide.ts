@@ -162,6 +162,12 @@ const SECTIONS: Section[] = [
                 HRMS and EA values are calculated from the structure.</li>
             <li><b>Import ▾</b>: TopSpin folders, JCAMP-DX, EPR (.DSC/.DTA), CSV, PDF, pictures (or drop them), and SI text from
                 MestReNova or TopSpin. Files are copied into the project.</li>
+            <li><b>Procedure</b> (top card of a compound): the paragraph the SI prints before the data lines. It comes from the
+                reaction table that has this compound as its product – pick the one you mean if there are several.
+                <b>Edit SI procedure…</b> writes the SI version into that table, separate from your lab notes: short steps
+                become sentences (<i>MgSO4 / brine, column 10:1</i>), amounts come from the table ({P.m} mg, {P.yield} %), and
+                <b>Appearance</b> fills the "as a colourless oil" at the end. <b>Phrases…</b> is the list of steps and their
+                sentences, yours to change.</li>
             <li><b>Style…</b>: presets (international or German thesis), decimals, NMR heading, Hz after every coupling,
                 HRMS formula as formula + adduct (C<sub>3</sub>H<sub>6</sub>OH), order of the methods and
                 the layout of each compound. <b>Copy ▾ → Block</b> copies one compound in this form.</li>

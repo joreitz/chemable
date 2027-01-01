@@ -7,7 +7,7 @@ import { readYamlFile, writeYamlFile, firstExisting } from "../io/yaml";
 import * as fs from "fs";
 import * as path from "path";
 import { ipcRenderer, clipboard } from "electron";
-import { projectCompounds, projectTableFiles, compoundKey, resolveMolar, Compound } from "../io/project";
+import { project, projectCompounds, projectTableFiles, compoundKey, resolveMolar, Compound } from "../io/project";
 import { readTable, computeTable, procedureText, fmt } from "../io/tables";
 import { generateSVG } from "../export";
 import { uiState } from "../core/ui-state";
@@ -16,6 +16,7 @@ import { allMethods, methodById } from "./methods";
 import { lineHtml, htmlToText, fmtFormula, dataParagraph, LineStyle, STYLE_PRESETS, DEFAULT_ORDER, lineStyle, setLineStyle } from "./format";
 import { listData, filePath } from "./store";
 import { protectUnits } from "../io/typography";
+import { expandPhrases } from "./si-phrases";
 
 export type BlockKind = "title" | "structure" | "procedure" | "data" | "method" | "text" | "spectra" | "pagebreak";
 export interface Block { id: string; kind: BlockKind; width: "full" | "half"; text?: string; method?: string; sep?: string; size?: number; align?: "left" | "center" }
@@ -24,7 +25,7 @@ export interface Layout { blocks: Block[]; spectraAtEnd: boolean; font: string; 
 const KINDS: { v: BlockKind; label: string; hint: string }[] = [
     { v: "title", label: "Heading", hint: "Text with {name}, {formula}, {mw}, {yield}, {mass}" },
     { v: "structure", label: "Structure", hint: "Picture of the structure" },
-    { v: "procedure", label: "Procedure", hint: "From the reaction table that makes this compound (placeholders filled in)" },
+    { v: "procedure", label: "Procedure", hint: "The SI procedure of the reaction table that makes this compound, else its lab procedure (Analytics → the compound → Procedure)" },
     { v: "data", label: "Data lines", hint: "All SI lines of the compound, in the order and with the separator set above" },
     { v: "method", label: "One method", hint: "The SI line of one method only" },
     { v: "text", label: "Text", hint: "Any text with {name}, {formula}, {mw}, {smiles}, {yield}, {mass}" },
@@ -72,17 +73,45 @@ const b64 = (s: string | Buffer) => Buffer.from(s).toString("base64");
 // --- Inhalte einer Verbindung ---
 interface Ctx { name: string; formula: string; mw: number | null; smiles: string; compound?: Compound; data: CompoundData; procedure: string; yieldTxt: string; massTxt: string }
 
-function procedureFor(name: string, compounds: Compound[]): { text: string; yieldTxt: string; massTxt: string } {
+/** Alle Ansatztabellen des Projekts, die diese Verbindung als Produkt haben - die beste zuerst:
+ *  die mit eigener SI-Durchführung, dann die mit Auswaage, dann nach Pfad. */
+export function tablesMaking(name: string): { file: string; title: string; si: boolean; yieldPct: number | null }[] {
+    const out: { file: string; title: string; si: boolean; yieldPct: number | null }[] = [];
     for (const file of projectTableFiles()) {
         let t; try { t = readTable(file); } catch { continue; }
         const prod = t.rows.find(r => r.role === "product" && compoundKey(r.name) === compoundKey(name));
         if (!prod) continue;
-        const res = computeTable(t, n => resolveMolar(n, compounds));
-        const x = res.get(prod.id);
-        const text = procedureText(t, res).split(/\r?\n/).filter(l => !/^\s*conditions:/i.test(l)).join("\n").trim();
-        return { text, yieldTxt: x?.yieldPct != null ? `${fmt(x.yieldPct, 3)} %` : "", massTxt: prod.mActual != null ? `${fmt(prod.mActual)} mg` : "" };
+        const res = computeTable(t, n => resolveMolar(n));
+        out.push({ file, title: t.title || path.basename(file).replace(/\.[^.]+$/, ""),
+                   si: !!t.si?.trim(), yieldPct: res.get(prod.id)?.yieldPct ?? null });
     }
-    return { text: "", yieldTxt: "", massTxt: "" };
+    return out.sort((a, b) => Number(b.si) - Number(a.si)
+        || Number(b.yieldPct != null) - Number(a.yieldPct != null) || a.file.localeCompare(b.file));
+}
+
+/** Welche Tabelle liefert die Durchführung dieser Verbindung? Die gewählte, sonst die beste. */
+export function procedureSource(d: CompoundData) {
+    const all = tablesMaking(d.compound);
+    const want = (d.procedureFrom ?? "").trim();
+    const chosen = all.find(c => c.file === want || (!!project.dir && path.relative(project.dir, c.file) === want)) ?? all[0];
+    return { all, chosen };
+}
+
+/** Die Durchführung fürs SI: eigene SI-Fassung der Tabelle (Stichpunkte werden zu Sätzen), sonst die
+ *  Labor-Durchführung. Welche Tabelle, steht in der Analytik der Verbindung (procedureFrom). */
+export function procedureFor(d: CompoundData, compounds: Compound[] = projectCompounds()): { text: string; yieldTxt: string; massTxt: string } {
+    const name = d.compound;
+    const file = procedureSource(d).chosen?.file;
+    if (!file) return { text: "", yieldTxt: "", massTxt: "" };
+    let t; try { t = readTable(file); } catch { return { text: "", yieldTxt: "", massTxt: "" }; }
+    const prod = t.rows.find(r => r.role === "product" && compoundKey(r.name) === compoundKey(name));
+    const res = computeTable(t, n => resolveMolar(n, compounds));
+    const x = prod ? res.get(prod.id) : undefined;
+    const src = t.si?.trim() ? expandPhrases(t.si) : t.notes;
+    const text = procedureText(t, res, false, { text: src, extra: { appearance: d.appearance ?? "" } })
+        .split(/\r?\n/).filter(l => !/^\s*conditions:/i.test(l)).join("\n").trim();
+    return { text, yieldTxt: x?.yieldPct != null ? `${fmt(x.yieldPct, 3)} %` : "",
+             massTxt: prod?.mActual != null ? `${fmt(prod.mActual)} mg` : "" };
 }
 
 function contexts(only?: string[]): Ctx[] {
@@ -94,7 +123,7 @@ function contexts(only?: string[]): Ctx[] {
         .map(d => {
             const c = byKey.get(compoundKey(d.compound));
             const o = c?.occurrences.find(q => q.atoms.length) ?? c?.occurrences[0];
-            const p = procedureFor(d.compound, compounds);
+            const p = procedureFor(d, compounds);
             return { name: d.compound, formula: o?.formula ?? d.formula ?? "", mw: o?.mw ?? null, smiles: o?.smiles ?? d.smiles ?? "", compound: c, data: d,
                      procedure: p.text, yieldTxt: p.yieldTxt, massTxt: p.massTxt };
         });

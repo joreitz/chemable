@@ -23,7 +23,8 @@ import { REAGENTS } from "../chemistry/reagents";
 import { goToCompound } from "./structure-menu";
 import { importPath } from "../analytics/importers";
 import { emptyData } from "../analytics/model";
-import { filePath, removeFile } from "../analytics/store";
+import { expandPhrases } from "../analytics/si-phrases";
+import { filePath, removeFile, cachedData } from "../analytics/store";
 import { showPicture } from "../analytics/analytics-panel";
 import { webUtils } from "electron";
 
@@ -173,14 +174,25 @@ export function initTablePanel(render: () => void = () => {}) {
 
     // --- Rechnung und Anzeige der berechneten Werte (ohne Neuaufbau, Fokus bleibt erhalten) ---
     let preview: HTMLElement | null = null;
+    let siView = false;                      // Textfeld zeigt die SI-Durchführung statt der Labor-Durchführung
+    // Das Aussehen der Verbindung steht in der Analytik, nicht in der Tabelle - fürs {appearance} im Satz
+    function extras(t: ReactionTable): Record<string, string> {
+        const prod = t.rows.find(r => r.role === "product" && r.name.trim());
+        const d = prod ? cachedData().find(q => compoundKey(q.compound) === compoundKey(prod.name)) : undefined;
+        return { appearance: d?.appearance ?? "" };
+    }
     function updatePreview() {
         if (!preview || !table) return;
-        const has = /\{[^{}\n]+\}/.test(table.notes);
+        const raw = siView ? (table.si ?? "") : table.notes;
+        // SI: immer zeigen, was gedruckt wird (aus Stichpunkten werden Sätze); Labor: nur bei Platzhaltern
+        const text = siView ? expandPhrases(raw) : raw;
+        const has = !!raw.trim() && (siView ? text !== raw || /\{[^{}\n]+\}/.test(text) : /\{[^{}\n]+\}/.test(raw));
         preview.style.display = has ? "block" : "none";
-        if (has) preview.textContent = procedureText(table, results, outSettings().decimalComma);
+        if (has) preview.textContent = procedureText(table, results, outSettings().decimalComma, { text, extra: extras(table) });
     }
     // Tabelle mit eingesetzter Durchführung für Druck, PDF und Export
-    const withProcedure = (t: ReactionTable): ReactionTable => ({ ...t, notes: procedureText(t, results, outSettings().decimalComma) });
+    const withProcedure = (t: ReactionTable): ReactionTable =>
+        ({ ...t, notes: procedureText(t, results, outSettings().decimalComma, { extra: extras(t) }) });
 
     function recompute() {
         if (!table) return;
@@ -419,19 +431,43 @@ export function initTablePanel(render: () => void = () => {}) {
             scroller.appendChild(hint);
         }
 
+        // Zwei Durchführungen: die fürs Laborbuch und die fürs SI. Leer bleibt die SI-Fassung, solange niemand
+        // eine schreibt – dann druckt das SI weiter die Labor-Fassung.
+        const tabs = css(document.createElement("div"), "margin:6px 12px -2px;flex:none;display:flex;gap:10px;align-items:baseline;font-size:11px;");
         const notes = css(document.createElement("textarea"),
-            "margin:6px 12px 10px;height:46px;flex:none;resize:vertical;font-size:12px;padding:5px;border:1px solid #ddd;border-radius:6px;") as HTMLTextAreaElement;
-        notes.placeholder = "Procedure, conditions, observations…";
-        notes.value = t.notes; notes.oninput = () => { t.notes = notes.value; scheduleSave(); updatePreview(); };
+            "margin:4px 12px 10px;height:46px;flex:none;resize:vertical;font-size:12px;padding:5px;border:1px solid #ddd;border-radius:6px;") as HTMLTextAreaElement;
+        const tab = (label: string, si: boolean, tip: string) => {
+            const a = css(document.createElement("a"), "cursor:pointer;");
+            a.textContent = label; a.title = tip;
+            a.onclick = () => { siView = si; fill(); };
+            tabs.appendChild(a);
+            return a;
+        };
+        const tLab = tab("Procedure", false, "For your lab book: bullet points are fine. Printed on the reaction sheet.");
+        const tSi = tab("SI procedure", true, "What the SI document prints for the product. Short steps become sentences: " +
+            "\"MgSO4 / brine, column 10:1\". Empty: the SI uses the lab procedure.");
+        const hint = css(document.createElement("span"), "color:#9aa3b0;margin-left:auto;");
+        tabs.appendChild(hint);
+        const fill = () => {
+            for (const [a, on] of [[tLab, !siView], [tSi, siView]] as const)
+                a.style.cssText = `cursor:pointer;${on ? "color:#2a62d4;font-weight:700;" : "color:#777;"}`;
+            notes.value = (siView ? t.si ?? "" : t.notes);
+            notes.placeholder = siView ? "MgSO4 / brine, column 10:1 – or write the sentences yourself"
+                                       : "Procedure, conditions, observations…";
+            hint.textContent = siView ? "steps → sentences" : "";
+            updatePreview();
+        };
+        notes.oninput = () => { if (siView) t.si = notes.value; else t.notes = notes.value; scheduleSave(); updatePreview(); };
         notes.title = "Placeholders are filled in for print, export and copy: {SM} / {P} starting material / product, " +
                       "{SM.m} mg, {SM.n} mmol, {SM.V} mL, {NaBH4.equiv}, {P.yield} %";
+        fill();
         // Vorschau der Durchführung mit eingesetzten Werten (nur wenn Platzhalter vorkommen)
         preview = css(document.createElement("div"),
             "margin:-6px 12px 10px;max-height:70px;overflow:auto;flex:none;font-size:11.5px;color:#555;white-space:pre-wrap;" +
             "background:#f6f7f9;border-radius:6px;padding:4px 6px;display:none;");
         preview.title = "Procedure as printed";
 
-        root.append(grip, head, scroller, notes, preview, controlStrip(t));
+        root.append(grip, head, scroller, tabs, notes, preview, controlStrip(t));
         recompute();
     }
 

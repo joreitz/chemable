@@ -6,7 +6,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import { ipcRenderer, clipboard, webUtils } from "electron";
-import { project, compoundKey } from "../io/project";
+import { project, compoundKey, openTable } from "../io/project";
 import { compoundEntries } from "../io/compound-list";
 import { generateSVG } from "../export";
 import { uiState } from "../core/ui-state";
@@ -18,7 +18,9 @@ import { parseSiText } from "./parse-text";
 import { importPath, spectrumFor } from "./importers";
 import { listData, loadData, saveData, filePath, removeFile, hasContent } from "./store";
 import { openMethodEditor } from "./method-editor";
-import { openLayoutEditor, openSiDocument, copyCompoundBlock } from "./si-document";
+import { openLayoutEditor, openSiDocument, copyCompoundBlock, procedureSource, procedureFor } from "./si-document";
+import { phrases, setPhrases, resetPhrases, yieldClause, Phrase } from "./si-phrases";
+import { readTable, writeTable } from "../io/tables";
 import { drawOverview, CompoundInfo } from "./overview";
 import { matchIons, msTolerance, setMsTolerance, IonMatch } from "./mass";
 
@@ -277,6 +279,7 @@ function drawMain(main: HTMLElement, onCount: () => void, focusId?: string) {
 
     function drawCards() {
         cards.innerHTML = "";
+        cards.appendChild(procedureCard(d, changed, say));
         if (!d.entries.length) cards.appendChild(h("div", "color:#888;padding:10px 2px;line-height:1.6;",
             "No data yet. Add a measurement, import a file or paste the SI text – or drop spectra, PDFs or a TopSpin folder anywhere here."));
         d.entries.forEach((e, idx) => cards.appendChild(card(e, idx)));
@@ -449,6 +452,121 @@ function drawMain(main: HTMLElement, onCount: () => void, focusId?: string) {
     }
 
     drawCards();
+}
+
+// --- Durchführung fürs SI: aus welcher Ansatztabelle, wie sieht die Verbindung aus, was wird gedruckt ---
+function procedureCard(d: CompoundData, changed: (redraw?: boolean) => void, say: (m: string, warn?: boolean) => void): HTMLElement {
+    const box = h("div", "background:#fff;border:1px solid #e1e4ea;border-radius:9px;padding:10px 12px;");
+    const top = h("div", "display:flex;align-items:center;gap:8px;margin-bottom:8px;");
+    top.append(h("div", "font-weight:700;font-size:14px;", "Procedure"),
+               h("span", "font-size:11px;color:#888;", "printed in the SI before the data lines"), h("span", "flex:1;"));
+    box.appendChild(top);
+
+    const { all, chosen } = procedureSource(d);
+    if (!all.length) {
+        box.appendChild(h("div", "color:#888;line-height:1.6;",
+            `No reaction table makes ${d.compound}. Name the product row of a table "${d.compound}" – its procedure then goes into the SI.`));
+        return box;
+    }
+
+    // Aus welcher Reaktion? (mehrere Tabellen können dieselbe Verbindung liefern)
+    const row1 = h("div", "display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;");
+    row1.appendChild(h("span", "color:#555;", "From"));
+    const sel = h("select", INP + "max-width:260px;") as HTMLSelectElement;
+    for (const c of all) {
+        const o = h("option"); o.value = c.file;
+        o.textContent = c.title + (c.si ? " · SI" : "") + (c.yieldPct != null ? ` · ${c.yieldPct.toFixed(0)} %` : "");
+        sel.appendChild(o);
+    }
+    sel.value = chosen?.file ?? "";
+    sel.disabled = all.length < 2;
+    sel.title = all.length < 2 ? "The only reaction table with this compound as the product"
+                               : "Several tables make this compound – this one is printed";
+    sel.onchange = () => {
+        d.procedureFrom = project.dir ? path.relative(project.dir, sel.value) : sel.value;
+        changed();
+    };
+    row1.appendChild(sel);
+    const open = h("a", LINK, "Open table");
+    open.onclick = () => { const f = sel.value; if (f) openTable(f); };
+    row1.appendChild(open);
+    row1.appendChild(h("span", "flex:1;"));
+    const edit = h("button", BTN, "Edit SI procedure…");
+    row1.appendChild(edit);
+    box.appendChild(row1);
+
+    // Aussehen: steht als {appearance} im Satz
+    const row2 = h("div", "display:flex;align-items:center;gap:8px;margin-bottom:8px;");
+    row2.appendChild(h("span", "color:#555;", "Appearance"));
+    const app = h("input", INP + "width:220px;") as HTMLInputElement;
+    app.value = d.appearance ?? ""; app.placeholder = "colourless oil";
+    app.title = "Goes into the procedure where {appearance} stands";
+    row2.appendChild(app);
+    box.appendChild(row2);
+
+    const view = h("div", "font-size:12px;line-height:1.55;color:#333;background:#f6f7f9;border-radius:6px;padding:6px 8px;white-space:pre-wrap;");
+    box.appendChild(view);
+    const foot = h("div", "display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11px;color:#8a93a0;");
+    box.appendChild(foot);
+
+    const show = () => {
+        const t = procedureFor(d).text;
+        view.textContent = t || "No procedure yet.";
+        view.style.color = t ? "#333" : "#999";
+        foot.innerHTML = "";
+        let source = "";
+        try { const tb = readTable(sel.value); source = tb.si?.trim() ? "from the SI procedure of the table" : tb.notes.trim() ? "from the lab procedure of the table" : "the table has no procedure yet"; }
+        catch { source = ""; }
+        foot.appendChild(h("span", "", source));
+        foot.appendChild(h("span", "flex:1;"));
+        const ph = h("a", LINK, "Phrases…");
+        ph.title = "Short steps that become sentences: MgSO4, brine, column, extract …";
+        ph.onclick = () => editPhrases(show);
+        foot.appendChild(ph);
+    };
+    app.oninput = () => { d.appearance = app.value; changed(false); show(); };
+
+    edit.title = "Write the steps for the SI. Short steps become sentences; placeholders ({P.m} mg) are filled from the table.";
+    edit.onclick = async () => {
+        let tb; try { tb = readTable(sel.value); } catch { say("Could not read the table.", true); return; }
+        const keys = phrases().map(p => p.key).join(", ");
+        const v = await askText({
+            title: `SI procedure · ${tb.title}`, multiline: true, allowEmpty: true, ok: "Save",
+            value: tb.si ?? "", placeholder: "MgSO4 / brine, column 10:1",
+            hint: `Short steps become sentences (${keys}); everything else stays as you write it. Amounts come from the ` +
+                  `table: {P} {P.m} mg {P.n} mmol {P.yield} %, {SM} {SM.m} mg; {appearance} is the field above. ` +
+                  `Leave empty to print the lab procedure instead.`,
+        });
+        if (v === null) return;
+        try { writeTable(sel.value, { ...tb, si: v.trim() }); } catch { say("Could not save the table.", true); return; }
+        say("SI procedure saved ✓");
+        show();
+    };
+    show();
+    return box;
+}
+
+/** Die Bausteine bearbeiten: je Zeile "Schlüssel = Satz". */
+async function editPhrases(done: () => void) {
+    const text = [...phrases().map(p => `${p.key} = ${p.text}`), `{yield} = ${yieldClause()}`].join("\n");
+    const v = await askText({
+        title: "SI phrases", multiline: true, allowEmpty: true, ok: "Save", value: text,
+        hint: "One per line: short step = sentence. {arg} is what you write after the step, {eluent} runs it through the " +
+              "Rf shortcuts, [ … ] falls away without an argument, {yield} is the last line. Amounts from the table " +
+              "({P.m} mg) and {appearance} stay as they are. Empty line list: back to the standard phrases.",
+    });
+    if (v === null) return;
+    if (!v.trim()) { resetPhrases(); done(); return; }
+    const list: Phrase[] = [];
+    let y: string | undefined;
+    for (const line of v.split(/\r?\n/)) {
+        const m = /^\s*([^=]+?)\s*=\s*(.*?)\s*$/.exec(line);
+        if (!m || !m[2]) continue;
+        if (m[1].trim() === "{yield}") y = m[2];              // die Ausbeute, die {yield} in einen Satz setzt
+        else list.push({ key: m[1], text: m[2] });
+    }
+    setPhrases(list, y);
+    done();
 }
 
 // Platzhalter berechneter Felder (Formel, Masse) für die Anzeige

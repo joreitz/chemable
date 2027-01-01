@@ -52,6 +52,42 @@ entries:
 - `files[].kind`: `image`, `pdf`, `svg`, `jcamp`, `bruker`, `mnova`, `csv`, `epr`, `other`.
 - `hidden: true` keeps the entry out of the SI.
 - An entry with no values and no files means "measured, not entered yet" (○ in the overview). It gives no SI line.
+- `appearance`: "colourless oil", steht im SI-Satz, wo `{appearance}` steht.
+- `procedureFrom`: Pfad der Ansatztabelle im Projekt, deren Durchführung ins SI kommt. Fehlt er, nimmt Chemable die
+  erste Tabelle, die diese Verbindung als Produkt hat (die mit eigener SI-Durchführung zuerst).
+
+## Die Durchführung im SI
+
+Der Baustein **Procedure** der SI-Vorlage druckt die Durchführung der Reaktion, die diese Verbindung macht.
+Zu sehen und zu ändern ist das in der obersten Karte einer Verbindung (Analytics → Compound → *Procedure*):
+aus welcher Tabelle, wie die Verbindung aussieht, und was gedruckt wird.
+
+Eine Tabelle hat zwei Durchführungen (`.chemtable`):
+
+| Feld | wofür |
+|---|---|
+| `notes` | Laborbuch. Steht auf dem Reaktionsblatt (Print…), Stichpunkte sind hier richtig. |
+| `si`    | fürs SI. Leer: das SI druckt `notes`. |
+
+Im SI-Feld werden Stichpunkte zu Sätzen (`analytics/si-phrases.ts`). Gesucht wird nach Schlüsselwörtern, was
+dazwischen steht, ist ihr Argument; Text ohne Schlüsselwort bleibt Wort für Wort stehen. Aus
+
+```
+MgSO4 / brine, column 10:1
+```
+
+wird mit dem Standard-Laufmittel (Rf → Shortcuts…) und den Mengen der Tabelle:
+
+> The combined organic phases were dried over MgSO₄, filtered, and all volatiles were removed under reduced
+> pressure. The combined organic phases were washed with brine. The crude product was purified by flash column
+> chromatography (SiO₂, CyH/EtOAc 10:1), yielding **27** (20.8 mg, 0.056 mmol, 56 %) as a colourless oil.
+
+Die Bausteine (`add`, `stir`, `cool`, `reflux`, `quench`, `extract`, `wash`, `brine`, `MgSO4`, `Na2SO4`, `dry`,
+`evap`, `filter`, `column`, `recryst`, `distill`, `HPLC`, `crude`, `yield`, dazu Kurzformen wie `br`, `fc`, `conc`)
+stehen unter *Phrases…* und lassen sich ändern. In einer Vorlage steht `{arg}` für das Argument, `{eluent}` schickt
+es durch die Laufmittel-Kürzel, `[ … ]` fällt ohne Argument weg und `{yield}` setzt die Ausbeutezeile ein.
+Die Platzhalter der Tabelle (`{P}`, `{P.m}`, `{SM.n}` …) werden erst danach gefüllt, `{appearance}` kommt aus der
+Analytik. Fehlt ein Wert, steht `___` da – so sieht man im SI, was noch fehlt.
 
 `overview.yaml`:
 

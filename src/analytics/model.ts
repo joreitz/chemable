@@ -52,6 +52,9 @@ export interface CompoundData {
     smiles?: string;
     formula?: string;
     entries: DataEntry[];
+    appearance?: string;         // "colourless oil" – steht im SI in der Durchführung ({appearance})
+    procedureFrom?: string;      // Ansatztabelle, deren Durchführung ins SI kommt (Pfad im Projekt);
+                                 // leer: die einzige bzw. die erste, die diese Verbindung als Produkt hat
 }
 
 export const newId = () => Math.random().toString(36).slice(2, 10);

@@ -30,6 +30,7 @@ export interface TableRow {
 export interface ReactionTable {
     type: "chemable-table"; version: 1;
     title: string; date: string; notes: string;
+    si?: string;                 // Durchführung fürs SI (Stichpunkte, siehe analytics/si-phrases); leer: notes
     reference: string | null;    // Bezugssubstanz (1 equiv)
     rows: TableRow[];
     drawing?: string;            // Zeichnung, zu der die Tabelle gehört (relativ zum Tabellenordner)
@@ -163,6 +164,16 @@ export function nameAsFormula(name: string): string {
     return n.replace(/(?<=[A-Za-z)\]])\d+/g, d => d.replace(/\d/g, c => "₀₁₂₃₄₅₆₇₈₉"[+c])).replace(/[*•]/g, "·");
 }
 
+// Dasselbe für einen ganzen Satz: nur Wörter, die wirklich Summenformeln sind, werden tiefgestellt
+// ("dried over MgSO4" → MgSO₄, "flash column chromatography (SiO2, 10:1)" → SiO₂; "GP1" und "27" bleiben).
+export function formulasInText(text: string): string {
+    return text.replace(/\S+/g, w => {
+        const m = /^([([{"'„»]*)(.*?)([)\]}"'“«.,;:!?]*)$/.exec(w);
+        if (!m || !m[2]) return w;
+        return m[1] + nameAsFormula(m[2]) + m[3];
+    });
+}
+
 // Zellen der Tabelle als Text. Produkt: equiv = Ausbeute in %, n/m isoliert (sonst theoretisch).
 // Lösungsmittel: equiv = Reaktionskonzentration.
 export function tableCells(t: ReactionTable, results: Map<string, RowResult>, o: OutOptions) {
@@ -206,9 +217,13 @@ function rowFor(t: ReactionTable, ref: string): TableRow | undefined {
     return t.rows.find(r => compoundKeyOf(r.name) === compoundKeyOf(ref));
 }
 
-export function procedureText(t: ReactionTable, results: Map<string, RowResult>, decimalComma = false): string {
+export function procedureText(t: ReactionTable, results: Map<string, RowResult>, decimalComma = false,
+                              opts: { text?: string; extra?: Record<string, string> } = {}): string {
     const f = (v: number | null | undefined, d = 3) => { const s = fmt(v, d); return !s ? "___" : decimalComma ? s.replace(".", ",") : s; };
-    return protectUnits(t.notes.replace(PROC_TOKEN, (whole, inner: string) => {
+    return protectUnits(formulasInText((opts.text ?? t.notes).replace(PROC_TOKEN, (whole, inner: string) => {
+        // Zusätzliche Platzhalter von außen ({appearance} aus der Analytik)
+        const own = opts.extra?.[inner.trim()];
+        if (own != null) return own || "___";
         const dot = inner.lastIndexOf(".");
         const field = dot > 0 && FIELDS.has(inner.slice(dot + 1).trim()) ? inner.slice(dot + 1).trim() : null;
         const r = rowFor(t, field ? inner.slice(0, dot) : inner);
@@ -226,7 +241,7 @@ export function procedureText(t: ReactionTable, results: Map<string, RowResult>,
             case "yield": return f(x?.yieldPct);
         }
         return whole;
-    }));
+    })));
 }
 
 // Für eine Reaktionsvorlage: Namen der Edukte/Produkte und die berechneten Mengen aller Zeilen durch
