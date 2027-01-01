@@ -5,6 +5,7 @@ if (verboose) { console.log("Renderer will be loaded...") };
 import { knowitallPlugin } from "./plugins/knowitall"; // KnowItAll als Plugin laden
 import { ehtPlugin } from "./plugins/eht";
 import { reactionNamePlugin } from "./plugins/reaction-name";
+import { retroSuggestPlugin } from "./plugins/retro-suggest";
 import { registerPlugin, triggerPluginStateChange, setPluginRenderHook } from "./plugin-manager";
 import { drawFragmentOverlay } from "./ui/fragment-tool";
 import { initUpdater } from "./io/updater";
@@ -58,6 +59,7 @@ import { syncStructures, structureLabels } from "./chemistry/structures";
 import { extendNumbering } from "./chemistry/atom-numbers";
 import { drawNameOverlay, setNameRerender } from "./ui/name-overlay";
 import { drawReactionNameOverlay, setReactionRerender, pruneReactionName } from "./ui/reaction-name";
+import { drawRetroOverlay, setRetroRerender, pruneRetroSuggest } from "./ui/retro-suggest";
 import { drawGeometryPreview } from "./chemistry/coordination-tool";
 import { previewGraphic } from "./graphics/graphics-tool";
 
@@ -96,6 +98,8 @@ function render() {
     drawNameOverlay(ctx, { zoom: uiState.zoom, panX: uiState.panX, panY: uiState.panY, fontSize: uiState.currentFontSize, fontFamily: uiState.globalFontFamily });
     pruneReactionName(state.getAtoms());
     drawReactionNameOverlay(ctx, { zoom: uiState.zoom, panX: uiState.panX, panY: uiState.panY, fontSize: uiState.currentFontSize });
+    pruneRetroSuggest(state.getAtoms());
+    drawRetroOverlay(ctx, { zoom: uiState.zoom, panX: uiState.panX, panY: uiState.panY, fontSize: uiState.currentFontSize });
     if (uiState.editMode === "fragment") drawFragmentOverlay(ctx, { zoom: uiState.zoom, panX: uiState.panX, panY: uiState.panY, fontSize: uiState.currentFontSize, fontFamily: uiState.globalFontFamily });
 
     if (pendingTemplatePreview) {
@@ -182,6 +186,7 @@ window.addEventListener('resize', resizeCanvas);
 setPluginRenderHook(render);
 registerPlugin(knowitallPlugin);
 registerPlugin(reactionNamePlugin);
+registerPlugin(retroSuggestPlugin);
 registerPlugin(ehtPlugin);     // letzter Punkt im Data-Menü
 
 // UI Draggables
@@ -200,6 +205,7 @@ init3DViewer(render);
 let nameFrame = 0;
 setNameRerender(() => { if (!nameFrame) nameFrame = requestAnimationFrame(() => { nameFrame = 0; render(); }); });
 setReactionRerender(() => { if (!nameFrame) nameFrame = requestAnimationFrame(() => { nameFrame = 0; render(); }); });
+setRetroRerender(() => { if (!nameFrame) nameFrame = requestAnimationFrame(() => { nameFrame = 0; render(); }); });
 initToolbar(render, performUndo, performRedo);
 initMouseHandler(canvas, render);
 initHotkeys(canvas, render, performUndo, performRedo);

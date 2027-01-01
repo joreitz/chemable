@@ -6,6 +6,7 @@ from rdkit.Chem import AllChem, rdDepictor, rdCoordGen
 from rdkit.Geometry import Point3D
 import macrocycle_2d
 import reaction_name
+import retro_suggest
 
 def read_molfile(path):
     # Gezeichnete Struktur als MOL-Block: Keile und Doppelbindungsgeometrie legen die Stereochemie fest
@@ -188,6 +189,12 @@ def generate_structure(smiles, mode="3d"):
             # Gezeichnete Reaktion benennen (chemistry/named-reaction.ts): smiles ist der Pfad zur JSON-Anfrage
             with open(smiles, encoding="utf-8") as f:
                 print(json.dumps(reaction_name.run(json.load(f))))
+            return
+
+        if mode == "retro":
+            # Vorstufen vorschlagen (chemistry/retro-suggest.ts): smiles ist der Pfad zur JSON-Anfrage
+            with open(smiles, encoding="utf-8") as f:
+                print(json.dumps(retro_suggest.run(json.load(f))))
             return
 
         if mode == "2dmol":

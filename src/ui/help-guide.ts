@@ -169,13 +169,18 @@ const SECTIONS: Section[] = [
                 <b>SI document…</b> lays out all compounds: print, PDF or copy to Word.</li></ul>`,
     },
     {
-        id: "reactions", title: "Reaction templates, names and graph", where: "Data → Name reaction…, Apply reaction template…, Reaction graph",
+        id: "reactions", title: "Reaction templates, names and graph", where: "Data → Name reaction…, Suggest precursors…, Apply reaction template…, Reaction graph",
         body: `<ul>
             <li><b>Name reaction</b>: draw educts, arrow and product, then Chemable looks for the named reaction that turns
                 the one into the other. The comparison runs over the structures, not over words, and a name only counts when
                 the pattern really gives your product. The marks show what the pattern claims: the atoms of the reaction centre,
                 new bonds in green, breaking ones dashed red. Everything else is your own rest and stays as drawn.
                 Whether the step is feasible, sterically and otherwise, remains your call.</li>
+            <li><b>Suggest precursors</b> goes the other way: select the structure you want to make, and Chemable lists the
+                disconnections a named reaction could close, best first. Each route names the two building blocks with your
+                rests already on the right halves, marks the bond it cuts, and says why it ranks where it does. Every route
+                has passed the check that the same pattern, run forwards, gives your structure back. <b>Insert precursors</b>
+                draws the pair with an arrow onto the canvas. The score ranks plausibility, it is no yield prediction.</li>
             <li>Save a table as a reaction type: <b>More ▾ → Save as reaction template</b>. The procedure comes along:
                 names and amounts become placeholders, so it fits the next batch.</li>
             <li><b>Apply reaction template</b>: select starting material and product, pick a type. Chemable draws the arrow with

@@ -37,7 +37,7 @@ interface Template { name: string; smirks: string }
 interface Group { name: string; pattern: string }
 let db: { templates: Template[]; groups: Group[] } | null = null;
 
-function database() {
+export function database() {
     if (!db) {
         const dir = path.join(__dirname, "..", "..", "data");
         const read = (f: string) => {
