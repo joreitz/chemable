@@ -71,7 +71,6 @@ function showEhtDialog() {
                 </div>
                 <label>Around HOMO/LUMO<select data-n style="margin-top:3px;">${[2, 3, 5, 10].map(n => `<option value="${n}">± ${n}</option>`).join("")}<option value="999">all</option></select></label>
                 <div data-info style="line-height:1.55;color:#444;"></div>
-                <div style="margin-top:auto;font-size:11px;line-height:1.4;color:#888;">Qualitative method: trust shape, symmetry and order of the orbitals, not the absolute energies.</div>
             </div>
             <div data-out style="flex:1;min-width:0;display:flex;gap:12px;"></div>
         </div>`;
