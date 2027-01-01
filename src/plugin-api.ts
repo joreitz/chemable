@@ -19,6 +19,7 @@ export interface ChemablePlugin {
     id: string;
     name: string;
     version: string; 
+    hint?: string;             // Tooltip des Menüpunkts
     onLoad: (context: ChemableContext) => void; 
     execute?: () => Promise<void>; 
     onStateChange?: (context: ChemableContext) => void;

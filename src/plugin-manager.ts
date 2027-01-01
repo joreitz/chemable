@@ -31,6 +31,7 @@ export function registerPlugin(plugin: ChemablePlugin) {
     if (pluginMenu && plugin.execute) {
         const btn = document.createElement('button');
         btn.innerText = plugin.name;
+        if (plugin.hint) btn.title = plugin.hint;
         btn.addEventListener('click', async () => {
             try { await plugin.execute!(); } catch (err) { console.error(err); }
         });

@@ -5,6 +5,7 @@
 
 import { applySdfToCanvas } from "./chemistry/optimize-3d";
 import { state } from "./state";
+import { periodicTable } from "./pse";
 
 type Repr = "ballstick" | "wire";
 interface AtomStyle { color?: string; scale?: number; stickRadius?: number; repr?: Repr; }
@@ -19,7 +20,8 @@ interface CubePrefs { colorPlus: string; colorMinus: string; iso: number; }
 const DEFAULTS: CubePrefs = { colorPlus: "#3b82f6", colorMinus: "#ef4444", iso: 0.02 };
 
 // Z -> Symbol / kovalente Radien (Å) für die Bindungserkennung beim Canvas-Transfer
-const SYM = ["", "H","He","Li","Be","B","C","N","O","F","Ne","Na","Mg","Al","Si","P","S","Cl","Ar","K","Ca","Sc","Ti","V","Cr","Mn","Fe","Co","Ni","Cu","Zn","Ga","Ge","As","Se","Br","Kr","Rb","Sr","Y","Zr","Nb","Mo","Tc","Ru","Rh","Pd","Ag","Cd","In","Sn","Sb","Te","I","Xe"];
+const SYM: string[] = [];
+for (const e of Object.values(periodicTable)) SYM[e.atomicNumber] = e.elementSymbol;
 const RCOV: { [s: string]: number } = { H:0.31,B:0.84,C:0.76,N:0.71,O:0.66,F:0.57,Na:1.66,Mg:1.41,Al:1.21,Si:1.11,P:1.07,S:1.05,Cl:1.02,K:2.03,Ca:1.76,Ti:1.60,V:1.53,Cr:1.39,Mn:1.39,Fe:1.32,Co:1.26,Ni:1.24,Cu:1.32,Zn:1.22,Br:1.20,I:1.39,Se:1.20,Mo:1.54,Ru:1.46,Rh:1.42,Pd:1.39,Ag:1.45,Pt:1.36,Au:1.36 };
 const BOHR = 0.529177;
 
@@ -148,7 +150,9 @@ function cubeAtoms(text: string): { s: string; x: number; y: number; z: number }
     return out;
 }
 
-export let openCubeExternal: ((name: string, text: string) => void) | null = null;
+// Berechnete Orbitale zeigen (EHT): Das Gitter eines Eintrags entsteht erst, wenn er angezeigt wird. Ersetzt die alte Session.
+export interface LazyCube { name: string; make: () => string }
+export let openLazyCubes: ((list: LazyCube[], start: string) => void) | null = null;
 
 export function initCubeViewer(render: () => void) {
     const dialog    = document.getElementById("cube-dialog");
@@ -165,6 +169,7 @@ export function initCubeViewer(render: () => void) {
     let cubes: { [name: string]: string } = {};
     let sources: { [key: string]: MOSource } = {};
     let entryToSrc: { [name: string]: { src: string; k: number } } = {};
+    let lazy: { [name: string]: () => string } = {};
     let entryNames: string[] = [];
     let volCache: { [name: string]: any } = {};
 
@@ -252,6 +257,7 @@ export function initCubeViewer(render: () => void) {
     function bg(): string { return preset?.background || "white"; }
     function materialize(name: string) {
         if (cubes[name]) return;
+        if (lazy[name]) { cubes[name] = lazy[name](); return; }
         const r = entryToSrc[name];
         if (r) cubes[name] = buildMOCube(sources[r.src], r.k);
     }
@@ -531,7 +537,7 @@ export function initCubeViewer(render: () => void) {
         return p;
     }
     function resetSession() {
-        cubes = {}; sources = {}; entryToSrc = {}; entryNames = []; volCache = {};
+        cubes = {}; sources = {}; entryToSrc = {}; lazy = {}; entryNames = []; volCache = {};
         activePane = null;
         while (panes.length) { const p = panes.pop()!; try { p.viewer?.clear(); } catch {} p.root.remove(); }
         refreshRail();
@@ -563,11 +569,23 @@ export function initCubeViewer(render: () => void) {
         addPane(entryNames[0]);
     }
 
-    (window as any).__openCube = async (name: string, text: string) => {
+    function showDialog() {
         if (!dialog) return;
         dialog.style.left = dialog.style.top = dialog.style.right = dialog.style.bottom = "";
         dialog.style.width = dialog.style.height = "";
         dialog.style.display = "flex";
+    }
+    openLazyCubes = (list, start) => {
+        if (!dialog || !list.length) return;
+        resetSession();
+        showDialog();
+        for (const e of list) { entryNames.push(e.name); lazy[e.name] = e.make; }
+        addPane(start);
+        resizeAll();
+    };
+    (window as any).__openCube = async (name: string, text: string) => {
+        if (!dialog) return;
+        showDialog();
         await ingest([new File([text], name)]);
         resizeAll();
     };

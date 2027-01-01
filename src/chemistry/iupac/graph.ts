@@ -6,6 +6,7 @@ import { Atom, Bond } from "../../types";
 import { getImplicitHydrogens } from "../../chemistry";
 import { periodicTable } from "../../pse";
 import { flipLabel } from "../label-flip";
+import { radicalCount } from "../electrons";
 
 export interface HPos { x: number; y: number; z: number }
 export interface GAtom {
@@ -151,8 +152,9 @@ function cleanLabel(s: string): string {
 
 export type GraphResult = { mol: Mol } | { error: string };
 
-// atoms/bonds: ein zusammenhängendes Molekül aus der Zeichnung
-export function buildMol(atoms: Atom[], bonds: Bond[]): GraphResult {
+// atoms/bonds: ein zusammenhängendes Molekül aus der Zeichnung.
+// radicals: Radikale zulassen (3D-Geometrie); für Namen sind sie ein Ausschlussgrund
+export function buildMol(atoms: Atom[], bonds: Bond[], radicals = false): GraphResult {
     const chem = atoms.filter(a => a.element !== "TEXT" && a.element !== "DUMMY");
     const ids = new Set(chem.map(a => a.id));
     const bs = bonds.filter(b => b.type !== 4 && ids.has(b.id1) && ids.has(b.id2));
@@ -169,7 +171,7 @@ export function buildMol(atoms: Atom[], bonds: Bond[]): GraphResult {
     const other = (b: Bond, id: number) => byId.get(b.id1 === id ? b.id2 : b.id1)!;
     const onMetal = (a: Atom) => deg.get(a.id)!.some(b => METALS.has(other(b, a.id).element));
     for (const a of chem) {
-        if (a.radical) return { error: "radical" };
+        if (a.radical && !radicals) return { error: "radical" };
         if (a.element === "H" && !a.customLabel) {
             const own = deg.get(a.id)!;
             if (own.length === 1 && ord(own[0]) === 1 && !a.charge) { explicitH.push(a); continue; }
@@ -185,7 +187,7 @@ export function buildMol(atoms: Atom[], bonds: Bond[]): GraphResult {
                 // am Metall zählt die Beschriftung: "NH3" ist Ammin, nicht Amido
                 if (onMetal(a)) {
                     const hl = em[2] === undefined ? 0 : em[2] ? parseInt(em[2]) : 1;
-                    at.set(a.id, mol.addAtom({ el, h: hl, charge: a.charge ?? 0, radical: 0, x: a.x, y: -a.y, src: a.id }));
+                    at.set(a.id, mol.addAtom({ el, h: hl, charge: a.charge ?? 0, radical: radicalCount(a), x: a.x, y: -a.y, src: a.id }));
                     continue;
                 }
             } else {
@@ -213,7 +215,7 @@ export function buildMol(atoms: Atom[], bonds: Bond[]): GraphResult {
         if (!VALENCE[el] && !(periodicTable[el] && el !== "TEXT")) return { error: `element ${el}` };
         // implizite H (die Bindung zu einem gezeichneten H zählt schon mit, das H selbst kommt unten dazu)
         h = getImplicitHydrogens({ ...a, element: el, customLabel: undefined }, bs);
-        at.set(a.id, mol.addAtom({ el, h, charge: a.charge ?? 0, radical: 0, x: a.x, y: -a.y, src: a.id }));
+        at.set(a.id, mol.addAtom({ el, h, charge: a.charge ?? 0, radical: radicalCount(a), x: a.x, y: -a.y, src: a.id }));
     }
     // Beschriftungen auflösen: Fragment-Atome; das erste ersetzt das beschriftete Atom
     for (const { a, frag } of expand) {

@@ -3,6 +3,7 @@ if (verboose) { console.log("Renderer will be loaded...") };
 
 // --- IMPORTS ---
 import { knowitallPlugin } from "./plugins/knowitall"; // KnowItAll als Plugin laden
+import { ehtPlugin } from "./plugins/eht";
 import { registerPlugin, triggerPluginStateChange, setPluginRenderHook } from "./plugin-manager";
 import { drawFragmentOverlay } from "./ui/fragment-tool";
 import { initUpdater } from "./io/updater";
@@ -176,6 +177,7 @@ window.addEventListener('resize', resizeCanvas);
 
 setPluginRenderHook(render);
 registerPlugin(knowitallPlugin);
+registerPlugin(ehtPlugin);     // letzter Punkt im Data-Menü
 
 // UI Draggables
 makeDraggable("menubar");

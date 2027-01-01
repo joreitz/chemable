@@ -179,11 +179,13 @@ const SECTIONS: Section[] = [
         img: "graph.webp",
     },
     {
-        id: "3d", title: "3D, orbitals and calculations", where: "3D in the tools · Data → Molecule data · File → .xyz",
+        id: "3d", title: "3D, orbitals and calculations", where: "3D in the tools · Data → Molecule data, Orbitals (EHT) · File → .xyz",
         body: `<ul>
             <li><b>3D</b> (cube in the tools): <b>Rotate</b> turns a structure in 3D, <b>Align</b> puts a bond onto the y-axis.</li>
             <li><b>3D view</b> builds a force-field geometry; use it back on the canvas.</li>
             <li><b>Cube</b> shows cube files and molecular orbitals in several panels; export PNG or project them onto the canvas.</li>
+            <li><b>Data → Orbitals (EHT)</b> calculates the orbitals of a structure by extended Hückel: levels, HOMO, LUMO and type.
+                Click one to see its shape. Metal complexes need an <b>XYZ file</b>. Good for shapes and order, not for exact energies.</li>
             <li><b>Molecule Data</b> collects ORCA outputs and cube files per species: energies, NMR shifts and EPR parameters
                 with simulated spectra.</li>
             <li><b>File → Import / Export → .xyz</b> for coordinates.</li></ul>`,

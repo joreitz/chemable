@@ -120,8 +120,69 @@ def molblock_v2000(mol):
         lines[ci + 1 + na + i] = l[:6] + "  9" + l[9:]
     return "\n".join(lines)
 
+def build_geometry(path):
+    # 3D-Geometrie mit allen H aus einem Molekülgraphen (JSON von chemistry/eht/geometry.ts). Anders als über SMILES bleiben
+    # Stereozentren (Keile), E/Z (Lage in der Zeichnung), H-Zahlen, Radikale und Donorbindungen erhalten. Nicht für Metallkomplexe.
+    # Ausgabe: {"atoms": [[Element, x, y, z], …], "method": Kraftfeld oder ""}
+    with open(path, encoding="utf-8") as f:
+        g = json.load(f)
+    rw = Chem.RWMol()
+    flat = Chem.Conformer(len(g["atoms"]))
+    flat.Set3D(False)
+    for i, a in enumerate(g["atoms"]):
+        at = Chem.Atom(a["el"])
+        at.SetFormalCharge(a["charge"])
+        at.SetNumRadicalElectrons(a["radical"])
+        at.SetNumExplicitHs(a["h"])
+        at.SetNoImplicit(True)
+        rw.AddAtom(at)
+        flat.SetAtomPosition(i, Point3D(a["x"], a["y"], 0.0))
+    kinds = {0: Chem.BondType.DATIVE, 1: Chem.BondType.SINGLE, 2: Chem.BondType.DOUBLE, 3: Chem.BondType.TRIPLE}
+    for a, b, order, wedge in g["bonds"]:
+        n = rw.AddBond(a, b, kinds[order])
+        if wedge:
+            rw.GetBondWithIdx(n - 1).SetBondDir(Chem.BondDir.BEGINWEDGE if wedge > 0 else Chem.BondDir.BEGINDASH)
+    mol = rw.GetMol()
+    mol.AddConformer(flat, assignId=True)
+    Chem.SanitizeMol(mol)
+    Chem.AssignChiralTypesFromBondDirs(mol)
+    Chem.DetectBondStereochemistry(mol)
+    Chem.AssignStereochemistry(mol, cleanIt=True, force=True)
+    mol = Chem.AddHs(mol)
+
+    ok = -1
+    for random_start in (False, True):
+        params = AllChem.ETKDGv3()
+        params.randomSeed = 42                      # gleiche Zeichnung, gleiche Geometrie
+        params.useRandomCoords = random_start
+        ok = AllChem.EmbedMolecule(mol, params)
+        if ok == 0:
+            break
+    if ok != 0:
+        raise ValueError("RDKit found no 3D geometry")
+    method = ""
+    if mol.GetNumAtoms() > 1:
+        # MMFF hält Carbene für linear, UFF knickt sie richtig ab
+        carbene = any(a.GetNumRadicalElectrons() >= 2 for a in mol.GetAtoms())
+        if not carbene and AllChem.MMFFHasAllMoleculeParams(mol):
+            AllChem.MMFFOptimizeMolecule(mol, maxIters=2000)
+            method = "MMFF94"
+        elif AllChem.UFFHasAllMoleculeParams(mol):
+            AllChem.UFFOptimizeMolecule(mol, maxIters=2000)
+            method = "UFF"
+    conf = mol.GetConformer()
+    atoms = []
+    for a in mol.GetAtoms():
+        p = conf.GetAtomPosition(a.GetIdx())
+        atoms.append([a.GetSymbol(), round(p.x, 5), round(p.y, 5), round(p.z, 5)])
+    print(json.dumps({"atoms": atoms, "method": method}))
+
 def generate_structure(smiles, mode="3d"):
     try:
+        if mode == "geom":
+            build_geometry(smiles)
+            return
+
         if mode == "2dmol":
             # Aufräumen: Stereozentren und E/Z bleiben erhalten, Keile setzt RDKit passend zum neuen Layout
             mol = read_molfile(smiles)

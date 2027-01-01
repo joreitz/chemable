@@ -41,7 +41,7 @@ function bundledEngine(): string | null {
     try { return fs.existsSync(p) ? p : null; } catch { return null; }
 }
 
-async function runEngine(smiles: string, mode: "2d" | "2dmol" | "3d" | "info"): Promise<string> {
+async function runEngine(smiles: string, mode: "2d" | "2dmol" | "3d" | "info" | "geom"): Promise<string> {
     const cleanSmiles = smiles.trim().replace(/^SMILES=/i, "");
     const bundled = bundledEngine();
 
@@ -70,11 +70,27 @@ export async function generate2DModelPython(smiles: string): Promise<string> {
 // Neues 2D-Layout für eine gezeichnete Struktur (MOL-Block): Stereozentren aus den Keilen und E/Z aus der Geometrie
 // bleiben erhalten. Der Block geht über eine temporäre Datei (Windows begrenzt die Länge der Kommandozeile).
 export async function relayout2DFromMolBlock(molBlock: string): Promise<string> {
+    return runOnFile("layout", "mol", molBlock, "2dmol");
+}
+let fileCount = 0;      // eigener Name je Aufruf: parallele Aufrufe in derselben Millisekunde dürfen sich keine Datei teilen
+async function runOnFile(name: string, ext: string, content: string, mode: "2dmol" | "geom"): Promise<string> {
     const os = require("os") as typeof import("os");
-    const file = path.join(os.tmpdir(), `chemable-layout-${process.pid}-${Date.now()}.mol`);
-    fs.writeFileSync(file, molBlock, "utf8");
-    try { return await runEngine(file, "2dmol"); }
+    const file = path.join(os.tmpdir(), `chemable-${name}-${process.pid}-${Date.now()}-${fileCount++}.${ext}`);
+    fs.writeFileSync(file, content, "utf8");
+    try { return await runEngine(file, mode); }
     finally { try { fs.unlinkSync(file); } catch { /* egal */ } }
+}
+
+// 3D-Geometrie mit allen H aus einem Molekülgraphen (engine_3d.py, build_geometry)
+export interface Geometry { atoms: [el: string, x: number, y: number, z: number][]; method: string }
+export async function geometryFromGraph(graph: object): Promise<Geometry> {
+    try {
+        const out = await runOnFile("geom", "json", JSON.stringify(graph), "geom");
+        return JSON.parse(out.trim().split(/\r?\n/).pop()!);
+    } catch (err: any) {
+        const why = String(err.stderr || err.message).match(/ERROR: (.*)/)?.[1];
+        throw new Error(why ? `No 3D geometry: ${why}` : "The 3D engine (RDKit) did not start.");
+    }
 }
 
 export async function generate3DModelPython(smiles: string): Promise<string> {
