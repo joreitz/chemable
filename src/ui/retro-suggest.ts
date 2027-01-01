@@ -137,6 +137,9 @@ async function preparePlan(body: HTMLDivElement, idx: number) {
 function draw(body: HTMLDivElement, res: RetroResult) {
     if (pick >= res.routes.length + res.transforms.length) pick = 0;
     const fixed = box?.querySelector("[data-fixed]") as HTMLDivElement | null;
+    const warn = res.warning
+        ? `<div style="margin:0 0 6px;padding:4px 7px;background:#fff6e5;border-radius:6px;color:#8a5a00;font-size:11px;line-height:1.5;">${esc(res.warning)}</div>`
+        : "";
     const foot = `<div style="margin-top:8px;color:#8e98a8;font-size:11px;">${esc(res.target.label)} · ${res.scanned} patterns · ${res.ms} ms${res.partial ? " · stopped early" : ""} ·
         <a data-own style="color:#6b7cd8;cursor:pointer;" title="Your own named reactions (named-reactions.yaml in the Chemable folder): they count here and in Name reaction">your reactions</a></div>`;
     const wireFoot = () => {
@@ -144,7 +147,7 @@ function draw(body: HTMLDivElement, res: RetroResult) {
         if (a) a.onclick = () => { const f = ownReactionFile(); if (f) ipcRenderer.invoke("open-path", f); };
     };
     if (!res.routes.length && !res.transforms.length) {
-        body.innerHTML = `<div>No named reaction in the database builds this structure.</div>
+        body.innerHTML = warn + `<div>No named reaction in the database builds this structure.</div>
             <div style="margin-top:6px;color:#8e98a8;font-size:11px;line-height:1.5;">Only routes that pass the check
             count: the same pattern run forwards has to give this structure back.</div>`;
         if (fixed) fixed.innerHTML = foot;
@@ -164,7 +167,7 @@ function draw(body: HTMLDivElement, res: RetroResult) {
     };
     const head = (t: string, tip: string) =>
         `<div title="${esc(tip)}" style="font-size:11px;font-weight:600;color:#6b7380;letter-spacing:.02em;margin:2px 0 4px;">${t}</div>`;
-    let html = "";
+    let html = warn;
     if (res.routes.length) {
         html += head("DISCONNECTIONS", "Two building blocks are joined: the marked bond is the one that gets made")
             + res.routes.map((r, i) => item(r, i)).join("")

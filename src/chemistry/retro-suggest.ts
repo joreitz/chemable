@@ -13,6 +13,7 @@ import { detectReaction } from "./reaction-detect";
 import { database } from "./named-reaction";
 import { getLive, getRecords, syncStructures } from "./structures";
 import { runRetroQuery } from "./rdkit-3d";
+import { expandForEngine, placeholderMessage, lostWarning } from "./label-expand";
 
 export interface RetroPart {
     smiles: string;
@@ -35,6 +36,7 @@ export interface RetroRoute {
 }
 export interface RetroResult {
     target: { id: string; label: string };
+    warning: string;             // abgekürzte Gruppen (OTBS, OMe): im SMILES steht nur das Atom darunter
     routes: RetroRoute[];        // Schnitte in zwei Bausteine
     transforms: RetroRoute[];    // Umwandlungen aus einer Vorstufe (Keton → Alkohol …)
     scanned: number;
@@ -70,9 +72,12 @@ export async function suggestPrecursors(limit = 10): Promise<RetroResult> {
     const target = pickTarget();
     const atoms = state.getAtoms(), bonds = state.getBonds();
     const ids = new Set(target.atomIds);
+    // Beschriftungen (OMe, OTBS) ausschreiben; Platzhalter (R, Ar) liest RDKit gar nicht
+    const ex = expandForEngine(atoms.filter(a => ids.has(a.id)), bonds.filter(b => ids.has(b.id1) && ids.has(b.id2)));
+    const stop = placeholderMessage(ex, "the target");
+    if (stop) throw new Error(stop);
     const order: number[] = [];
-    const smiles = generateSmiles(atoms.filter(a => ids.has(a.id)),
-                                  bonds.filter(b => ids.has(b.id1) && ids.has(b.id2)), order);
+    const smiles = generateSmiles(ex.atoms, ex.bonds, order);
     if (!smiles) throw new Error("Could not read that structure.");
     if (!database().templates.length) {
         throw new Error("The reaction database (data/named-reactions.yaml) is missing.");
@@ -81,8 +86,9 @@ export async function suggestPrecursors(limit = 10): Promise<RetroResult> {
     const res = await runRetroQuery({ ...database(), target: { id: target.id, smiles }, limit });
     if (res?.error) throw new Error(res.error);
 
-    // Atomindizes der Engine (Reihenfolge im SMILES) zurück auf die Atom-IDs der Zeichnung
-    const at = (i: number) => order[i] ?? -1;
+    // Atomindizes der Engine (Reihenfolge im SMILES) zurück auf die Atom-IDs der Zeichnung.
+    // Atome, die erst beim Ausschreiben entstanden sind, gibt es dort nicht: -1, sie werden überall weggefiltert.
+    const at = (i: number) => { const id = order[i]; return id === undefined || ex.phantom.has(id) ? -1 : id; };
     const route = (r: any, kind: "cut" | "fgi"): RetroRoute => ({
         score: r.score ?? 0,
         names: r.names ?? [],
@@ -98,6 +104,7 @@ export async function suggestPrecursors(limit = 10): Promise<RetroResult> {
     const rec = getRecords().get(target.id);
     return {
         target: { id: target.id, label: rec?.name || rec?.formula || target.id },
+        warning: lostWarning(ex),
         routes: (res?.routes ?? []).map((r: any) => route(r, "cut")),
         transforms: (res?.transforms ?? []).map((r: any) => route(r, "fgi")),
         scanned: res?.scanned ?? 0, ms: res?.ms ?? 0, more: res?.more ?? 0,

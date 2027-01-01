@@ -59,12 +59,32 @@ Beim Schreiben eines Musters hilft die Gegenprobe: Chemable nimmt einen Vorschla
 vorwärts aus den Vorstufen wirklich das Ziel liefert. Ein Muster, das nichts findet, ist meist falsch
 geklammert - `[Si](C)(C)C(C)(C)C-O` hängt das O an das letzte Kohlenstoffatom, nicht an das Silicium.
 
+## Beschriftungen
+
+Im SMILES steht nur das Element unter dem Atom: "OTBS" waere ein nacktes O, also ein freier Alkohol, und ein
+Atom, das Chemable als Traeger einer Beschriftung fuehrt (Element "R" mit der Beschriftung OMe), waere "[R]" -
+das liest RDKit gar nicht erst. Vor jeder Anfrage an die Engine schreibt deshalb
+`chemistry/label-expand.ts` die Beschriftungen aus: dieselbe Tabelle wie beim IUPAC-Namen (Me, OMe, Boc, Ts,
+TBS, CO2Et …, auch umgedreht geschrieben: TBSO), dazu die eigenen Reste aus dem Residues-Ordner. Die neuen Atome
+gibt es nur fuer die Rechnung; in der Zeichnung markiert wird nur, was es dort wirklich gibt.
+
+Was uebrig bleibt, wird gesagt statt verschwiegen:
+
+* **R, Ar, X** und unbekannte Beschriftungen auf einem Traegeratom haben keine Struktur - die Suche bricht mit
+  einem Satz ab, der das Zeichen nennt.
+* Eine unbekannte Beschriftung auf einem echten Atom (ein eigenes Kuerzel, das nicht im Residues-Ordner steht)
+  fehlt im SMILES: die Karte zeigt oben einen Hinweis, gerechnet wird trotzdem.
+
 ## Grenzen
 
 Das Ergebnis ist ein Vorschlag, keine Bewertung. Die Erkennung sagt nichts darüber, ob der Schritt
 chemoselektiv ist, ob er sterisch geht, welches Enantiomer entsteht oder ob es Literatur dazu gibt.
 Sie findet außerdem nur, was in der Datenbank steht. Schritte über mehrere Stufen erkennt sie nicht,
 weil jedes Muster genau einen Schritt beschreibt.
+
+Reagenzien, die nur als Text am Pfeil stehen, sind keine Moleküle: ein Muster mit zwei Edukten kann deshalb
+nicht greifen. Die Silylierung mit TBSOTf findet die mitgelieferte Datenbank auch deshalb nicht - sie kennt nur
+das Silylchlorid. Für solche Fälle ist die eigene Datei da; zwei passende Muster stehen als Beispiel darin.
 
 ## Die Gegenrichtung (Data → Suggest precursors…)
 

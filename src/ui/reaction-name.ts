@@ -55,6 +55,9 @@ export async function openReactionName() {
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
 function draw(body: HTMLDivElement, res: NameResult) {
+    const warn = res.warning
+        ? `<div style="margin:0 0 6px;padding:4px 7px;background:#fff6e5;border-radius:6px;color:#8a5a00;font-size:11px;line-height:1.5;">${esc(res.warning)}</div>`
+        : "";
     const foot = `<div style="margin-top:8px;color:#8e98a8;font-size:11px;">${res.scanned} patterns · ${res.ms} ms ·
         <a data-own style="color:#6b7cd8;cursor:pointer;" title="Your own named reactions (named-reactions.yaml in the Chemable folder): they count here and in Suggest precursors">your reactions</a></div>`;
     const wireFoot = () => {
@@ -66,11 +69,11 @@ function draw(body: HTMLDivElement, res: NameResult) {
         const diff = lost.length || gained.length
             ? `<div style="margin-top:6px;line-height:1.6;">${lost.length ? `Gone: ${esc(lost.join(", "))}<br>` : ""}${gained.length ? `New: ${esc(gained.join(", "))}` : ""}</div>`
             : "";
-        body.innerHTML = `<div>No named reaction in the database turns these educts into this product.</div>${diff}${foot}`;
+        body.innerHTML = warn + `<div>No named reaction in the database turns these educts into this product.</div>${diff}${foot}`;
         wireFoot();
         return;
     }
-    body.innerHTML = res.hits.map((h, i) => {
+    body.innerHTML = warn + res.hits.map((h, i) => {
         const what = [`${h.used.length} educt${h.used.length === 1 ? "" : "s"}`,
                       h.formed.length ? `${h.formed.length} new bond${h.formed.length === 1 ? "" : "s"}` : "",
                       h.own ? "your reaction" : "",

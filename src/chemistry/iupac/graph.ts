@@ -86,7 +86,7 @@ const R: Record<string, string> = {
     CH3: "C", C2H5: "CC", CH2CH3: "CC", C3H7: "CCC", C6H5: "C1=CC=CC=C1", C6H11: "C1CCCCC1", CH2Ph: "CC1=CC=CC=C1",
 };
 
-function labelSmiles(t: string): string | null {
+export function labelSmiles(t: string): string | null {
     if (R[t]) return R[t];
     const fixed: Record<string, string> = {
         CN: "C#N", NO2: "N(=O)=O", CHO: "C=O", COOH: "C(=O)O", CO2H: "C(=O)O", CONH2: "C(=O)N", SO3H: "S(=O)(=O)O",
@@ -110,8 +110,8 @@ function labelSmiles(t: string): string | null {
     return null;
 }
 
-interface Frag { els: string[]; bonds: [number, number, number][] }
-function parseFrag(s: string): Frag | null {
+export interface Frag { els: string[]; bonds: [number, number, number][] }
+export function parseFrag(s: string): Frag | null {
     const els: string[] = [], bonds: [number, number, number][] = [];
     const stack: number[] = [], ring = new Map<string, [number, number]>();
     let cur = -1, ord = 1, i = 0;

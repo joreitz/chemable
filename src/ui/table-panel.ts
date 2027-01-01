@@ -62,7 +62,7 @@ const saveOutSettings = (o: OutSettings) => { try { localStorage.setItem(OUT_KEY
 
 // Reaktionsvorlage anwenden: Pfeil + Text zeichnen, neue Tabelle anlegen und aus der Zeichnung füllen
 let fillHook: (() => Promise<void>) | null = null;
-let procedureHook: ((text: string) => void) | null = null;
+let procedureHook: ((text: string, si?: string) => void) | null = null;
 let renderHook: () => void = () => {};
 export function applyReactionTemplate() {
     openTemplatePicker(async t => {
@@ -72,7 +72,7 @@ export function applyReactionTemplate() {
         renderHook();
         if (await startNewTable()) {
             await fillHook?.();
-            if (t.procedure) procedureHook?.(t.procedure);       // Durchführung mit Platzhaltern
+            if (t.procedure || t.si) procedureHook?.(t.procedure ?? "", t.si);   // Durchführung mit Platzhaltern, dazu die SI-Fassung
         }
     });
 }
@@ -730,7 +730,8 @@ export function initTablePanel(render: () => void = () => {}) {
                     if (!table) return;
                     const t = table;
                     const name = await askText({ title: "Save as reaction template", placeholder: "e.g. Methylation (LDA, MeI)", ok: "Save",
-                        hint: "Stores everything except reactants and products. Apply it with Data → Apply reaction template." });
+                        hint: "Stores everything except reactants and products – the SI procedure comes along. " +
+                              "Apply it with Data → Apply reaction template." });
                     if (!name) return;
                     // Durchführung: Namen und Mengen werden Platzhalter, prüfen und anpassen
                     let procedure = "";
@@ -868,9 +869,10 @@ export function initTablePanel(render: () => void = () => {}) {
     onProjectChanged(later);
 
     fillHook = fillFromDrawing;
-    procedureHook = text => {
+    procedureHook = (text, si) => {
         if (!table) return;
-        table.notes = (table.notes.trim() ? table.notes.trimEnd() + "\n\n" : "") + text;
+        if (text) table.notes = (table.notes.trim() ? table.notes.trimEnd() + "\n\n" : "") + text;
+        if (si && !table.si?.trim()) table.si = si;
         build(); scheduleSave();
     };
 

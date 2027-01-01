@@ -8,7 +8,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { ipcRenderer, clipboard } from "electron";
 import { project, projectCompounds, projectTableFiles, compoundKey, resolveMolar, Compound } from "../io/project";
-import { readTable, computeTable, procedureText, fmt } from "../io/tables";
+import { readTable, computeTable, procedureText, fmt, ReactionTable } from "../io/tables";
 import { generateSVG } from "../export";
 import { uiState } from "../core/ui-state";
 import { CompoundData, DataEntry, MethodDef } from "./model";
@@ -73,15 +73,30 @@ const b64 = (s: string | Buffer) => Buffer.from(s).toString("base64");
 // --- Inhalte einer Verbindung ---
 interface Ctx { name: string; formula: string; mw: number | null; smiles: string; compound?: Compound; data: CompoundData; procedure: string; yieldTxt: string; massTxt: string }
 
+// Ein SI-Dokument fragt für jede Verbindung alle Ansatztabellen des Projekts ab. Einmal gelesen reicht:
+// die Datei wird nur neu gelesen, wenn sie sich geändert hat (wie der Projektindex).
+const tcache = new Map<string, { mtime: number; t: ReactionTable }>();
+function cachedTable(file: string): ReactionTable | null {
+    try {
+        const mtime = fs.statSync(file).mtimeMs;
+        const c = tcache.get(file);
+        if (c?.mtime === mtime) return c.t;
+        const t = readTable(file);
+        tcache.set(file, { mtime, t });
+        return t;
+    } catch { return null; }
+}
+
 /** Alle Ansatztabellen des Projekts, die diese Verbindung als Produkt haben - die beste zuerst:
  *  die mit eigener SI-Durchführung, dann die mit Auswaage, dann nach Pfad. */
-export function tablesMaking(name: string): { file: string; title: string; si: boolean; yieldPct: number | null }[] {
+export function tablesMaking(name: string, compounds = projectCompounds()): { file: string; title: string; si: boolean; yieldPct: number | null }[] {
     const out: { file: string; title: string; si: boolean; yieldPct: number | null }[] = [];
     for (const file of projectTableFiles()) {
-        let t; try { t = readTable(file); } catch { continue; }
+        const t = cachedTable(file);
+        if (!t) continue;
         const prod = t.rows.find(r => r.role === "product" && compoundKey(r.name) === compoundKey(name));
         if (!prod) continue;
-        const res = computeTable(t, n => resolveMolar(n));
+        const res = computeTable(t, n => resolveMolar(n, compounds));
         out.push({ file, title: t.title || path.basename(file).replace(/\.[^.]+$/, ""),
                    si: !!t.si?.trim(), yieldPct: res.get(prod.id)?.yieldPct ?? null });
     }
@@ -90,8 +105,8 @@ export function tablesMaking(name: string): { file: string; title: string; si: b
 }
 
 /** Welche Tabelle liefert die Durchführung dieser Verbindung? Die gewählte, sonst die beste. */
-export function procedureSource(d: CompoundData) {
-    const all = tablesMaking(d.compound);
+export function procedureSource(d: CompoundData, compounds = projectCompounds()) {
+    const all = tablesMaking(d.compound, compounds);
     const want = (d.procedureFrom ?? "").trim();
     const chosen = all.find(c => c.file === want || (!!project.dir && path.relative(project.dir, c.file) === want)) ?? all[0];
     return { all, chosen };
@@ -101,9 +116,10 @@ export function procedureSource(d: CompoundData) {
  *  Labor-Durchführung. Welche Tabelle, steht in der Analytik der Verbindung (procedureFrom). */
 export function procedureFor(d: CompoundData, compounds: Compound[] = projectCompounds()): { text: string; yieldTxt: string; massTxt: string } {
     const name = d.compound;
-    const file = procedureSource(d).chosen?.file;
+    const file = procedureSource(d, compounds).chosen?.file;
     if (!file) return { text: "", yieldTxt: "", massTxt: "" };
-    let t; try { t = readTable(file); } catch { return { text: "", yieldTxt: "", massTxt: "" }; }
+    const t = cachedTable(file);
+    if (!t) return { text: "", yieldTxt: "", massTxt: "" };
     const prod = t.rows.find(r => r.role === "product" && compoundKey(r.name) === compoundKey(name));
     const res = computeTable(t, n => resolveMolar(n, compounds));
     const x = prod ? res.get(prod.id) : undefined;

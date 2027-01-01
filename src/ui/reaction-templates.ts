@@ -13,7 +13,9 @@ import { ReactionTable, Role, fmt } from "../io/tables";
 import type { ParsedItem } from "../chemistry/reaction-detect";
 
 // procedure: Durchführung mit Platzhaltern ({SM}, {SM.m} mg, {P} …), siehe procedureText in io/tables
-export interface ReactionTemplate { type: "chemable-reaction"; version: 1; name: string; items: ParsedItem[]; conditions: string; procedure?: string; file?: string }
+// si: Durchführung fürs SI (Stichpunkte, siehe analytics/si-phrases)
+export interface ReactionTemplate { type: "chemable-reaction"; version: 1; name: string; items: ParsedItem[]; conditions: string;
+                                    procedure?: string; si?: string; file?: string }
 
 let dir: string | null = null;
 const README = `Chemable reaction templates
@@ -78,7 +80,9 @@ export function templateFromTable(t: ReactionTable, name: string, procedure?: st
         ...(r.driver === "cRxn" && r.cRxn != null ? { cRxn: r.cRxn } : {}),
     }));
     const conditions = t.notes.split(/\r?\n/).find(l => /^conditions:/i.test(l.trim()))?.replace(/^\s*conditions:\s*/i, "").trim() ?? "";
-    return { type: "chemable-reaction", version: 1, name, items, conditions, ...(procedure?.trim() ? { procedure: procedure.trim() } : {}) };
+    // Die SI-Fassung kommt mit: sie steht in Stichpunkten da und passt damit auf jeden neuen Ansatz
+    return { type: "chemable-reaction", version: 1, name, items, conditions,
+             ...(procedure?.trim() ? { procedure: procedure.trim() } : {}), ...(t.si?.trim() ? { si: t.si.trim() } : {}) };
 }
 export function saveTemplate(t: ReactionTemplate): string {
     if (!dir) throw new Error("No templates folder");

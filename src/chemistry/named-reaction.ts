@@ -14,6 +14,7 @@ import { generateSmiles } from "../smiles";
 import { detectReaction } from "./reaction-detect";
 import { getRecords } from "./structures";
 import { runReactionQuery } from "./rdkit-3d";
+import { expandForEngine, placeholderMessage, lostWarning, Expansion } from "./label-expand";
 
 export interface Pair { a: number; b: number }                    // Atom-IDs der Zeichnung
 export interface NamedHit {
@@ -28,6 +29,7 @@ export interface NamedHit {
 }
 export interface NameResult {
     hits: NamedHit[];
+    warning: string;                                              // abgekürzte Gruppen fehlen im SMILES
     changed: { lost: string[]; gained: string[] };
     scanned: number;
     ms: number;
@@ -46,9 +48,18 @@ const OWN_HEADER = `# Eigene benannte Reaktionen für Chemable ("Name reaction" 
 # data/named-reactions.yaml). Die Atomnummern (:1) verbinden Edukt- und Produktseite; alles, was im Muster nicht
 # vorkommt, ist Rest und fährt unverändert mit.
 #
-# Beispiel (auskommentiert):
-# - name: "My TBS protection"
+# Zwei Beispiele zum Auskommentieren. Das erste ist die Silylierung mit TBSOTf: die mitgelieferte Datenbank
+# kennt nur das Silylchlorid, und Reagenzien, die als Text am Pfeil stehen, sind fuer den Abgleich keine
+# Molekuele - ein Muster mit einem Edukt trifft deshalb besser.
+#
+# - name: "TBS protection (TBSOTf)"
 #   smirks: "[O;H1;D1;+0:1]-[#6:2]>>C[Si](C)(C(C)(C)C)-[O;H0;D2;+0:1]-[#6:2]"
+# - name: "TBS deprotection"
+#   smirks: "C[Si](C)(C(C)(C)C)-[O;H0;D2;+0:1]-[#6:2]>>[O;H1;D1;+0:1]-[#6:2]"
+#
+# Probe: Edukt und Produkt zeichnen, Data -> Name reaction. Steht der Name da, stimmt das Muster.
+# Findet Chemable nichts, ist meist die Klammerung schuld - "[Si](C)(C)C(C)(C)C-O" haengt das O an das
+# letzte Kohlenstoffatom statt an das Silicium.
 `;
 
 export function initOwnReactions(userData: string) {
@@ -90,15 +101,23 @@ export async function nameDrawnReaction(): Promise<NameResult> {
     const atoms = state.getAtoms(), bonds = state.getBonds();
     const orders = new Map<string, number[]>();
     const molecules: { id: string; role: string; smiles: string }[] = [];
+    // Beschriftungen (OMe, OTBS) ausschreiben; Platzhalter (R, Ar) liest RDKit gar nicht
+    const all: Expansion = { atoms: [], bonds: [], phantom: new Set(), placeholders: [], lost: [] };
+    const phantom = new Map<string, Set<number>>();
     for (const { s, role } of det.structures) {
         const ids = new Set(s.atomIds);
+        const ex = expandForEngine(atoms.filter(a => ids.has(a.id)), bonds.filter(b => ids.has(b.id1) && ids.has(b.id2)));
+        all.placeholders.push(...ex.placeholders.filter(x => !all.placeholders.includes(x)));
+        all.lost.push(...ex.lost.filter(x => !all.lost.includes(x)));
+        phantom.set(s.id, ex.phantom);
         const order: number[] = [];
-        const smiles = generateSmiles(atoms.filter(a => ids.has(a.id)),
-                                      bonds.filter(b => ids.has(b.id1) && ids.has(b.id2)), order);
+        const smiles = generateSmiles(ex.atoms, ex.bonds, order);
         if (!smiles) continue;
         orders.set(s.id, order);
         molecules.push({ id: s.id, role, smiles });
     }
+    const stop = placeholderMessage(all, "the reaction");
+    if (stop) return Promise.reject(new Error(stop));
     if (!molecules.some(m => m.role === "product")) {
         return Promise.reject(new Error("Nothing on the product side of the arrow."));
     }
@@ -113,7 +132,10 @@ export async function nameDrawnReaction(): Promise<NameResult> {
     if (res?.error) return Promise.reject(new Error(res.error));
 
     // Atomindizes der Engine (Reihenfolge im SMILES) zurück auf die Atom-IDs der Zeichnung
-    const at = (id: string, i: number) => orders.get(id)?.[i] ?? -1;
+    const at = (id: string, i: number) => {
+        const k = orders.get(id)?.[i];
+        return k === undefined || phantom.get(id)?.has(k) ? -1 : k;      // beim Ausschreiben entstanden: nicht markierbar
+    };
     const pairs = (id: string, list: { a: number; b: number }[] = []): Pair[] =>
         list.map(p => ({ a: at(id, p.a), b: at(id, p.b) })).filter(p => p.a >= 0 && p.b >= 0);
     const hits: NamedHit[] = (res?.hits ?? []).map((h: any) => ({
@@ -133,6 +155,7 @@ export async function nameDrawnReaction(): Promise<NameResult> {
     }));
     return {
         hits,
+        warning: lostWarning(all),
         changed: { lost: res?.changed?.lost ?? [], gained: res?.changed?.gained ?? [] },
         scanned: res?.scanned ?? 0, ms: res?.ms ?? 0, more: res?.more ?? 0,
     };
